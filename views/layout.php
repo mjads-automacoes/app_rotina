@@ -41,12 +41,12 @@ $scriptsDaPagina = ['rotina' => ['rotina.js', 'tarefas.js'], 'automacoes' => ['a
   </header>
   <div class="cortina" data-menu-toggle></div>
   <aside class="menu" id="menu">
-    <div class="marca"><span class="marca-logo"><?= e(mb_strtoupper(mb_substr($app, 0, 1))) ?></span><span><?= e($app) ?></span></div>
+    <div class="marca menu-marca"><span class="marca-logo"><?= e(mb_strtoupper(mb_substr($app, 0, 1))) ?></span><span class="menu-rotulo"><?= e($app) ?></span><button class="btn btn-icone menu-recolher" type="button" data-menu-recolher title="Recolher menu" aria-label="Recolher menu"><?= icone('recolher') ?></button></div>
     <nav aria-label="Principal">
       <?php foreach ($menu as $grupo => $itens): ?>
         <p class="menu-grupo"><?= e($grupo) ?></p>
         <?php foreach ($itens as $chave => [$href, $rotulo, $ic]): ?>
-          <a href="<?= e($href) ?>" class="<?= $ativoMenu === $chave ? 'ativo' : '' ?>"><?= icone($ic) ?><span><?= e($rotulo) ?></span></a>
+          <a href="<?= e($href) ?>" class="<?= $ativoMenu === $chave ? 'ativo' : '' ?>"><?= icone($ic) ?><span class="menu-rotulo"><?= e($rotulo) ?></span></a>
         <?php endforeach; ?>
       <?php endforeach; ?>
     </nav>
@@ -56,10 +56,10 @@ $scriptsDaPagina = ['rotina' => ['rotina.js', 'tarefas.js'], 'automacoes' => ['a
         <span class="usuario-nome"><?= e((string) $usuario['nome']) ?><small><?= $usuario['papel'] === 'admin' ? 'Administrador' : 'Gestor' ?></small></span>
       </a>
       <div class="menu-acoes">
-        <button class="btn btn-suave btn-icone" type="button" data-theme-toggle title="Trocar tema" aria-label="Trocar tema"><span class="prox-neon">🌴 Neon</span><span class="so-escuro prox-claro"><?= icone('sol') ?> Claro</span><span class="so-claro"><?= icone('lua') ?> Escuro</span></button>
+        <button class="btn btn-suave btn-icone" type="button" data-theme-toggle title="Trocar tema" aria-label="Trocar tema"><span class="prox-neon">🌴<span class="menu-rotulo"> Neon</span></span><span class="so-escuro prox-claro"><?= icone('sol') ?><span class="menu-rotulo"> Claro</span></span><span class="so-claro"><?= icone('lua') ?><span class="menu-rotulo"> Escuro</span></span></button>
         <form method="post" action="/logout">
           <input type="hidden" name="csrf" value="<?= e((string) $r->sessao->d['csrf']) ?>">
-          <button class="btn btn-suave btn-icone" type="submit" title="Sair" aria-label="Sair"><?= icone('sair') ?> Sair</button>
+          <button class="btn btn-suave btn-icone" type="submit" title="Sair" aria-label="Sair"><?= icone('sair') ?><span class="menu-rotulo"> Sair</span></button>
         </form>
       </div>
     </div>

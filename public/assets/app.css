@@ -1271,3 +1271,29 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 #painelRotina .rotina-foco-corpo > .rotina-foco-tarefas { flex: 1 1 auto; }
 #painelRotina .rotina-foco-corpo > .rotina-foco-nota { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--borda-forte); }
 #painelRotina .rotina-foco-acoes { border-top: 0; padding-top: 0; } /* sem a linha acima de Ver Mais / Iniciar (pedido do dono 30/11/2026) */
+
+/* Clientes: coluna Inativo (pedido do dono 30/11/2026) */
+.kanban { grid-template-columns: repeat(5, minmax(220px, 1fr)); }
+@media (max-width: 1100px) { .kanban { grid-template-columns: repeat(5, minmax(220px, 250px)); } }
+.kanban-inativo, .lista-inativo { --col: #5f6670; }
+.selo-inativo { background: rgba(95, 102, 112, 0.2); color: var(--muted); }
+
+/* Menu lateral recolhivel: botao no topo do menu (pedido do dono 30/11/2026) */
+.menu-marca { position: relative; padding-right: 0; }
+.menu-recolher { margin-left: auto; width: 32px; height: 32px; min-height: 32px; padding: 0; color: var(--muted); background: transparent; border-color: transparent; }
+.menu-recolher:hover { color: var(--texto); background: var(--panel-2); }
+.menu-recolher .ic { transition: transform 0.2s; }
+@media (min-width: 861px) {
+  :root[data-menu=recolhido] body.com-menu { grid-template-columns: 72px minmax(0, 1fr); }
+  :root[data-menu=recolhido] .menu { padding-left: 10px; padding-right: 10px; }
+  :root[data-menu=recolhido] .menu .menu-rotulo, :root[data-menu=recolhido] .menu .menu-grupo, :root[data-menu=recolhido] .menu .usuario-nome { display: none; }
+  :root[data-menu=recolhido] .menu-marca { flex-direction: column; gap: 12px; padding: 0; }
+  :root[data-menu=recolhido] .menu-recolher { margin-left: 0; }
+  :root[data-menu=recolhido] .menu-recolher .ic { transform: scaleX(-1); }
+  :root[data-menu=recolhido] .menu nav a { justify-content: center; padding: 10px 0; }
+  :root[data-menu=recolhido] .menu nav { gap: 6px; }
+  :root[data-menu=recolhido] .usuario { justify-content: center; padding: 6px 0; }
+  :root[data-menu=recolhido] .menu-acoes { grid-template-columns: 1fr; }
+  :root[data-menu=recolhido] .menu-acoes .btn { justify-content: center; }
+}
+@media (max-width: 860px) { .menu-recolher { display: none; } }

@@ -15,6 +15,14 @@
       try { window.localStorage.setItem("rotina_tema", novo); } catch (e) { /* sem armazenamento: so vale nesta visita */ }
     }
     if (event.target.closest("[data-menu-toggle]")) document.body.classList.toggle("menu-aberto");
+    if (event.target.closest("[data-menu-recolher]")) {
+      const raiz = document.documentElement;
+      const recolher = raiz.dataset.menu !== "recolhido";
+      if (recolher) raiz.dataset.menu = "recolhido"; else delete raiz.dataset.menu;
+      const botao = event.target.closest("[data-menu-recolher]");
+      botao.title = botao.ariaLabel = recolher ? "Abrir menu" : "Recolher menu";
+      try { window.localStorage.setItem("rotina_menu", recolher ? "recolhido" : "aberto"); } catch (e) { /* sem armazenamento */ }
+    }
     // confirmacao propria, no meio da tela (pedido do dono, 23/11/2026); depois do "sim" o clique segue normalmente
     const botao = event.target.closest("[data-confirmar]");
     if (botao) {

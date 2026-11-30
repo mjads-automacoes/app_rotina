@@ -7,4 +7,6 @@
     tema = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "claro" : "escuro";
   }
   document.documentElement.dataset.tema = tema;
+  // menu lateral recolhido (botao no topo do menu), lembrado no navegador
+  try { if (window.localStorage.getItem("rotina_menu") === "recolhido") document.documentElement.dataset.menu = "recolhido"; } catch (e) { /* sem armazenamento: menu aberto */ }
 })();

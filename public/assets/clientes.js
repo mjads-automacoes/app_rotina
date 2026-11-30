@@ -6,7 +6,7 @@
   const raiz = document.getElementById("clientesLista");
   if (!raiz) return;
   const { toast, chamar } = window.Rotina;
-  const NOMES = { novo: "Novo", ativo: "Ativo", alerta: "Alerta", churn: "Churn" };
+  const NOMES = { novo: "Novo", ativo: "Ativo", alerta: "Alerta", churn: "Churn", inativo: "Inativo" };
   const quadro = document.getElementById("clientesQuadro");
   const tabela = document.getElementById("clientesTabela");
   const botoes = document.querySelectorAll("[data-vista-btn]");

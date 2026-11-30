@@ -273,7 +273,7 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     await ir('/clientes');
     assert.ok((await n('.cliente-card')) >= 8, 'cards de clientes');
     // kanban: 4 colunas, sem as iniciais; arrastar muda a situacao; opcao de Lista
-    assert.equal(await ev("[...document.querySelectorAll('.kanban-coluna')].map(c => c.dataset.situacao).join(',')"), 'novo,ativo,alerta,churn', 'quadro com Novo, Ativo, Alerta e Churn');
+    assert.equal(await ev("[...document.querySelectorAll('.kanban-coluna')].map(c => c.dataset.situacao).join(',')"), 'novo,ativo,alerta,churn,inativo', 'quadro com Novo, Ativo, Alerta, Churn e Inativo');
     assert.equal(await n('.cliente-card .avatar'), 0, 'sem os icones de iniciais');
     const idMover = await ev("document.querySelector('.kanban-ativo .cliente-card').dataset.id");
     await ev(`window.Rotina.moverCliente('${idMover}', 'churn')`);
@@ -281,7 +281,7 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     await ir('/clientes');
     assert.ok(await esperar(`!!document.querySelector('.kanban-churn .cliente-card[data-id="${idMover}"]')`), 'Churn continua depois de recarregar');
     await clicar('[data-vista-btn="lista"]');
-    assert.equal(await ev(`document.getElementById('clientesQuadro').hidden && !document.getElementById('clientesTabela').hidden && document.querySelector('#clientesTabela tr[data-id="${idMover}"] [data-selo]').textContent + '|' + document.querySelector('#clientesTabela tr[data-id="${idMover}"]').closest('tbody').dataset.situacao + '|' + [...document.querySelectorAll('#clientesTabela .lista-grupo')].map(g => g.dataset.situacao).join(',')`), 'Churn|churn|novo,ativo,alerta,churn', 'Lista separada por situacao');
+    assert.equal(await ev(`document.getElementById('clientesQuadro').hidden && !document.getElementById('clientesTabela').hidden && document.querySelector('#clientesTabela tr[data-id="${idMover}"] [data-selo]').textContent + '|' + document.querySelector('#clientesTabela tr[data-id="${idMover}"]').closest('tbody').dataset.situacao + '|' + [...document.querySelectorAll('#clientesTabela .lista-grupo')].map(g => g.dataset.situacao).join(',')`), 'Churn|churn|novo,ativo,alerta,churn,inativo', 'Lista separada por situacao');
     await clicar('[data-vista-btn="quadro"]');
     await ev(`window.Rotina.moverCliente('${idMover}', 'ativo')`);
     await sleep(400);
@@ -334,7 +334,7 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     await ev("document.querySelector('h1').click()");
     // menus de selecao proprios: a lista abre no visual do sistema e a escolha vai para o campo original
     await clicar('select[name=status] + .selecao-botao');
-    assert.ok(await esperar("document.querySelectorAll('.selecao-lista .selecao-op').length === 4"), 'lista propria do menu abre');
+    assert.ok(await esperar("document.querySelectorAll('.selecao-lista .selecao-op').length === 5"), 'lista propria do menu abre (5 situacoes)');
     await ev("[...document.querySelectorAll('.selecao-lista .selecao-op')].find(b => b.textContent === 'Alerta').click()");
     assert.equal(await ev("document.querySelector('select[name=status]').value + '|' + document.querySelector('select[name=status] + .selecao-botao').textContent + '|' + !document.querySelector('.selecao-lista')"), 'alerta|Alerta|true', 'escolha vai para o campo e fecha a lista');
     assert.equal(await ev("[...document.querySelectorAll('.selecao-original')].every(s => getComputedStyle(s).display === 'none')"), true, 'menu antigo do navegador nunca aparece');

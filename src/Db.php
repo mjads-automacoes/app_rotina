@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 10;
+    public const VERSAO = 11;
 
     public static function open(string $caminho): PDO
     {
@@ -91,6 +91,10 @@ final class Db
                 self::v10($pdo);
             }
 
+            if ($atual < 11) {
+                self::v11($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -100,6 +104,32 @@ final class Db
         }
 
         $pdo->exec('PRAGMA foreign_keys = ON');
+    }
+
+    /** v11 (30/11/2026): nova situacao de cliente "inativo" (coluna Inativo no quadro). Refaz a tabela como a v4. */
+    private static function v11(PDO $pdo): void
+    {
+        $sql = (string) $pdo->query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'clientes'")->fetchColumn();
+
+        if (str_contains($sql, "'inativo'")) {
+            return;
+        }
+
+        $novo = str_replace("CHECK (status IN ('novo','ativo','alerta','churn'))", "CHECK (status IN ('novo','ativo','alerta','churn','inativo'))", $sql);
+
+        if ($novo === $sql) {
+            throw new RuntimeException('v11: nao encontrei a regra de status da tabela clientes.');
+        }
+
+        $indices = $pdo->query("SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'clientes' AND sql IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN);
+        $pdo->exec((string) preg_replace('/^CREATE TABLE\s+"?clientes"?/i', 'CREATE TABLE clientes_v11', $novo));
+        $pdo->exec('INSERT INTO clientes_v11 SELECT * FROM clientes');
+        $pdo->exec('DROP TABLE clientes');
+        $pdo->exec('ALTER TABLE clientes_v11 RENAME TO clientes');
+
+        foreach ($indices as $indice) {
+            $pdo->exec((string) $indice);
+        }
     }
 
     /** v10 (27/11/2026): ordem dos clientes na Rotina, escolhida arrastando pelos 6 pontinhos (vazio = ordem alfabetica). */

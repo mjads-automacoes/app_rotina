@@ -20,10 +20,11 @@ t('rotina diaria: clientes em Alerta e Churn tambem entram; so Novo fica de fora
     [$n, , $ana] = cenario_auto();
     $n->clientes->criar($ana, ['nome' => 'EM ALERTA', 'dias' => ['segunda'], 'status' => 'alerta']);
     $n->clientes->criar($ana, ['nome' => 'EM CHURN', 'dias' => ['segunda'], 'status' => 'churn']);
+    $n->clientes->criar($ana, ['nome' => 'INATIVO', 'dias' => ['segunda'], 'status' => 'inativo']);
     $n->automacoes->tick(new DateTimeImmutable(SEGUNDA_6H));
     $titulos = array_column(tarefas_de_origem($n, 't.cliente_id IS NOT NULL'), 'titulo');
     ok(in_array('Analisar EM ALERTA', $titulos, true) && in_array('Analisar EM CHURN', $titulos, true), 'alerta e churn entram');
-    ok(!in_array('Analisar PAUSADO', $titulos, true) && !in_array('Analisar NOVO', $titulos, true), 'novo fica de fora');
+    ok(!in_array('Analisar PAUSADO', $titulos, true) && !in_array('Analisar NOVO', $titulos, true) && !in_array('Analisar INATIVO', $titulos, true), 'novo e inativo ficam de fora');
 });
 
 t('o checklist do turno nasce para cada usuario ativo (admin e gestores), sem cliente', function (): void {

@@ -8,7 +8,7 @@ final class Clientes
     /** Observacoes guardam a descricao inteira do ClickUp (documento de onboarding), por isso o limite e alto. */
     public const OBSERVACOES_MAX = 20000;
     /** Colunas do kanban de clientes, na ordem (pedido do dono, 24/11/2026). Ativo, Alerta e Churn entram na rotina automatica; Novo fica de fora. */
-    public const SITUACOES = ['novo', 'ativo', 'alerta', 'churn'];
+    public const SITUACOES = ['novo', 'ativo', 'alerta', 'churn', 'inativo'];
     /**
      * Entregavel do cliente: uma etiqueta colorida escolhida numa lista que o dono edita (nome, cor, ordem), como no ClickUp.
      * A lista fica na tabela meta (chave "entregaveis"); o cliente guarda o id da etiqueta. Pedido do dono, 24/11/2026.
@@ -100,7 +100,7 @@ final class Clientes
 
     /** Estados do Brasil para o campo "Estado" da ficha. */
     public const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
-    public const SITUACAO_NOME = ['novo' => 'Novo', 'ativo' => 'Ativo', 'alerta' => 'Alerta', 'churn' => 'Churn'];
+    public const SITUACAO_NOME = ['novo' => 'Novo', 'ativo' => 'Ativo', 'alerta' => 'Alerta', 'churn' => 'Churn', 'inativo' => 'Inativo'];
     /** Notas espelham os comentarios do ClickUp, que podem ser longos (planos de acao). */
     public const NOTA_MAX = 20000;
 
