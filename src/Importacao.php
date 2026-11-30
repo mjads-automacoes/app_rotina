@@ -278,7 +278,7 @@ final class Importacao
         }
 
         $gestorId = $actor['papel'] === 'admin' && !empty($opcoes['gestor_id']) ? (int) $opcoes['gestor_id'] : (int) $actor['id'];
-        $r = ['criados' => 0, 'atualizados' => 0, 'notas' => 0];
+        $r = ['criados' => 0, 'atualizados' => 0, 'notas' => 0, 'preenchidos' => 0];
         $pagina = 0;
 
         do {
@@ -303,6 +303,7 @@ final class Importacao
                     }
                 }
 
+                $r['preenchidos'] += $this->preencherFicha($clienteId, $this->extrairFicha((array) (json_decode((string) $dados['clickup_dados'], true)['campos'] ?? [])));
                 $r['notas'] += $this->sincronizarComentarios($clienteId, (string) $t['id']);
             }
 
@@ -485,6 +486,233 @@ final class Importacao
         return $antes . $miolo . $depois;
     }
 
+    /** Valor legivel de um campo personalizado do ClickUp (lista suspensa e etiquetas viram os nomes). */
+    private static function valorCampo(array $cf): string
+    {
+        $valor = $cf['value'] ?? null;
+        $opcoes = (array) ($cf['type_config']['options'] ?? []);
+        $nomeOpcao = static function ($v) use ($opcoes): string {
+            if (is_array($v)) {
+                return (string) ($v['name'] ?? $v['label'] ?? '');
+            }
+
+            foreach ($opcoes as $o) {
+                if ((string) ($o['id'] ?? '') === (string) $v || (isset($o['orderindex']) && (string) $o['orderindex'] === (string) $v)) {
+                    return (string) ($o['name'] ?? $o['label'] ?? '');
+                }
+            }
+
+            return '';
+        };
+
+        return match ((string) ($cf['type'] ?? '')) {
+            'drop_down' => $valor === null || $valor === '' ? '' : $nomeOpcao($valor),
+            'labels' => implode(', ', array_filter(array_map($nomeOpcao, (array) $valor))),
+            'currency' => is_numeric($valor) ? 'R$ ' . number_format((float) $valor, 2, ',', '.') : '',
+            default => is_scalar($valor) ? trim((string) $valor) : '',
+        };
+    }
+
+    /**
+     * Dados da ficha tirados dos campos do ClickUp (pedido do dono 30/11/2026): "DADOS" (formulario de contrato,
+     * "Rotulo: valor"), "ONBOARDING" (perguntas numeradas) e "Entregaveis". So valores conferidos; o que nao der para
+     * ler com seguranca fica de fora (nunca inventar). Devolve campo => valor ja no formato da ficha.
+     */
+    public function extrairFicha(array $campos): array
+    {
+        $cf = [];
+
+        foreach ($campos as $c) {
+            $cf[self::semAcento((string) $c['nome'])] = (string) $c['valor'];
+        }
+
+        $dados = '';
+        $onb = '';
+
+        foreach ($cf as $nome => $valor) {
+            if (str_contains($nome, 'dados')) {
+                $dados .= "\n" . $valor;
+            } elseif (str_contains($nome, 'onboarding')) {
+                $onb .= "\n" . $valor;
+            }
+        }
+
+        $tudo = $dados . "\n" . $onb;
+        $r = [];
+        // "Rotulo: valor" do formulario (a linha do rotulo pode continuar na seguinte, ex.: o CEP do endereco)
+        $rotulo = static function (string $texto, array $chaves, bool $continua = false): string {
+            $linhas = preg_split('/\r?\n/', $texto) ?: [];
+
+            foreach ($linhas as $i => $linha) {
+                if (!str_contains($linha, ':')) {
+                    continue;
+                }
+
+                [$antes, $depois] = explode(':', $linha, 2);
+                $antes = self::semAcento($antes);
+
+                foreach ($chaves as $k) {
+                    if (str_contains($antes, $k)) {
+                        $valor = trim($depois);
+
+                        for ($j = $i + 1; $continua && isset($linhas[$j]) && trim($linhas[$j]) !== '' && !preg_match('/^[^:]{3,60}\([^)]*\)\s*:|^(e-?mail|endere|seu |cpf|rg|cnpj|tel)/iu', trim($linhas[$j])); $j++) {
+                            $valor .= ' · ' . trim($linhas[$j]);
+                        }
+
+                        return trim($valor, " \t·");
+                    }
+                }
+            }
+
+            return '';
+        };
+        // resposta de uma pergunta numerada do onboarding ("8 - QUAL O HORARIO...?")
+        $resposta = static function (string $texto, string $chave): string {
+            $linhas = preg_split('/\r?\n/', $texto) ?: [];
+            $achou = false;
+            $saida = [];
+
+            foreach ($linhas as $linha) {
+                $limpa = trim(str_replace(['*', '#', '_'], '', $linha));
+
+                if (preg_match('/^\d{1,2}\s*[-–.)]\s*\S/u', $limpa)) {
+                    if ($achou) {
+                        break;
+                    }
+
+                    $achou = str_contains(self::semAcento($limpa), $chave);
+                    continue;
+                }
+
+                if ($achou) {
+                    if ($limpa === '' && $saida !== []) {
+                        break;
+                    }
+
+                    if ($limpa !== '') {
+                        $saida[] = $limpa;
+                    }
+                }
+            }
+
+            return trim(implode(' ', $saida));
+        };
+        $telefone = static function (string $t): string {
+            if (!preg_match('/\(?\b(\d{2})\)?\s*(9?\s?\d{4})[\s.-]?(\d{4})\b/', $t, $m)) {
+                return '';
+            }
+
+            $meio = str_replace(' ', '', $m[2]);
+
+            return '(' . $m[1] . ') ' . $meio . '-' . $m[3];
+        };
+
+        $nome = $rotulo($dados, ['seu nome completo', 'nome completo', 'nome do responsavel', 'responsavel']);
+        if ($nome !== '' && mb_strlen($nome) <= 120 && !preg_match('/\d{3}/', $nome)) {
+            $r['contato_nome'] = $nome;
+        }
+
+        $empresa = $rotulo($dados, ['nome da empresa', 'razao social']);
+        if ($empresa !== '' && mb_strlen($empresa) <= 120) {
+            $r['empresa'] = $empresa;
+        }
+
+        $tel = $telefone($rotulo($dados, ['seu whatsapp', 'whatsapp', 'telefone', 'celular']));
+        if ($tel !== '') {
+            $r['contato_telefone'] = $tel;
+        }
+
+        $cnpj = (string) preg_replace('/\D/', '', $rotulo($dados, ['cnpj']));
+        if (strlen($cnpj) === 14) {
+            $r['cnpj'] = substr($cnpj, 0, 2) . '.' . substr($cnpj, 2, 3) . '.' . substr($cnpj, 5, 3) . '/' . substr($cnpj, 8, 4) . '-' . substr($cnpj, 12, 2);
+        }
+
+        foreach ([$rotulo($dados, ['e-mail da empresa', 'email da empresa']), $rotulo($dados, ['e-mail', 'email']), $tudo] as $fonte) {
+            if (preg_match('/[\w.+-]+@[\w-]+(\.[\w-]+)+/', $fonte, $m) && filter_var($m[0], FILTER_VALIDATE_EMAIL)) {
+                $r['contato_email'] = strtolower($m[0]);
+                break;
+            }
+        }
+
+        $end = $rotulo($dados, ['endereco da empresa', 'endereco comercial', 'endereco'], true);
+        if ($end !== '' && !preg_match('/^mesmo/i', $end)) {
+            $r['endereco'] = mb_substr($end, 0, 300);
+        }
+
+        // cidade/UF: "Campinas/SP" ou "Campinas - SP" no onboarding ou nos dados
+        if (preg_match('/\b([A-ZÀ-Ú][a-zà-ú]+(?:\s(?:d[aeo]s?|[A-ZÀ-Ú][a-zà-ú]+))*)\s*[\/-]\s*([A-Z]{2})\b/u', $tudo, $m) && in_array($m[2], Clientes::UFS, true)) {
+            $r['cidade'] = $m[1];
+            $r['estado'] = $m[2];
+        }
+
+        $zap = $telefone($resposta($onb, 'whatsapp'));
+        if ($zap === '') {
+            $zap = $telefone($rotulo($dados, ['tel/cel da empresa', 'telefone da empresa', 'whatsapp comercial']));
+        }
+        if ($zap !== '') {
+            $r['whatsapp_comercial'] = $zap;
+        }
+
+        // orcamento: campo "Investimento" do ClickUp; senao a resposta do onboarding (ex.: R$ 250,00 por semana)
+        foreach ($cf as $nomeCampo => $valor) {
+            if (str_starts_with($nomeCampo, 'investimento') && $valor !== '') {
+                $r['orcamento'] = mb_substr($valor, 0, 60);
+            }
+        }
+        if (!isset($r['orcamento']) && preg_match('/R\$\s?[\d.]+(?:,\d{2})?(?:\s*(?:por|\/|ao|a)\s*(?:semana|m[eê]s|dia))?/iu', $resposta($onb, 'investimento'), $m)) {
+            $r['orcamento'] = mb_substr($m[0], 0, 60);
+        }
+
+        $horario = $resposta($onb, 'horario');
+        if ($horario !== '' && !preg_match('/^nao informado/i', self::semAcento($horario))) {
+            $primeira = preg_split('/(?<=[.!])\s/u', $horario)[0] ?? $horario;
+            $r['horario'] = mb_substr(trim($primeira), 0, 200);
+        }
+
+        if (preg_match('#https?://(?:drive|docs)\.google\.com/\S+#i', $tudo, $m)) {
+            $r['logo'] = rtrim($m[0], ').,;');
+        }
+
+        // entregavel: o nome do campo "Entregaveis" do ClickUp igual a uma etiqueta da lista da Rotina
+        foreach ($cf as $nomeCampo => $valor) {
+            if (str_starts_with($nomeCampo, 'entregave') && $valor !== '') {
+                foreach ($this->clientes->entregaveis() as $e) {
+                    if (self::semAcento($e['nome']) === self::semAcento($valor)) {
+                        $r['entregaveis'] = $e['id'];
+                    }
+                }
+            }
+        }
+
+        return $r;
+    }
+
+    /** Preenche so os campos vazios da ficha com o que veio do ClickUp (o que alguem ja digitou fica). Devolve quantos. */
+    public function preencherFicha(int $clienteId, array $extraidos): int
+    {
+        if ($extraidos === []) {
+            return 0;
+        }
+
+        $st = $this->pdo->prepare('SELECT * FROM clientes WHERE id = ?');
+        $st->execute([$clienteId]);
+        $atual = $st->fetch();
+        $mudar = [];
+
+        foreach ($extraidos as $campo => $valor) {
+            if ($atual !== false && array_key_exists($campo, $atual) && trim((string) $atual[$campo]) === '' && $valor !== '') {
+                $mudar[$campo] = $valor;
+            }
+        }
+
+        if ($mudar !== []) {
+            $this->pdo->prepare('UPDATE clientes SET ' . implode(', ', array_map(static fn (string $c): string => $c . ' = ?', array_keys($mudar))) . ' WHERE id = ?')
+                ->execute([...array_values($mudar), $clienteId]);
+        }
+
+        return count($mudar);
+    }
+
     private function mapear(array $t): array
     {
         $status = (string) ($t['status']['status'] ?? '');
@@ -494,10 +722,10 @@ final class Importacao
         $obs = trim((string) (($t['markdown_description'] ?? '') !== '' ? $t['markdown_description'] : ($t['description'] ?? '')));
 
         foreach ((array) ($t['custom_fields'] ?? []) as $cf) {
-            $valor = $cf['value'] ?? null;
+            $valor = self::valorCampo($cf);
 
-            if (is_scalar($valor) && (string) $valor !== '') {
-                $campos[] = ['nome' => (string) $cf['name'], 'valor' => (string) $valor];
+            if ($valor !== '') {
+                $campos[] = ['nome' => (string) $cf['name'], 'valor' => $valor];
             }
         }
 
@@ -529,10 +757,17 @@ final class Importacao
             }
         }
 
+        // na lista "Clientes Equipe" o status da tarefa e o gestor; a situacao fica no campo "Status" (ATIVO, ALERTA DE CHURN...)
+        foreach ($campos as $c) {
+            if (self::semAcento($c['nome']) === 'status' && $c['valor'] !== '' && $this->gestorDoStatus($status) !== null) {
+                $status = $c['valor'];
+            }
+        }
+
         $limpoStatus = $sem($status);
         // kanban de clientes (24/11/2026): ativo, novo, churn (cancelado/perdido/inativo) e o resto em alerta
-        $situacao = preg_match('/\bativos?\b/', $limpoStatus) ? 'ativo' : (preg_match('/\bnov[oa]s?\b/', $limpoStatus) ? 'novo'
-            : (preg_match('/churn|cancel|perdid|inativ|encerrad/', $limpoStatus) ? 'churn' : 'alerta'));
+        $situacao = preg_match('/alerta/', $limpoStatus) ? 'alerta' : (preg_match('/\bativos?\b/', $limpoStatus) ? 'ativo' : (preg_match('/\bnov[oa]s?\b/', $limpoStatus) ? 'novo'
+            : (preg_match('/churn|cancel|perdid|inativ|encerrad/', $limpoStatus) ? 'churn' : 'alerta')));
 
         return [
             'nome' => mb_substr(trim((string) $t['name']), 0, 120),
@@ -541,7 +776,7 @@ final class Importacao
             'turno' => $turno,
             'status' => $situacao,
             'link' => preg_match('#^https?://#i', (string) ($t['url'] ?? '')) ? (string) $t['url'] : '',
-            'clickup_dados' => json_encode(['url' => (string) ($t['url'] ?? ''), 'status' => $status, 'tags' => $tags, 'responsaveis' => array_column((array) ($t['assignees'] ?? []), 'username'),
+            'clickup_dados' => json_encode(['url' => (string) ($t['url'] ?? ''), 'status' => (string) ($t['status']['status'] ?? ''), 'tags' => $tags, 'responsaveis' => array_column((array) ($t['assignees'] ?? []), 'username'),
                 'prazo' => $t['due_date'] ?? null, 'campos' => $campos], JSON_UNESCAPED_UNICODE),
         ];
     }

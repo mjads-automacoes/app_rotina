@@ -83,7 +83,7 @@ t('importa os clientes: status, dia (etiqueta ou vencimento), turno e dados do C
     [$imp, $n, , $ana] = cenario_import();
     $imp->salvarToken('pk_x');
     $r = $imp->importar($ana, '559');
-    eq(['criados' => 3, 'atualizados' => 0, 'notas' => 1], $r);
+    eq(['criados' => 3, 'atualizados' => 0, 'notas' => 1, 'preenchidos' => 0], $r);
     $por = array_column($n->clientes->listar($ana), null, 'nome');
     eq('ativo', $por['BILL BORRACHA']['status']);
     eq(['segunda'], $por['BILL BORRACHA']['dias'], 'dia vem do vencimento (segunda)');
@@ -108,7 +108,7 @@ t('importar de novo atualiza sem duplicar clientes nem comentarios', function ()
     $imp->salvarToken('pk_x');
     $imp->importar($ana, '559');
     $r = $imp->importar($ana, '559');
-    eq(['criados' => 0, 'atualizados' => 3, 'notas' => 0], $r);
+    eq(['criados' => 0, 'atualizados' => 3, 'notas' => 0, 'preenchidos' => 0], $r);
     eq(3, count($n->clientes->listar($ana)));
     $id = array_column($n->clientes->listar($ana), 'id', 'nome')['BILL BORRACHA'];
     eq(1, count($n->clientes->notas($ana, $id)));
@@ -119,10 +119,10 @@ t('cada gestor importa para si; admin importa e designa o gestor depois, e reimp
     $imp->salvarToken('pk_x');
     $imp->importar($ana, '559');
     eq(0, count($n->clientes->listar($beto)));
-    eq(['criados' => 0, 'atualizados' => 3, 'notas' => 0], $imp->importar($admin, '559'), 'admin atualiza os que ja existem, de qualquer gestor');
+    eq(['criados' => 0, 'atualizados' => 3, 'notas' => 0, 'preenchidos' => 0], $imp->importar($admin, '559'), 'admin atualiza os que ja existem, de qualquer gestor');
     $id = array_column($n->clientes->listar($ana), 'id', 'nome')['BILL BORRACHA'];
     $n->clientes->atualizar($admin, $id, ['gestor_id' => $beto['id']] + $n->clientes->buscar($admin, $id));
-    eq(['criados' => 0, 'atualizados' => 3, 'notas' => 0], $imp->importar($admin, '559'), 'gestor trocado: reimportar nao duplica');
+    eq(['criados' => 0, 'atualizados' => 3, 'notas' => 0, 'preenchidos' => 0], $imp->importar($admin, '559'), 'gestor trocado: reimportar nao duplica');
     eq((int) $beto['id'], (int) $n->clientes->buscar($admin, $id)['gestor_id'], 'e nao desfaz o gestor designado');
 });
 
@@ -248,4 +248,46 @@ t('gestor pelo status do ClickUp: nome, login ou grafia parecida; previa, aplica
     eq(1, $imp->distribuirPorStatus($admin));
     eq($vic, (int) $n->clientes->buscar($admin, $id)['gestor_id']);
     eq(0, $imp->previaDistribuicao()['mudam']);
+});
+
+t('ficha preenchida com os campos DADOS, ONBOARDING e Entregaveis do ClickUp (so campos vazios, valores conferidos)', function (): void {
+    [$imp, $n, $admin] = cenario_import();
+    $dados = "📑 FORMULÁRIO DE FORMALIZAÇÃO DE CONTRATO\n\nNome da empresa: OFICINA EXEMPLO Mecânica \n\nSeu nome completo: João Exemplo da Silva\n\nCNPJ: 11.222.333.0001.81\n\n"
+        . "Seu WhatsApp (com DDD):(11)91111-2222 João\n\nTel/Cel da empresa (com DDD):(11)93333-4444 Maria \n\nEndereço da empresa (Rua, bairro, número, cidade e CEP): Rua das Flores 100 Centro \nCep :01000-000 Campinas\n\n"
+        . "Endereço residencial (Rua, bairro, número, cidade e CEP): mesmo da oficina \n\nE-mail da empresa:contato@oficinaexemplo.com.br\n\nE-mail pessoal:joao@exemplo.com\n";
+    $onb = "ONBOARDING - EXEMPLO\n\n4 - QUAL A REGIÃO DE ATENDIMENTO? (RAIO)\nA oficina está localizada em Campinas/SP, no bairro Centro.\n\n8 - QUAL O HORÁRIO DE FUNCIONAMENTO?\nO horário habitual é das 08h às 17h30.\nAtualmente não abre aos sábados.\n\n"
+        . "13 - QUAL SERÁ O INVESTIMENTO EM ANÚNCIOS? (PIX OU CARTÃO)\nFicou alinhado iniciar com R$ 250,00 por semana, com recarga via Pix.\n\n14 - QUAL WHATSAPP COMERCIAL SERÁ UTILIZADO PARA O ATENDIMENTO DOS LEADS?\nSerá utilizado o WhatsApp comercial da esposa de João: (11) 93333-4444.\n";
+    $campos = [['nome' => 'DADOS', 'valor' => $dados], ['nome' => '💬 ONBOARDING', 'valor' => $onb], ['nome' => 'Entregáveis', 'valor' => 'Completo']];
+    $x = $imp->extrairFicha($campos);
+    eq('João Exemplo da Silva', $x['contato_nome']);
+    eq('OFICINA EXEMPLO Mecânica', $x['empresa']);
+    eq('(11) 91111-2222', $x['contato_telefone']);
+    eq('11.222.333/0001-81', $x['cnpj']);
+    eq('contato@oficinaexemplo.com.br', $x['contato_email'], 'e-mail da empresa primeiro');
+    eq('Rua das Flores 100 Centro · Cep :01000-000 Campinas', $x['endereco']);
+    eq(['Campinas', 'SP'], [$x['cidade'], $x['estado']]);
+    eq('(11) 93333-4444', $x['whatsapp_comercial'], 'do onboarding (pergunta do WhatsApp comercial)');
+    eq('R$ 250,00 por semana', $x['orcamento']);
+    eq('O horário habitual é das 08h às 17h30.', $x['horario']);
+    eq('completo', $x['entregaveis']);
+    ok(!isset($x['logo']), 'sem link do Drive, sem logo');
+    // campo de valor do ClickUp tem prioridade no orcamento
+    eq('R$ 600,00', $imp->extrairFicha([...$campos, ['nome' => 'Investimento mensal', 'valor' => 'R$ 600,00']])['orcamento']);
+    // so preenche o que esta vazio
+    $id = $n->clientes->criar($admin, ['nome' => 'OFICINA EXEMPLO', 'contato_nome' => 'Já digitado']);
+    eq(11, $imp->preencherFicha($id, $x));
+    $c = $n->clientes->buscar($admin, $id);
+    eq(['Já digitado', '11.222.333/0001-81', 'Campinas', 'completo', '(11) 93333-4444'], [$c['contato_nome'], $c['cnpj'], $c['cidade'], $c['entregaveis'], $c['whatsapp_comercial']]);
+    eq(0, $imp->preencherFicha($id, $x), 'nada mais a preencher');
+});
+
+t('campos do ClickUp: lista suspensa (numero ou id da opcao), etiquetas e moeda viram texto legivel', function (): void {
+    $m = new ReflectionMethod(Importacao::class, 'valorCampo');
+    $m->setAccessible(true);
+    $opcoes = ['options' => [['id' => 'a1', 'name' => 'Completo', 'orderindex' => 0], ['id' => 'b2', 'name' => 'Tráfego', 'orderindex' => 1]]];
+    eq('Tráfego', $m->invoke(null, ['type' => 'drop_down', 'value' => 1, 'type_config' => $opcoes]));
+    eq('Completo', $m->invoke(null, ['type' => 'drop_down', 'value' => 'a1', 'type_config' => $opcoes]));
+    eq('Completo, Tráfego', $m->invoke(null, ['type' => 'labels', 'value' => ['a1', 'b2'], 'type_config' => $opcoes]));
+    eq('R$ 1.200,00', $m->invoke(null, ['type' => 'currency', 'value' => '1200']));
+    eq('', $m->invoke(null, ['type' => 'drop_down', 'value' => null, 'type_config' => $opcoes]));
 });

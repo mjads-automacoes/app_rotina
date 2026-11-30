@@ -8,7 +8,7 @@ Atualizado em 13/11/2026. Este arquivo é o ponto de partida de qualquer sessão
 
 - **O que é:** sistema web próprio de gestão de tráfego pago, um "mini ClickUp": clientes com ficha, tarefas, rotina diária do gestor e automações internas. O objetivo de longo prazo é parar de usar o ClickUp (hoje ele só serve de fonte para importar os clientes).
 - **Tecnologia:** PHP 8.2 + SQLite (um arquivo), JavaScript puro, sem Composer, sem npm, sem framework, sem dependência externa.
-- **Estado:** funciona localmente e na nuvem, com 117 testes de PHP e 1 teste de navegador passando. **Está no ar desde 13/11/2026 em `https://rotina.whatsredirect.pro`** (seção 11). A imagem Docker foi construída e testada em 13/11/2026 (seção 4). O código está no GitHub em `mjads-automacoes/app_rotina`, branch `claude/new-session-10ewul` (primeiro commit feito em 13/11/2026 a partir de um .zip da pasta do dono; a `main` do GitHub ainda está vazia).
+- **Estado:** funciona localmente e na nuvem, com 119 testes de PHP e 1 teste de navegador passando. **Está no ar desde 13/11/2026 em `https://rotina.whatsredirect.pro`** (seção 11). A imagem Docker foi construída e testada em 13/11/2026 (seção 4). O código está no GitHub em `mjads-automacoes/app_rotina`, branch `claude/new-session-10ewul` (primeiro commit feito em 13/11/2026 a partir de um .zip da pasta do dono; a `main` do GitHub ainda está vazia).
 - **Nome:** "Rotina" é provisório. Fica em um único lugar: variável `ROTINA_APP_NAME` ou `src/config.php`.
 - **Login de teste:** `admin` / senha `1` (administrador) e `ana` / senha `1` (gestora). Vêm de `scripts/seed-demo.php`.
 - **Projeto independente:** não compartilha código, banco, login nem domínio com o WhatsRedirect (outro projeto do mesmo dono, na pasta `Gerador de Redirect_atual`). Não misture os dois.
@@ -76,7 +76,7 @@ A partida do container é `scripts/docker-entrypoint.sh`: acerta o dono do volum
 ## 5. Testes
 
 ```bash
-php tests/run.php            # 117 testes; "php tests/run.php http" roda só os arquivos com "http" no nome
+php tests/run.php            # 119 testes; "php tests/run.php http" roda só os arquivos com "http" no nome
 node tests/browser_test.js   # ponta a ponta num navegador sem janela; SHOT=pasta salva os prints
 ```
 
@@ -380,3 +380,4 @@ O dono tem pendências no WhatsRedirect (outra pasta, outro repositório): um er
 - 30/11/2026 — Engrenagem de carregamento (`carregando()` em app.js, `.carregando` no CSS): aparece em toda `chamar()` que demore mais de 300 ms, em formulário que recarrega a página (150 ms) e em link para outra tela (400 ms); some no `pageshow`. Sem engrenagem: `chamar(..., { silencioso: true })` (atualização automática da Rotina a cada 15 s e salvamento automático da ficha).
 - 30/11/2026 — Equipe em cartões (`views/equipe.php`): avatar com iniciais, @login, papel, status, números (clientes e pendentes), "Ver rotina" (`/?gestor=ID` pré-seleciona o gestor na Rotina), "Editar" (nome, login, nível de acesso e nova senha opcional → `POST /equipe/{id}/editar`, `Auth::editar` e `Auth::definirPapel`, que nunca deixa o sistema sem admin ativo; o admin não muda o próprio nível) e Desativar/Reativar com confirmação. "Adicionar pessoa" como cartão tracejado, já com o nível de acesso.
 - 30/11/2026 — Gestor pelo status do ClickUp: na lista "Clientes Equipe" cada status é um gestor. `Importacao::gestorDoStatus` casa o status com alguém ativo da Equipe (nome, primeiro nome, login ou grafia parecida por levenshtein; ambíguo = ninguém). Em Integrações › ClickUp, passo "Gestores pelo status" mostra a prévia e "Aplicar divisão" (`/integracoes/distribuir`); importar como admin já distribui (novos e existentes). Status sem gestor (ATIVO, CHURN, STAND BY) mantêm o responsável atual.
+- 30/11/2026 — Ficha preenchida pelo ClickUp ao importar (`Importacao::extrairFicha` + `preencherFicha`, só campos vazios): do campo DADOS ("Rótulo: valor": nome completo, nome da empresa, WhatsApp/telefone, CNPJ, e-mail da empresa, endereço com a linha do CEP), do ONBOARDING (perguntas numeradas: horário, investimento, WhatsApp comercial; cidade/UF no formato "Cidade/UF"), do campo "Investimento…" (orçamento, tem prioridade), link do Drive → logo, e "Entregáveis" (nome igual a uma etiqueta da Rotina). Campos do ClickUp guardam o nome da opção de listas suspensas/etiquetas (`valorCampo`). Na lista "Clientes Equipe", quando o status da tarefa é um gestor, a situação do cliente vem do campo "Status" (ATIVO, ALERTA DE CHURN...). Testes usam só dados inventados (nunca dados reais de cliente no repositório).
