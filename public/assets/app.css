@@ -1385,3 +1385,7 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .integ-lista .mcp-agente.mcp-geral .mcp-info { flex: 1 1 180px; }
 .integ-lista .mcp-agente.mcp-geral .selo { margin-left: 0; }
 @media (max-width: 700px) { .integ-lista .mcp-agente.mcp-geral { flex-wrap: wrap; } }
+/* Integracoes em grade (pedido do dono 30/11/2026): cartoes lado a lado; o bloco aberto ocupa a linha inteira */
+.integ-lista { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); max-width: none; align-items: start; }
+.integ-lista .integ-bloco[open] { grid-column: 1 / -1; }
+.integ-lista summary.integ-cab h2 { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
