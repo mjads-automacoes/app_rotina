@@ -255,7 +255,18 @@ $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['a
         <ul class="integ-mccs">
           <?php foreach ($pg['mccs'] as $m): ?>
             <li>
-              <span><strong><?= e($m['id']) ?></strong><?= $m['nome'] !== '' ? ' · ' . e($m['nome']) : '' ?></span>
+              <span><strong><?= e($m['id']) ?></strong><?= $m['nome'] !== '' ? ' · ' . e($m['nome']) : '' ?><?= $m['token_proprio'] ? ' <small class="integ-tag">token próprio</small>' : '' ?></span>
+              <?php // developer token de cada MCC (pedido do dono 30/11/2026) ?>
+              <details class="integ-mcc-token">
+                <summary class="btn btn-contorno btn-mini">Token</summary>
+                <form method="post" action="/integracoes/google/mcc" class="integ-linha">
+                  <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+                  <input type="hidden" name="mcc" value="<?= e($m['id']) ?>">
+                  <input type="hidden" name="nome" value="<?= e($m['nome']) ?>">
+                  <input type="password" name="dev_token" placeholder="Developer token desta MCC" aria-label="Developer token da MCC <?= e($m['id']) ?>" autocomplete="new-password" data-sem-emoji required>
+                  <button class="btn btn-primario btn-mini" type="submit">Salvar</button>
+                </form>
+              </details>
               <form method="post" action="/integracoes/google/mcc/remover">
                 <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
                 <input type="hidden" name="mcc" value="<?= e($m['id']) ?>">
@@ -271,6 +282,14 @@ $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['a
           <span class="integ-ok">Developer token salvo</span>
           <button class="btn btn-contorno btn-mini" type="submit">Sincronizar MCCs</button>
         </form>
+        <details class="integ-mcc-token">
+          <summary class="btn btn-contorno btn-mini">Trocar token geral</summary>
+          <form method="post" action="/integracoes/google/sincronizar" class="integ-linha">
+            <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+            <input type="password" name="dev_token" placeholder="Novo developer token geral" aria-label="Novo developer token geral" autocomplete="new-password" data-sem-emoji required>
+            <button class="btn btn-primario btn-mini" type="submit">Salvar e sincronizar</button>
+          </form>
+        </details>
       <?php else: ?>
         <form method="post" action="/integracoes/google/sincronizar" class="integ-linha">
           <input type="hidden" name="csrf" value="<?= e($csrf) ?>">

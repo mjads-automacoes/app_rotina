@@ -130,3 +130,30 @@ t('meta: paginas e Instagram da conta de anuncios escolhida (promote_pages), no 
     eq([['valor' => 'Oficina Page (9) · @oficina (77)', 'nome' => 'Oficina Page', 'extra' => '@oficina'], ['valor' => 'Sem IG (8)', 'nome' => 'Sem IG', 'extra' => 'sem Instagram']], $p);
     ok(str_contains(end($chamadas->getArrayCopy())[1] ?? '', '/v27.0/act_1234567/promote_pages'), 'consulta a conta escolhida');
 });
+
+t('google: cada MCC pode ter o proprio developer token (usado na consulta dela e mantido ao sincronizar)', function (): void {
+    [$pl, , $admin, , $chamadas] = cenario_plataformas([
+        'grant_type=authorization_code' => ['status' => 200, 'json' => ['access_token' => 'a', 'refresh_token' => 'R1']],
+        'grant_type=refresh_token' => ['status' => 200, 'json' => ['access_token' => 'AC']],
+        'listAccessibleCustomers' => ['status' => 200, 'json' => ['resourceNames' => ['customers/1111111111', 'customers/2222222222']]],
+        'FROM customer_client' => ['status' => 200, 'json' => ['results' => []]],
+        '/customers/1111111111/' => ['status' => 200, 'json' => ['results' => [['customer' => ['descriptiveName' => 'MCC 01', 'manager' => true]]]]],
+        '/customers/2222222222/' => ['status' => 200, 'json' => ['results' => [['customer' => ['descriptiveName' => 'MCC 02', 'manager' => true]]]]],
+    ]);
+    $pl->salvarGoogleApp($admin, '1-abc.apps.googleusercontent.com', 'GOCSPX-x');
+    $pl->concluirAutorizacao($admin, 'C', 'https://r/retorno');
+    $pl->sincronizarMccs($admin, 'TOKEN_GERAL_123');
+    $pl->salvarMcc($admin, '222-222-2222', 'TOKEN_DA_MCC_02', 'MCC 02');
+    $mccs = array_column($pl->estado()['google']['mccs'], 'token_proprio', 'id');
+    eq(['111-111-1111' => false, '222-222-2222' => true], $mccs);
+    $chamadas->exchangeArray([]);
+    $pl->sincronizarMccs($admin);
+    $usados = [];
+    foreach ($chamadas->getArrayCopy() as [$m, $url, $cab]) {
+        if (str_contains($url, 'FROM') || str_contains($url, 'googleAds:search')) {
+            foreach ($cab as $h) { if (str_starts_with($h, 'developer-token: ') && preg_match('#customers/(\d+)/googleAds#', $url, $mm)) { $usados[$mm[1]][] = substr($h, 17); } }
+        }
+    }
+    ok(in_array('TOKEN_DA_MCC_02', $usados['2222222222'] ?? [], true), 'a MCC 02 consulta com o token dela');
+    eq(true, array_column($pl->estado()['google']['mccs'], 'token_proprio', 'id')['222-222-2222'], 'o token proprio continua depois de sincronizar');
+});

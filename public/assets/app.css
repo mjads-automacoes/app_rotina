@@ -1622,3 +1622,12 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .kanban-coluna.is-recolhida .kanban-alca { display: none; }
 .kanban-coluna.is-recolhida.soltar-aqui, .kanban-coluna.is-recolhida:has(.soltar-aqui) { background: color-mix(in srgb, var(--col) 16%, var(--bg)); }
 @media (max-width: 860px) { .kanban > .kanban-coluna.is-recolhida { align-self: stretch; min-height: 180px; } }
+/* Google Ads: developer token de cada MCC (pedido do dono 30/11/2026) */
+.integ-mccs li { flex-wrap: wrap; }
+.integ-mccs li > span { flex: 1 1 auto; }
+.integ-mcc-token > summary { list-style: none; }
+.integ-mcc-token > summary::-webkit-details-marker { display: none; }
+.integ-mccs li:has(.integ-mcc-token[open]) .integ-mcc-token { order: 9; flex-basis: 100%; display: grid; gap: 8px; }
+.integ-mcc-token[open] > summary { justify-self: start; background: var(--panel-2); }
+.integ-mcc-token .integ-linha > input { flex: 1 1 200px; min-height: 36px; }
+.integ-tag { padding: 1px 7px; border-radius: 999px; background: var(--acento-fundo); color: var(--acento-texto); font-size: 0.7rem; font-weight: 700; }

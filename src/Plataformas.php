@@ -37,7 +37,8 @@ final class Plataformas
                 'app' => $app !== null,
                 'client_id' => $app !== null ? substr((string) $app['client_id'], 0, 12) . '…' : '',
                 'conectado' => $this->tem('google_refresh'),
-                'mccs' => array_map(static fn (array $m): array => ['id' => $m['id'], 'nome' => $m['nome'] ?? ''], $this->lerJson('google_mccs') ?? []),
+                // token proprio: a MCC usa um developer token diferente do geral (pedido do dono 30/11/2026)
+                'mccs' => array_map(fn (array $m): array => ['id' => $m['id'], 'nome' => $m['nome'] ?? '', 'token_proprio' => ($m['dev_token'] ?? '') !== '' && ($m['dev_token'] ?? '') !== (string) $this->ler('google_dev_token')], $this->lerJson('google_mccs') ?? []),
                 'dev_token' => $this->tem('google_dev_token'),
                 'contas' => count($cache['google_contas']),
             ],

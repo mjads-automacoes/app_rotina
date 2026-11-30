@@ -8,7 +8,7 @@ Atualizado em 13/11/2026. Este arquivo é o ponto de partida de qualquer sessão
 
 - **O que é:** sistema web próprio de gestão de tráfego pago, um "mini ClickUp": clientes com ficha, tarefas, rotina diária do gestor e automações internas. O objetivo de longo prazo é parar de usar o ClickUp (hoje ele só serve de fonte para importar os clientes).
 - **Tecnologia:** PHP 8.2 + SQLite (um arquivo), JavaScript puro, sem Composer, sem npm, sem framework, sem dependência externa.
-- **Estado:** funciona localmente e na nuvem, com 126 testes de PHP e 1 teste de navegador passando. **Está no ar desde 13/11/2026 em `https://rotina.whatsredirect.pro`** (seção 11). A imagem Docker foi construída e testada em 13/11/2026 (seção 4). O código está no GitHub em `mjads-automacoes/app_rotina`, branch `claude/new-session-10ewul` (primeiro commit feito em 13/11/2026 a partir de um .zip da pasta do dono; a `main` do GitHub ainda está vazia).
+- **Estado:** funciona localmente e na nuvem, com 127 testes de PHP e 1 teste de navegador passando. **Está no ar desde 13/11/2026 em `https://rotina.whatsredirect.pro`** (seção 11). A imagem Docker foi construída e testada em 13/11/2026 (seção 4). O código está no GitHub em `mjads-automacoes/app_rotina`, branch `claude/new-session-10ewul` (primeiro commit feito em 13/11/2026 a partir de um .zip da pasta do dono; a `main` do GitHub ainda está vazia).
 - **Nome:** "Rotina" é provisório. Fica em um único lugar: variável `ROTINA_APP_NAME` ou `src/config.php`.
 - **Login de teste:** `admin` / senha `1` (administrador) e `ana` / senha `1` (gestora). Vêm de `scripts/seed-demo.php`.
 - **Projeto independente:** não compartilha código, banco, login nem domínio com o WhatsRedirect (outro projeto do mesmo dono, na pasta `Gerador de Redirect_atual`). Não misture os dois.
@@ -76,7 +76,7 @@ A partida do container é `scripts/docker-entrypoint.sh`: acerta o dono do volum
 ## 5. Testes
 
 ```bash
-php tests/run.php            # 126 testes; "php tests/run.php http" roda só os arquivos com "http" no nome
+php tests/run.php            # 127 testes; "php tests/run.php http" roda só os arquivos com "http" no nome
 node tests/browser_test.js   # ponta a ponta num navegador sem janela; SHOT=pasta salva os prints
 ```
 
@@ -391,3 +391,4 @@ O dono tem pendências no WhatsRedirect (outra pasta, outro repositório): um er
 - 30/11/2026 — Clientes › Quadro com a altura da tela (`--kanban-alto` calculado em clientes.js): cada coluna rola por dentro (barra oculta) e a página não rola; colunas encolhem até 200px para caber; "+ Nova coluna" virou um botão do tamanho do cabeçalho, com o texto.
 - 30/11/2026 — Clientes › Quadro: clicar no cabeçalho da coluna recolhe/abre na vertical (faixa de 52px, nome vertical e contagem); salvo na conta (ver abaixo); dá para soltar cartão na coluna recolhida (`areaSoltar` em clientes.js). Os 6 pontinhos não recolhem.
 - 30/11/2026 — Última visualização da aba Clientes salva **por conta** (`Clientes::visualizacao`/`salvarVisualizacao`, `meta` chave `clientes_vista:{id}`, `POST /api/clientes/vista` silencioso): Quadro ou Lista e as colunas recolhidas. Vale em qualquer computador.
+- 30/11/2026 — Google Ads: cada MCC tem botão "Token" para salvar o developer token próprio (`POST /integracoes/google/mcc`, selo "token próprio"); o token geral pode ser trocado ("Trocar token geral" → sincroniza). A sincronização mantém o token próprio de cada MCC.
