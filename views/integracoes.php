@@ -1,5 +1,5 @@
 <?php
-/** @var Request $r @var array $usuario @var bool $conectado @var array $listas @var string $erro @var array $gestores @var array $agentesMcp @var ?array $chaveNova @var array $personagens @var bool $importou @var array $deTeste @var ?array $divisao @var ?array $plataformas @var string $retornoGoogle */
+/** @var Request $r @var array $usuario @var bool $conectado @var array $listas @var string $erro @var array $gestores @var array $agentesMcp @var ?array $chaveNova @var array $personagens @var bool $importou @var array $deTeste @var ?array $divisao @var ?array $diasRotina @var array $nomesEquipe @var ?array $plataformas @var string $retornoGoogle */
 $csrf = (string) $r->sessao->d['csrf'];
 $admin = $usuario['papel'] === 'admin';
 ?>
@@ -23,7 +23,7 @@ $admin = $usuario['papel'] === 'admin';
 <?php
 // blocos expansiveis (pedido do dono 30/11/2026): ficam abertos ate a configuracao estar completa
 // ClickUp: conectado e com clientes ja importados; OpenClaw: chave geral gerada (e a chave nova ja vista)
-$abrirClickup = $erro !== '' || $listas !== [] || !$conectado || !$importou || $deTeste !== [] || ($divisao['mudam'] ?? 0) > 0;
+$abrirClickup = $erro !== '' || $listas !== [] || !$conectado || !$importou || $deTeste !== [] || ($divisao['mudam'] ?? 0) > 0 || $diasRotina !== null;
 $abrirOpenclaw = is_array($chaveNova) || !($agentesMcp[0]['ativa'] ?? false);
 $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['ativa']));
 ?>
@@ -98,6 +98,50 @@ $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['a
           </form>
         <?php else: ?>
           <span class="integ-ok">Todos já estão com o gestor do status</span>
+        <?php endif; ?>
+      </div>
+    <?php endif; ?>
+    <?php if ($admin && $conectado && $importou): $rotDia = ['segunda' => 'Seg', 'terca' => 'Ter', 'quarta' => 'Qua', 'quinta' => 'Qui', 'sexta' => 'Sex']; ?>
+      <div class="integ-passo" id="dias-rotina">
+        <h3><span class="integ-num">⟳</span> Dias pelas automações do ClickUp</h3>
+        <?php if ($diasRotina === null): ?>
+          <div class="integ-linha">
+            <span class="integ-nota">Lê as tarefas "Revisar Cliente" da última semana nas listas "Rotina …" e mostra os dias de cada cliente.</span>
+            <a class="btn btn-contorno btn-mini" href="/integracoes?dias=1#dias-rotina">Ver dias</a>
+          </div>
+        <?php elseif ($diasRotina['listas'] === []): ?>
+          <p class="integ-vazio">Nenhuma tarefa "Revisar Cliente" entre <?= e($diasRotina['periodo'][0]) ?> e <?= e($diasRotina['periodo'][1]) ?>.</p>
+        <?php else: ?>
+          <p class="integ-nota">Semana de <?= e($diasRotina['periodo'][0]) ?> a <?= e($diasRotina['periodo'][1]) ?>.</p>
+          <?php foreach ($diasRotina['listas'] as $l): ?>
+            <details class="dias-lista">
+              <summary>
+                <strong><?= e($l['lista']) ?></strong>
+                <small><?= $l['gestor_id'] !== null ? e((string) ($nomesEquipe[$l['gestor_id']] ?? '')) : 'sem gestor na Equipe' ?></small>
+                <span class="dias-contagem"><?php foreach ($l['dias'] as $dia => $itens): ?><span title="<?= e($rotDia[$dia]) ?>"><?= e($rotDia[$dia]) ?> <b><?= count($itens) ?></b></span><?php endforeach; ?></span>
+                <span class="integ-qtd"><?= (int) $l['total'] ?></span>
+              </summary>
+              <div class="dias-grade">
+                <?php foreach ($l['dias'] as $dia => $itens): ?>
+                  <div><h4><?= e($rotDia[$dia]) ?></h4>
+                    <?php foreach ($itens as $it): ?><span class="dias-cliente<?= $it['cliente_id'] === null ? ' is-sem' : '' ?>" title="<?= $it['cliente_id'] === null ? 'Não achei esse cliente na Rotina' : '' ?>"><?= e($it['nome']) ?></span><?php endforeach; ?>
+                    <?php if ($itens === []): ?><span class="dias-cliente is-vazio">—</span><?php endif; ?>
+                  </div>
+                <?php endforeach; ?>
+              </div>
+            </details>
+          <?php endforeach; ?>
+          <?php if ($diasRotina['sem_cliente'] !== []): ?>
+            <p class="integ-nota">Sem cliente com esse nome na Rotina (ficam de fora): <?= e(implode(' · ', array_keys($diasRotina['sem_cliente']))) ?></p>
+          <?php endif; ?>
+          <?php if ($diasRotina['mudam'] > 0): ?>
+            <form method="post" action="/integracoes/dias">
+              <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+              <button class="btn btn-primario" type="submit" data-confirmar="Trocar os dias de <?= (int) $diasRotina['mudam'] ?> cliente(s) pelos dias das automações do ClickUp?">Aplicar dias (<?= (int) $diasRotina['mudam'] ?> mudam)</button>
+            </form>
+          <?php else: ?>
+            <span class="integ-ok">Os dias já estão iguais aos do ClickUp</span>
+          <?php endif; ?>
         <?php endif; ?>
       </div>
     <?php endif; ?>

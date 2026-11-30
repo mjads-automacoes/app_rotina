@@ -328,3 +328,43 @@ t('CNPJ / CPF: CNPJ completo; sem ele, o CPF do formulario ou dos campos do Clic
     eq('123.456.789-09', $n->clientes->buscar($admin, $id)['cnpj']);
     lanca(fn () => $n->clientes->atualizar($admin, $id, ['nome' => 'X', 'cnpj' => '6660300012']), 'CPF');
 });
+
+t('dias da rotina: tarefas "Revisar Cliente - Nome" da ultima semana nas listas "Rotina X" viram os dias do cliente', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $seg = (new DateTimeImmutable('2026-11-23 10:00', new DateTimeZone('America/Sao_Paulo')))->getTimestamp() * 1000;
+    $qui = $seg + 3 * 86400000;
+    $tarefas = [
+        ['name' => 'Revisar Cliente - Oficina do Zé', 'due_date' => (string) $seg],
+        ['name' => 'Revisar Cliente - Oficina do Zé', 'due_date' => (string) $qui],
+        ['name' => 'Revisar Cliente - Bill Borracha', 'due_date' => (string) $qui],
+        ['name' => 'Revisar Cliente - Ninguem Cadastrado', 'due_date' => (string) $seg],
+        ['name' => 'BILL - subir campanha', 'due_date' => (string) $seg],
+    ];
+    $http = static function (string $url) use ($tarefas): array {
+        $c = (string) parse_url($url, PHP_URL_PATH);
+        $j = match (true) {
+            str_ends_with($c, '/team') => ['teams' => [['id' => '1']]],
+            str_ends_with($c, '/team/1/space') => ['spaces' => [['id' => '2', 'name' => 'TRÁFEGO']]],
+            str_ends_with($c, '/space/2/folder') => ['folders' => [['name' => 'Tráfego', 'lists' => [['id' => '801', 'name' => 'Rotina Ana'], ['id' => '802', 'name' => 'Comercial']]]]],
+            str_ends_with($c, '/space/2/list') => ['lists' => []],
+            str_ends_with($c, '/list/801/task') => ['tasks' => $tarefas, 'last_page' => true],
+            default => null,
+        };
+        return ['status' => $j === null ? 404 : 200, 'json' => $j];
+    };
+    $imp = new Importacao($n->pdo, $n->clientes, $http, 'chave-de-teste-123');
+    $imp->salvarToken('pk_x');
+    $ze = $n->clientes->criar($ana, ['nome' => 'OFICINA DO ZE LTDA', 'dias' => ['sexta']]);
+    $bill = $n->clientes->criar($ana, ['nome' => 'BILL BORRACHA']);
+    $r = $imp->diasDasRotinas(new DateTimeImmutable('2026-11-30 09:00', new DateTimeZone('America/Sao_Paulo')));
+    eq(['23/11', '29/11'], $r['periodo']);
+    eq(1, count($r['listas']), 'so as listas "Rotina ..."');
+    eq([(int) $ana['id'], 4], [$r['listas'][0]['gestor_id'], $r['listas'][0]['total']], 'gestor pelo nome da lista; tarefas que nao sao "Revisar Cliente" ficam de fora');
+    eq(['segunda', 'quinta'], $r['clientes'][$ze], 'nome sem acento e sem LTDA');
+    eq(['quinta'], $r['clientes'][$bill]);
+    ok(isset($r['sem_cliente']['Ninguem Cadastrado']));
+    eq(2, $r['mudam']);
+    lanca(fn () => $imp->aplicarDiasDasRotinas($ana, new DateTimeImmutable('2026-11-30')), 'administrador');
+    eq(2, $imp->aplicarDiasDasRotinas($admin, new DateTimeImmutable('2026-11-30 09:00', new DateTimeZone('America/Sao_Paulo'))));
+    eq(['segunda', 'quinta'], $n->clientes->buscar($admin, $ze)['dias']);
+});

@@ -122,6 +122,134 @@ final class Importacao
         return $mudaram;
     }
 
+    // ---------- dias da rotina pelas automacoes do ClickUp (pedido do dono 30/11/2026) ----------
+    // No ClickUp, as automacoes "Clientes Segunda Feira (Rotina X)"... criam toda semana a tarefa "Revisar Cliente - Nome"
+    // na lista "Rotina X", com o prazo no dia do cliente. O dia da semana desse prazo (na ultima semana) e o dia do cliente.
+
+    /** Le as listas "Rotina ..." e monta o mapa gestor -> dia -> clientes, ligando cada nome a um cliente da Rotina. */
+    public function diasDasRotinas(DateTimeImmutable $agora): array
+    {
+        $fuso = new DateTimeZone('America/Sao_Paulo');
+        $ate = $agora->setTimezone($fuso)->setTime(0, 0);
+        $de = $ate->modify('-7 days');
+        $clientes = $this->pdo->query('SELECT id, nome, gestor_id, dias FROM clientes')->fetchAll();
+        $r = ['periodo' => [$de->format('d/m'), $ate->modify('-1 day')->format('d/m')], 'listas' => [], 'clientes' => [], 'sem_cliente' => [], 'mudam' => 0];
+
+        foreach ($this->listas() as $l) {
+            if (!preg_match('/^rotina\s+(.+)$/i', trim((string) $l['nome']), $m)) {
+                continue;
+            }
+
+            $gestor = $this->gestorDoStatus($m[1]);
+            $lista = ['lista' => (string) $l['nome'], 'gestor_id' => $gestor, 'dias' => array_fill_keys(Rotina::DIAS, []), 'ativos' => 0];
+            $pagina = 0;
+
+            do {
+                $resp = $this->get('/list/' . $l['id'] . '/task?include_closed=true&subtasks=false&page=' . $pagina
+                    . '&due_date_gt=' . ($de->getTimestamp() * 1000 - 1) . '&due_date_lt=' . ($ate->getTimestamp() * 1000));
+
+                foreach ($resp['tasks'] ?? [] as $t) {
+                    if (!preg_match('/^\s*revisar cliente\s*[-–:]\s*(.+)$/iu', (string) ($t['name'] ?? ''), $mm) || empty($t['due_date'])) {
+                        continue;
+                    }
+
+                    $n = (int) (new DateTimeImmutable('@' . (int) ((int) $t['due_date'] / 1000)))->setTimezone($fuso)->format('N');
+
+                    if ($n > 5) {
+                        continue;
+                    }
+
+                    $dia = Rotina::DIAS[$n - 1];
+                    $nome = trim($mm[1]);
+                    $id = $this->clientePeloNome($nome, $clientes, $gestor);
+                    $lista['dias'][$dia][] = ['nome' => $nome, 'cliente_id' => $id];
+
+                    if ($id === null) {
+                        $r['sem_cliente'][$nome] = (string) $l['nome'];
+                    } else {
+                        $r['clientes'][$id][$dia] = true;
+                    }
+                }
+
+                $pagina++;
+            } while (empty($resp['last_page']) && !empty($resp['tasks']) && $pagina < 20);
+
+            $lista['total'] = array_sum(array_map('count', $lista['dias']));
+
+            if ($lista['total'] > 0) {
+                $r['listas'][] = $lista;
+            }
+        }
+
+        foreach ($clientes as $c) {
+            if (isset($r['clientes'][(int) $c['id']])) {
+                $novos = array_values(array_intersect(Rotina::DIAS, array_keys($r['clientes'][(int) $c['id']])));
+                $r['clientes'][(int) $c['id']] = $novos;
+                $r['mudam'] += implode(',', $novos) !== (string) $c['dias'] ? 1 : 0;
+            }
+        }
+
+        return $r;
+    }
+
+    /** Aplica os dias lidos do ClickUp nos clientes ligados (os outros ficam como estao). Devolve quantos mudaram. */
+    public function aplicarDiasDasRotinas(array $actor, DateTimeImmutable $agora): int
+    {
+        if ($actor['papel'] !== 'admin') {
+            throw new AcessoNegado('Só o administrador aplica os dias da rotina.');
+        }
+
+        $mudaram = 0;
+        $up = $this->pdo->prepare('UPDATE clientes SET dias = ?, atualizado_em = ? WHERE id = ? AND dias != ?');
+
+        foreach ($this->diasDasRotinas($agora)['clientes'] as $id => $dias) {
+            $up->execute([implode(',', $dias), date(DATE_ATOM), $id, implode(',', $dias)]);
+            $mudaram += $up->rowCount();
+        }
+
+        return $mudaram;
+    }
+
+    /** Cliente da Rotina pelo nome escrito na tarefa (sem acento, sem "ltda"; aceita pequena diferenca). Ambiguo = null. */
+    private function clientePeloNome(string $nome, array $clientes, ?int $gestor): ?int
+    {
+        $limpa = static fn (string $s): string => trim((string) preg_replace('/\s+/', ' ', str_replace([' ltda', ' me ', ' eireli'], ' ', ' ' . self::semAcento($s) . ' ')));
+        $alvo = $limpa($nome);
+
+        if (strlen($alvo) < 3) {
+            return null;
+        }
+
+        $iguais = [];
+        $parecidos = [];
+
+        foreach ($clientes as $c) {
+            $n = $limpa((string) $c['nome']);
+
+            if ($n === $alvo) {
+                $iguais[] = $c;
+            } elseif ((strlen($alvo) >= 6 && strlen($n) >= 6 && (str_contains($n, $alvo) || str_contains($alvo, $n))) || (strlen($alvo) >= 6 && levenshtein($n, $alvo) <= 2)) {
+                $parecidos[] = $c;
+            }
+        }
+
+        foreach ([$iguais, $parecidos] as $grupo) {
+            if (count($grupo) > 1 && $gestor !== null) {
+                $grupo = array_values(array_filter($grupo, static fn (array $c): bool => (int) $c['gestor_id'] === $gestor)) ?: $grupo;
+            }
+
+            if (count($grupo) === 1) {
+                return (int) $grupo[0]['id'];
+            }
+
+            if (count($grupo) > 1) {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
     /** Clientes que nao vieram do ClickUp (os de teste), para a limpeza em Integracoes. */
     public function clientesForaDoClickup(): array
     {

@@ -567,6 +567,13 @@ final class App
                 return Response::redirect('/integracoes#clickup');
             }
 
+            if ($caminho === '/integracoes/dias') {
+                $mudaram = $imp->aplicarDiasDasRotinas($u, $this->agora());
+                $this->flash($r, 'ok', $mudaram . ' cliente(s) ficaram com os dias das automações do ClickUp.');
+
+                return Response::redirect('/integracoes?dias=1#clickup');
+            }
+
             if ($caminho === '/integracoes/preencher') {
                 if ($u['papel'] !== 'admin') {
                     throw new AcessoNegado('Só o administrador preenche as fichas.');
@@ -611,6 +618,18 @@ final class App
         $listas = [];
         $erro = '';
 
+        // dias da rotina pelas automacoes do ClickUp: so quando o admin pede (le todas as listas "Rotina ...")
+        $diasRotina = null;
+
+        if ($u['papel'] === 'admin' && $imp->temToken() && ($r->query['dias'] ?? '') === '1') {
+            try {
+                $diasRotina = $imp->diasDasRotinas($this->agora());
+            } catch (RuntimeException $e) {
+                $erro = $e->getMessage();
+            }
+        }
+
+
         if ($imp->temToken() && ($r->query['listas'] ?? '') === '1') {
             try {
                 $listas = $imp->listas();
@@ -620,7 +639,7 @@ final class App
         }
 
         return $this->tela($r, $u, 'integracoes', ['conectado' => $imp->temToken(), 'listas' => $listas, 'erro' => $erro, 'gestores' => $u['papel'] === 'admin' ? $this->gestores() : [],
-            'importou' => $imp->jaImportou(), 'plataformas' => $u['papel'] === 'admin' ? $this->n->plataformas->estado() : null, 'retornoGoogle' => $this->base($r) . '/integracoes/google/retorno', 'deTeste' => $u['papel'] === 'admin' && $imp->jaImportou() ? $imp->clientesForaDoClickup() : [],
+            'importou' => $imp->jaImportou(), 'diasRotina' => $diasRotina, 'nomesEquipe' => array_column($this->n->auth->listar(), 'nome', 'id'), 'plataformas' => $u['papel'] === 'admin' ? $this->n->plataformas->estado() : null, 'retornoGoogle' => $this->base($r) . '/integracoes/google/retorno', 'deTeste' => $u['papel'] === 'admin' && $imp->jaImportou() ? $imp->clientesForaDoClickup() : [],
             'divisao' => $u['papel'] === 'admin' && $imp->jaImportou() ? $imp->previaDistribuicao() : null, 'agentesMcp' => $u['papel'] === 'admin' ? $this->n->mcp->chaves() : [], 'chaveNova' => $chaveNova, 'personagens' => Pedidos::PERSONAGENS]);
     }
 

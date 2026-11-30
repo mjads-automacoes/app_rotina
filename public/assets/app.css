@@ -1576,3 +1576,19 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .historico-abas a:hover { color: var(--texto); border-color: var(--borda-forte); }
 .historico-abas a.is-ativo { background: var(--acento-fundo); border-color: transparent; color: var(--acento-texto); }
 .historico-vazio { margin: 14px 0 0; padding: 22px; border: 1px dashed var(--borda-forte); border-radius: 14px; color: var(--muted); text-align: center; font-size: 0.9rem; }
+
+/* Integracoes > ClickUp: dias da rotina pelas automacoes (pedido do dono 30/11/2026) */
+.dias-lista { border: 1px solid var(--borda); border-radius: 12px; background: var(--panel-2); }
+.dias-lista > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 12px; list-style: none; cursor: pointer; font-size: 0.88rem; }
+.dias-lista > summary::-webkit-details-marker { display: none; }
+.dias-lista > summary small { color: var(--muted); }
+.dias-contagem { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+.dias-contagem span { padding: 1px 7px; border-radius: 999px; background: var(--panel); color: var(--muted); font-size: 0.74rem; }
+.dias-contagem b { color: var(--texto); }
+.dias-grade { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; padding: 0 12px 12px; }
+.dias-grade > div { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.dias-grade h4 { margin: 0 0 2px; color: var(--muted); font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; }
+.dias-cliente { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 7px; border-radius: 7px; background: var(--panel); font-size: 0.78rem; }
+.dias-cliente.is-sem { color: var(--amarelo); }
+.dias-cliente.is-vazio { color: var(--muted); background: transparent; }
+@media (max-width: 760px) { .dias-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
