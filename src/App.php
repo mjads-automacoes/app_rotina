@@ -248,7 +248,7 @@ final class App
                 return Response::redirect('/clientes/' . $id);
             }
 
-            return $this->tela($r, $u, 'clientes', ['lista' => $this->n->clientes->listar($u), 'gestores' => $admin ? $this->gestores() : [], 'nomes' => array_column($this->n->auth->listar(), 'nome', 'id'), 'situacoes' => $this->n->clientes->situacoes()]);
+            return $this->tela($r, $u, 'clientes', ['lista' => $this->n->clientes->listar($u), 'gestores' => $admin ? $this->gestores() : [], 'nomes' => array_column($this->n->auth->listar(), 'nome', 'id'), 'situacoes' => $this->n->clientes->situacoes(), 'vistaSalva' => $this->n->clientes->visualizacao($u)]);
         }
 
         // editar ou excluir uma nota da ficha (pedido do dono, 24/11/2026)
@@ -747,6 +747,10 @@ final class App
         // paginas e Instagram da conta de anuncios escolhida na ficha (pedido do dono 30/11/2026)
         if ($caminho === '/api/plataformas/meta/paginas' && $get) {
             return $ok(['paginas' => $n->plataformas->paginasDaConta((string) ($r->query['conta'] ?? ''))]);
+        }
+
+        if ($caminho === '/api/clientes/vista' && $post) {
+            return $ok(['vista' => $n->clientes->salvarVisualizacao($u, $p)]);
         }
 
         if ($caminho === '/api/situacoes/ordem' && $post) {

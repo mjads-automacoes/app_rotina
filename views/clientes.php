@@ -62,7 +62,7 @@ $admin = $usuario['papel'] === 'admin';
       return $h;
   };
   ?>
-  <div id="clientesLista" data-csrf="<?= e($csrf) ?>">
+  <div id="clientesLista" data-csrf="<?= e($csrf) ?>" data-vista-salva="<?= e((string) json_encode($vistaSalva ?? ['vista' => 'quadro', 'recolhidas' => []])) ?>">
     <div class="kanban" id="clientesQuadro" data-vista="quadro">
       <?php foreach ($situacoes as $s): $sit = $s['id']; ?>
         <section class="kanban-coluna kanban-<?= e($sit) ?>" data-situacao="<?= e($sit) ?>" data-col-cor="<?= e($s['cor']) ?>" data-rotina="<?= empty($s['rotina']) ? '0' : '1' ?>" aria-label="<?= e($s['nome']) ?>">

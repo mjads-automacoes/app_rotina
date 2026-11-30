@@ -125,3 +125,14 @@ t('ficha: dados para os agentes (IDs Meta e Google, WhatsApp, dominio, logo...) 
     lanca(fn () => $n->clientes->atualizar($ana, $id, ['nome' => 'X', 'whatsapp_comercial' => '999']), 'DDD');
     lanca(fn () => $n->clientes->atualizar($ana, $id, ['nome' => 'X', 'logo' => 'javascript:x']), 'logo');
 });
+
+t('visualizacao da aba Clientes salva por conta: Quadro/Lista e colunas recolhidas', function (): void {
+    [$c, $admin, $ana, $beto] = cenario_clientes();
+    eq(['vista' => 'quadro', 'recolhidas' => []], $c->visualizacao($ana));
+    $c->salvarVisualizacao($ana, ['vista' => 'lista']);
+    $c->salvarVisualizacao($ana, ['recolhidas' => ['novo', 'alerta', 'nao_existe']]);
+    eq(['vista' => 'lista', 'recolhidas' => ['novo', 'alerta']], $c->visualizacao($ana), 'guarda as duas coisas e ignora coluna que nao existe');
+    eq(['vista' => 'quadro', 'recolhidas' => []], $c->visualizacao($beto), 'cada conta tem a sua');
+    $c->salvarVisualizacao($ana, ['recolhidas' => []]);
+    eq([], $c->visualizacao($ana)['recolhidas']);
+});

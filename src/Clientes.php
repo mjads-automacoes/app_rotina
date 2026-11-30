@@ -39,6 +39,34 @@ final class Clientes
         return array_values(array_map(static fn (array $s): string => $s['id'], array_filter(self::situacoesDe($pdo), static fn (array $s): bool => !empty($s['rotina']))));
     }
 
+    /** Ultima visualizacao da aba Clientes de cada pessoa (Quadro/Lista e colunas recolhidas), pedido do dono 30/11/2026. */
+    public function visualizacao(array $actor): array
+    {
+        $st = $this->pdo->prepare('SELECT valor FROM meta WHERE chave = ?');
+        $st->execute(['clientes_vista:' . (int) $actor['id']]);
+        $v = json_decode((string) ($st->fetchColumn() ?: ''), true);
+
+        return ['vista' => ($v['vista'] ?? '') === 'lista' ? 'lista' : 'quadro', 'recolhidas' => array_values(array_map('strval', (array) ($v['recolhidas'] ?? [])))];
+    }
+
+    public function salvarVisualizacao(array $actor, array $d): array
+    {
+        $atual = $this->visualizacao($actor);
+        $ids = array_column($this->situacoes(), 'id');
+
+        if (isset($d['vista'])) {
+            $atual['vista'] = $d['vista'] === 'lista' ? 'lista' : 'quadro';
+        }
+
+        if (isset($d['recolhidas'])) {
+            $atual['recolhidas'] = array_values(array_intersect(array_map('strval', (array) $d['recolhidas']), $ids));
+        }
+
+        $this->pdo->prepare('INSERT OR REPLACE INTO meta (chave, valor) VALUES (?, ?)')->execute(['clientes_vista:' . (int) $actor['id'], json_encode($atual)]);
+
+        return $atual;
+    }
+
     /** Nova ordem das colunas (so o admin: vale para todos). */
     public function ordenarSituacoes(array $actor, array $ids): array
     {

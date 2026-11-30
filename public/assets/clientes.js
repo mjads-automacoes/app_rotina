@@ -20,17 +20,18 @@
   pintar();
   const botoes = document.querySelectorAll("[data-vista-btn]");
 
-  // ---- Quadro x Lista (lembra a escolha neste navegador)
-  const mostrar = (vista) => {
+  // ---- Quadro x Lista e colunas recolhidas: salvos na conta de cada pessoa (pedido do dono 30/11/2026)
+  let vistaSalva = { vista: "quadro", recolhidas: [] };
+  try { vistaSalva = JSON.parse(raiz.dataset.vistaSalva || "{}"); } catch (e) { /* padrao */ }
+  const salvarVista = (mudanca) => { chamar("POST", "/api/clientes/vista", mudanca, { silencioso: true }).catch(() => {}); };
+  const mostrar = (vista, salvar) => {
     quadro.hidden = vista !== "quadro";
     tabela.hidden = vista !== "lista";
     botoes.forEach((b) => b.classList.toggle("is-ativo", b.dataset.vistaBtn === vista));
-    try { localStorage.setItem("rotina_clientes_vista", vista); } catch (e) { /* sem armazenamento */ }
+    if (salvar) salvarVista({ vista });
   };
-  botoes.forEach((b) => b.addEventListener("click", () => mostrar(b.dataset.vistaBtn)));
-  let salva = "quadro";
-  try { salva = localStorage.getItem("rotina_clientes_vista") || "quadro"; } catch (e) { /* sem armazenamento */ }
-  mostrar(salva === "lista" ? "lista" : "quadro");
+  botoes.forEach((b) => b.addEventListener("click", () => mostrar(b.dataset.vistaBtn, true)));
+  mostrar(vistaSalva.vista === "lista" ? "lista" : "quadro", false);
 
   // ---- quadro com a altura da tela: cada coluna rola por dentro, a pagina nao (pedido do dono 30/11/2026)
   const ajustarAltura = () => {
@@ -46,8 +47,7 @@
   // ---- coluna recolhida na vertical ao clicar no cabecalho (pedido do dono 30/11/2026); lembrada neste navegador
   // area onde o cartao cai: a lista de cartoes, ou a coluna inteira quando ela esta recolhida
   const areaSoltar = (alvo) => alvo.closest("[data-soltar]") || (alvo.closest(".kanban-coluna.is-recolhida") || { querySelector: () => null }).querySelector("[data-soltar]");
-  let recolhidas = [];
-  try { recolhidas = JSON.parse(localStorage.getItem("rotina_colunas_recolhidas") || "[]"); } catch (e) { recolhidas = []; }
+  let recolhidas = Array.isArray(vistaSalva.recolhidas) ? vistaSalva.recolhidas : [];
   const aplicarRecolhidas = () => quadro.querySelectorAll(".kanban-coluna").forEach((c) => {
     const sim = recolhidas.includes(c.dataset.situacao);
     c.classList.toggle("is-recolhida", sim);
@@ -57,7 +57,7 @@
   const alternarColuna = (topo) => {
     const sit = topo.closest(".kanban-coluna").dataset.situacao;
     recolhidas = recolhidas.includes(sit) ? recolhidas.filter((x) => x !== sit) : [...recolhidas, sit];
-    try { localStorage.setItem("rotina_colunas_recolhidas", JSON.stringify(recolhidas)); } catch (e) { /* sem armazenamento */ }
+    salvarVista({ recolhidas });
     aplicarRecolhidas();
   };
   quadro.addEventListener("click", (ev) => {
