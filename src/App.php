@@ -390,6 +390,10 @@ final class App
         }
 
         if (preg_match('#^/(?:integracoes|importar)(/.*)?$#', $caminho, $m)) {
+            if ($u['papel'] !== 'admin') {
+                throw new AcessoNegado('A aba Integrações é só do administrador.');
+            }
+
             return $this->importar($r, '/integracoes' . ($m[1] ?? ''), $u);
         }
 
@@ -721,6 +725,11 @@ final class App
         }
 
         // colunas do quadro de clientes: ordem pelos 6 pontinhos e coluna nova (so admin)
+        // paginas e Instagram da conta de anuncios escolhida na ficha (pedido do dono 30/11/2026)
+        if ($caminho === '/api/plataformas/meta/paginas' && $get) {
+            return $ok(['paginas' => $n->plataformas->paginasDaConta((string) ($r->query['conta'] ?? ''))]);
+        }
+
         if ($caminho === '/api/situacoes/ordem' && $post) {
             return $ok(['situacoes' => $n->clientes->ordenarSituacoes($u, (array) ($p['ids'] ?? []))]);
         }

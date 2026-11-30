@@ -5,7 +5,28 @@
 (function () {
   "use strict";
 
-  const { el } = window.Rotina;
+  const { el, chamar, toast } = window.Rotina;
+
+  // conta de anuncios Meta escolhida: a pagina e o Instagram que ela usa entram sozinhos em "Paginas" (pedido do dono 30/11/2026)
+  async function puxarPaginas(conta) {
+    try {
+      const r = await chamar("GET", "/api/plataformas/meta/paginas?conta=" + encodeURIComponent(conta));
+      if (!r.paginas.length) { toast("Essa conta de anúncios não tem página vinculada no Meta."); return; }
+      const caixa = document.querySelector("[data-busca-varias]");
+      if (caixa) { caixa.dispatchEvent(new CustomEvent("busca-adicionar", { detail: r.paginas })); }
+      else {
+        const campo = document.querySelector("input[name=meta_paginas]");
+        if (!campo) return;
+        const atuais = campo.value.split(/\s*;\s*/).filter(Boolean);
+        r.paginas.forEach((p) => { if (!atuais.includes(p.valor)) atuais.push(p.valor); });
+        campo.value = atuais.join("; ");
+        avisar(campo);
+      }
+      toast("Página e Instagram da conta vinculados: " + r.paginas.map((p) => p.nome + (p.extra.startsWith("@") ? " " + p.extra : "")).join(", "));
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
   const normal = (t) => String(t || "").toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[̀-ͯ]/g, "");
   const avisar = (campo) => { campo.dispatchEvent(new Event("input", { bubbles: true })); campo.dispatchEvent(new Event("change", { bubbles: true })); };
 
@@ -65,7 +86,7 @@
       if (!op) return;
       const v = op.dataset.valor;
       if (multi) { const vs = valores(); guardar(vs.includes(v) ? vs.filter((x) => x !== v) : [...vs, v]); filtrar(); pesquisa.focus(); }
-      else { guardar(v ? [v] : []); abrir(false); }
+      else { guardar(v ? [v] : []); abrir(false); if (v && campo.name === "meta_conta_id") puxarPaginas(v); }
     });
     pesquisa.addEventListener("input", (ev) => { ev.stopPropagation(); filtrar(); });
     pesquisa.addEventListener("change", (ev) => ev.stopPropagation());
@@ -74,6 +95,12 @@
       if (ev.key === "Enter") { ev.preventDefault(); const primeiro = lista.querySelector(".busca-op:not(.busca-limpar)"); if (primeiro) primeiro.click(); }
     });
     document.addEventListener("click", (ev) => { if (!painel.hidden && !caixa.contains(ev.target)) abrir(false); });
+    // paginas vindas da conta de anuncios: entram nas opcoes e na escolha, sem tirar as que ja estavam
+    caixa.addEventListener("busca-adicionar", (ev) => {
+      const vs = valores();
+      ev.detail.forEach((p) => { if (!opcoes.some((o) => o.valor === p.valor)) opcoes.push(p); if (!vs.includes(p.valor)) vs.push(p.valor); });
+      guardar(vs);
+    });
     desenhar();
   });
 

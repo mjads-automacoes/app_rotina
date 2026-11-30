@@ -81,6 +81,38 @@ final class Plataformas
         $this->mexerCache(['meta_contas' => [], 'meta_paginas' => []]);
     }
 
+    /** Pagina no formato guardado na ficha: "Nome (id) · @instagram (id)", com o rotulo para o menu. */
+    public static function opcaoPagina(array $p): array
+    {
+        $ig = (string) ($p['ig'] ?? '');
+
+        return ['valor' => $p['nome'] . ' (' . $p['id'] . ')' . ($ig !== '' ? ' · @' . $ig . ' (' . ($p['ig_id'] ?? '') . ')' : ''), 'nome' => (string) $p['nome'], 'extra' => $ig !== '' ? '@' . $ig : 'sem Instagram'];
+    }
+
+    /**
+     * Paginas (e o Instagram de cada uma) que a conta de anuncios usa para anunciar (pedido do dono 30/11/2026):
+     * /act_X/promote_pages do Graph. Consulta na hora, so leitura; o token fica no servidor.
+     */
+    public function paginasDaConta(string $conta): array
+    {
+        if (!preg_match('/^act_\d{5,20}$/', $conta)) {
+            throw new InvalidArgumentException('Conta de anúncios inválida.');
+        }
+
+        $token = $this->ler('meta_token');
+
+        if ($token === null || $token === '') {
+            throw new InvalidArgumentException('Conecte o Meta em Integrações.');
+        }
+
+        $paginas = $this->metaTodos('/' . $conta . '/promote_pages?fields=name,instagram_business_account{id,username}&limit=50', $token);
+
+        return array_map(static fn (array $p): array => self::opcaoPagina([
+            'id' => (string) $p['id'], 'nome' => (string) ($p['name'] ?? $p['id']),
+            'ig_id' => (string) ($p['instagram_business_account']['id'] ?? ''), 'ig' => (string) ($p['instagram_business_account']['username'] ?? ''),
+        ]), $paginas);
+    }
+
     // ---------- Google ----------
 
     public function salvarGoogleApp(array $actor, string $clientId, string $clientSecret): void

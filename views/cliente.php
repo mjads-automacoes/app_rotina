@@ -72,7 +72,7 @@ $clickup = $c['clickup_dados'] ? (json_decode((string) $c['clickup_dados'], true
         <label class="largo">Páginas do Facebook e Instagram <input type="text" name="meta_paginas" data-sem-emoji value="<?= e((string) $c['meta_paginas']) ?>" maxlength="1000" placeholder="facebook.com/… · @instagram"></label>
       <?php else: ?>
         <div class="campo-rotulo largo">Páginas do Facebook e Instagram
-          <div class="busca busca-multi" data-busca data-busca-varias data-opcoes="<?= e((string) json_encode(array_map(static fn (array $p): array => ['valor' => $p['nome'] . ' (' . $p['id'] . ')' . ($p['ig'] !== '' ? ' · @' . $p['ig'] . ' (' . $p['ig_id'] . ')' : ''), 'nome' => $p['nome'], 'extra' => $p['ig'] !== '' ? '@' . $p['ig'] : 'sem Instagram'], $contasPlataformas['meta_paginas']), JSON_UNESCAPED_UNICODE)) ?>">
+          <div class="busca busca-multi" data-busca data-busca-varias data-opcoes="<?= e((string) json_encode(array_map([Plataformas::class, 'opcaoPagina'], $contasPlataformas['meta_paginas']), JSON_UNESCAPED_UNICODE)) ?>">
             <input type="hidden" name="meta_paginas" value="<?= e((string) $c['meta_paginas']) ?>">
           </div>
         </div>

@@ -11,11 +11,12 @@ $menu = [
     'Sistema' => [
         'automacoes' => ['/automacoes', 'Automações', 'automacoes'],
         // Historico: saiu do menu em 19/11/2026 e foi apagado de vez em 23/11/2026, a pedido do dono
-        'integracoes' => ['/integracoes', 'Integrações', 'elo'],
     ],
 ];
 
+// Integracoes e Equipe so para o administrador (Integracoes: pedido do dono 30/11/2026)
 if ($usuario !== null && $usuario['papel'] === 'admin') {
+    $menu['Sistema']['integracoes'] = ['/integracoes', 'Integrações', 'elo'];
     $menu['Sistema']['equipe'] = ['/equipe', 'Equipe', 'equipe'];
 }
 

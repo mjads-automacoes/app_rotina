@@ -116,3 +116,17 @@ t('google: sincroniza sozinho todas as MCCs da conta autorizada com um developer
     // "Atualizar contas" tambem procura MCC nova
     eq(2, count($pl->atualizar($admin)['google']['mccs']));
 });
+
+t('meta: paginas e Instagram da conta de anuncios escolhida (promote_pages), no formato da ficha', function (): void {
+    [$pl, , $admin, , $chamadas] = cenario_plataformas([
+        '/me?fields=id,name' => ['status' => 200, 'json' => ['id' => '1']],
+        'promote_pages' => ['status' => 200, 'json' => ['data' => [['id' => '9', 'name' => 'Oficina Page', 'instagram_business_account' => ['id' => '77', 'username' => 'oficina']], ['id' => '8', 'name' => 'Sem IG']]]],
+        '/me/' => ['status' => 200, 'json' => ['data' => []]],
+    ]);
+    lanca(fn () => $pl->paginasDaConta('act_1234567'), 'Conecte o Meta');
+    $pl->salvarMeta($admin, 'EAA_x');
+    lanca(fn () => $pl->paginasDaConta('1234; drop'), 'inválida');
+    $p = $pl->paginasDaConta('act_1234567');
+    eq([['valor' => 'Oficina Page (9) · @oficina (77)', 'nome' => 'Oficina Page', 'extra' => '@oficina'], ['valor' => 'Sem IG (8)', 'nome' => 'Sem IG', 'extra' => 'sem Instagram']], $p);
+    ok(str_contains(end($chamadas->getArrayCopy())[1] ?? '', '/v27.0/act_1234567/promote_pages'), 'consulta a conta escolhida');
+});

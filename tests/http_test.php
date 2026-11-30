@@ -304,6 +304,9 @@ t('importar: so o admin guarda o token; a tela nunca mostra o token', function (
     eq('/integracoes', req($app, $admin, 'GET', '/importar')->headers['Location'], 'endereco antigo leva para Integracoes');
     $menu = req($app, $admin, 'GET', '/')->body;
     ok(str_contains($menu, 'href="/integracoes"') && str_contains($menu, 'Integrações') && !str_contains($menu, 'href="/historico"') && !str_contains($menu, 'href="/importar"'), 'menu: Integracoes no lugar de Importar, sem Historico');
+    // gestor nao ve nem abre Integracoes (pedido do dono 30/11/2026)
+    ok(!str_contains(req($app, $ana, 'GET', '/')->body, 'href="/integracoes"'), 'gestor: sem Integracoes no menu');
+    eq(403, req($app, $ana, 'GET', '/integracoes')->status, 'gestor: Integracoes bloqueada');
 });
 
 t('cabecalhos de seguranca, tema claro/escuro e nome do produto vem da configuracao', function (): void {
