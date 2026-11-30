@@ -128,7 +128,8 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     assert.equal(await ev(semNull), true, 'a tela da Rotina nao mostra null nem undefined');
     await shot('1-rotina-escuro.png');
     // foco no formato fixo: selo, nome, status, nova tarefa (sem subtitulo)
-    assert.equal(await ev("(() => { const f = rotinaFoco.querySelector('.rotina-foco-principal'); return [...f.children].map(c => c.className.split(' ')[0]).join(','); })()"), 'rotina-selo,rotina-foco-nome,rotina-foco-status,rotina-foco-nota,rotina-foco-acoes,rotina-mais-wrap', 'formato fixo do foco (com os tres pontinhos de cor)');
+    assert.equal(await ev("(() => { const f = rotinaFoco.querySelector('.rotina-foco-principal'); return [...f.children].map(c => c.className.split(' ')[0]).join(','); })()"), 'rotina-selo,rotina-foco-nome,rotina-foco-status,rotina-foco-acoes,rotina-mais-wrap', 'formato fixo do foco (com os tres pontinhos de cor)');
+    assert.equal(await ev("(() => { const c = rotinaFoco.querySelector('.rotina-foco-corpo'), n = c.lastElementChild, f = rotinaFoco.getBoundingClientRect(); return n.classList.contains('rotina-foco-nota') && f.bottom - n.getBoundingClientRect().bottom < 40; })()"), true, 'nova tarefa no fim do bloco do foco');
     assert.equal(await ev("(() => { const b = rotinaFoco.querySelector('[data-acao=\"abrir-cliente\"]').getBoundingClientRect(), p = rotinaFoco.querySelector('.rotina-foco-principal').getBoundingClientRect(), i = rotinaFoco.querySelector('[data-acao=\"iniciar\"]').getBoundingClientRect(); return b.left - p.left < 4 && i.right > p.right - 30; })()"), true, 'Ver informacoes a esquerda, Iniciar a direita');
     const tarefasAntes = await ev("document.querySelectorAll('#rotinaFoco .rotina-tarefa').length");
     await ev("document.getElementById('rotinaNota').value = 'Tarefa nova pelo foco'; document.getElementById('rotinaNota').dispatchEvent(new Event('input', { bubbles: true }))");

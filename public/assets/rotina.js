@@ -410,16 +410,9 @@
     const tipo = cliente.status_tipo;
     const principal = el("div", { class: "rotina-foco-principal" }, [
       el("span", { class: "rotina-selo" + (tipo === "fechado" ? " is-ok" : ""), text: tipo === "fechado" ? "CONCLUÍDO" : "EM FOCO" }),
-      // formato fixo pedido pelo dono: selo, nome, status (cada um em sua linha), nova tarefa, botoes
+      // formato fixo pedido pelo dono: selo, nome, status (cada um em sua linha), botoes; a nova tarefa fica no fim do bloco (30/11/2026)
       el("h2", { class: "rotina-foco-nome", text: cliente.cliente_nome || cliente.titulo }),
       el("div", { class: "rotina-foco-status" }, [el("span", { class: "pilula is-" + tipo, text: STATUS[tipo] || cliente.status_nome })]),
-      el("div", { class: "rotina-foco-nota" }, [
-        el("label", { for: "rotinaNota", text: "Nova tarefa" }),
-        el("div", { class: "nota-linha" }, [
-          el("input", { type: "text", id: "rotinaNota", maxlength: "200", value: state.nota, placeholder: "Ex.: revisar os criativos da campanha", autocomplete: "off" }),
-          iconeEnviar(),
-        ]),
-      ]),
       el("div", { class: "rotina-foco-acoes" }, [
         el("button", { class: "btn btn-contorno", type: "button", "data-acao": "abrir-cliente", text: "Ver Mais" }),
         tipo === "aberto" ? el("button", { class: "btn btn-primario", type: "button", "data-acao": "iniciar", text: "Iniciar" }) : null,
@@ -428,7 +421,14 @@
     ].filter(Boolean));
     const lado = el("aside", { class: "rotina-foco-tarefas", "aria-label": "Tarefas do cliente" });
     principal.append(pontosFoco());
-    ui.foco.replaceChildren(el("div", { class: "rotina-foco-corpo" }, [principal, lado]));
+    const nova = el("div", { class: "rotina-foco-nota" }, [
+      el("label", { for: "rotinaNota", text: "Nova tarefa" }),
+      el("div", { class: "nota-linha" }, [
+        el("input", { type: "text", id: "rotinaNota", maxlength: "200", value: state.nota, placeholder: "Ex.: revisar os criativos da campanha", autocomplete: "off" }),
+        iconeEnviar(),
+      ]),
+    ]);
+    ui.foco.replaceChildren(el("div", { class: "rotina-foco-corpo" }, [principal, lado, nova]));
     tarefasDoCliente(cliente, lado);
   }
 

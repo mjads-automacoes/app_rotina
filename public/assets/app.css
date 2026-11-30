@@ -1264,3 +1264,9 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .rotina-alca:active { cursor: grabbing; }
 .rotina-cliente.arrastando { opacity: 0.5; outline: 1px dashed var(--acento); }
 .rotina-grupo:has(.rotina-cliente) .rotina-cliente-vazio { display: none; }
+
+/* Rotina: "Nova tarefa" no fim do bloco do cliente em foco (pedido do dono 30/11/2026) */
+#painelRotina .rotina-foco { display: flex; flex-direction: column; }
+#painelRotina .rotina-foco-corpo { flex: 1 1 auto; display: flex; flex-direction: column; }
+#painelRotina .rotina-foco-corpo > .rotina-foco-tarefas { flex: 1 1 auto; }
+#painelRotina .rotina-foco-corpo > .rotina-foco-nota { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--borda-forte); }
