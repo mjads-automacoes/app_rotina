@@ -84,7 +84,7 @@ $admin = $usuario['papel'] === 'admin';
       <?php endforeach; ?>
       <?php if ($admin): ?>
         <section class="kanban-nova" aria-label="Nova coluna">
-          <button class="kanban-nova-botao" type="button" data-nova-coluna title="Nova coluna" aria-label="Nova coluna"><?= icone('mais') ?></button>
+          <button class="kanban-nova-botao" type="button" data-nova-coluna title="Nova coluna" aria-label="Nova coluna"><span class="kanban-nova-mais" aria-hidden="true"><?= icone('mais') ?></span><span>Nova coluna</span></button>
           <form class="kanban-nova-form" data-nova-coluna-form hidden>
             <input type="text" name="nome" maxlength="30" placeholder="Nome da coluna" autocomplete="off" data-sem-emoji required>
             <div class="kanban-nova-acoes"><button class="btn btn-primario btn-mini" type="submit">Criar</button><button class="btn btn-contorno btn-mini" type="button" data-nova-coluna-cancelar>Cancelar</button></div>

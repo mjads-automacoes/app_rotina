@@ -32,6 +32,17 @@
   try { salva = localStorage.getItem("rotina_clientes_vista") || "quadro"; } catch (e) { /* sem armazenamento */ }
   mostrar(salva === "lista" ? "lista" : "quadro");
 
+  // ---- quadro com a altura da tela: cada coluna rola por dentro, a pagina nao (pedido do dono 30/11/2026)
+  const ajustarAltura = () => {
+    if (window.innerWidth <= 860) { quadro.style.removeProperty("--kanban-alto"); return; }
+    const topo = quadro.getBoundingClientRect().top + window.scrollY;
+    const conteudo = quadro.closest(".conteudo");
+    const folga = conteudo ? parseFloat(getComputedStyle(conteudo).paddingBottom) || 0 : 0;
+    quadro.style.setProperty("--kanban-alto", Math.max(320, window.innerHeight - topo - folga - 4) + "px");
+  };
+  ajustarAltura();
+  window.addEventListener("resize", ajustarAltura);
+
   // ---- contagem de cada coluna (respeita a busca)
   const contar = () => {
     quadro.querySelectorAll(".kanban-coluna").forEach((col) => { col.querySelector("[data-qtd]").textContent = col.querySelectorAll(".cliente-card:not([hidden])").length; });

@@ -1592,3 +1592,21 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .dias-cliente.is-sem { color: var(--amarelo); }
 .dias-cliente.is-vazio { color: var(--muted); background: transparent; }
 @media (max-width: 760px) { .dias-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Clientes > Quadro: limitado a altura da tela, colunas rolam por dentro; "+ Nova coluna" mais bonito (pedido do dono 30/11/2026) */
+@media (min-width: 861px) {
+  .kanban { height: var(--kanban-alto, calc(100vh - 230px)); align-items: stretch; overflow-y: hidden; }
+  .kanban > .kanban-coluna { grid-template-rows: auto minmax(0, 1fr); max-height: 100%; }
+  .kanban > .kanban-coluna .kanban-cartoes { overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
+  .kanban > .kanban-coluna .kanban-cartoes::-webkit-scrollbar { display: none; }
+}
+.kanban-nova { flex: 0 0 150px; align-self: flex-start; min-height: 0; padding: 0; border: 1px dashed var(--borda-forte); border-radius: 16px; background: transparent; transition: border-color 0.15s, background 0.15s; }
+.kanban-nova:hover { border-color: var(--acento); background: color-mix(in srgb, var(--acento) 6%, transparent); }
+.kanban-nova-botao { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 50px; padding: 0 14px; border: 0; border-radius: 16px; background: transparent; color: var(--muted); font: inherit; font-size: 0.82rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; }
+.kanban-nova-botao:hover { color: var(--acento-texto); }
+.kanban-nova-mais { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--acento-fundo); color: var(--acento-texto); }
+.kanban-nova-mais .ic { width: 14px; height: 14px; }
+.kanban-nova.is-aberta { flex-basis: 250px; padding: 12px; border-style: solid; border-color: var(--borda-forte); background: var(--panel); }
+@media (min-width: 861px) { .kanban > .kanban-coluna { flex: 1 1 200px; min-width: 200px; } }
+.kanban-nova { flex-basis: 170px; }
+.kanban-nova-botao { white-space: nowrap; }
