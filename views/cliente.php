@@ -227,8 +227,6 @@ $clickup = $c['clickup_dados'] ? (json_decode((string) $c['clickup_dados'], true
     </section>
 
     <?php if ($clickup): ?>
-      <section class="cartao">
-        <h2>Dados do ClickUp</h2>
         <?php
         // curtos em linha (rotulo | valor); textos longos (DADOS, ONBOARDING) em bloco, com as quebras de linha (pedido do dono 30/11/2026)
         $curtos = [['Status', (string) ($clickup['status'] ?? '')]];
@@ -240,15 +238,17 @@ $clickup = $c['clickup_dados'] ? (json_decode((string) $c['clickup_dados'], true
             if (str_contains($v, "\n") || mb_strlen($v) > 60) { $longos[] = [(string) $campo['nome'], $v]; } else { $curtos[] = [(string) $campo['nome'], $v]; }
         }
         ?>
+      <?php if ($longos !== []): ?>
+      <section class="cartao">
+        <h2>Dados do ClickUp</h2>
         <div class="clickup-dados">
-          <dl class="clickup-curtos">
-            <?php foreach ($curtos as [$rot, $val]): ?><dt><?= e($rot) ?></dt><dd><?= e($val) ?></dd><?php endforeach; ?>
-          </dl>
+          <?php // as linhas curtas (Status, Responsaveis, BM, Entregaveis, contrato, vendedor...) ficam ocultas, pedido do dono 30/11/2026 ?>
           <?php foreach ($longos as [$rot, $val]): ?>
             <div class="clickup-longo"><h3><?= e($rot) ?></h3><p><?= e($val) ?></p></div>
           <?php endforeach; ?>
         </div>
       </section>
+      <?php endif; ?>
     <?php endif; ?>
   </div>
 </div>
