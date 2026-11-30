@@ -1,5 +1,7 @@
 Options -Indexes
 RewriteEngine On
+# repassa o cabecalho Authorization (chave dos agentes no /mcp) para o PHP
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^ index.php [L]
 

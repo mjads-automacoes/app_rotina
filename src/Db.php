@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 12;
+    public const VERSAO = 13;
 
     public static function open(string $caminho): PDO
     {
@@ -99,6 +99,10 @@ final class Db
                 self::v12($pdo);
             }
 
+            if ($atual < 13) {
+                self::v13($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -108,6 +112,22 @@ final class Db
         }
 
         $pdo->exec('PRAGMA foreign_keys = ON');
+    }
+
+    /** v13 (30/11/2026): chaves dos agentes do OpenClaw para o MCP (/mcp). Guarda so o hash; uma chave ativa por agente. */
+    private static function v13(PDO $pdo): void
+    {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS agente_chaves (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            agente TEXT NOT NULL,
+            prefixo TEXT NOT NULL DEFAULT '',
+            hash TEXT NOT NULL UNIQUE,
+            criado_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+            criado_em TEXT NOT NULL,
+            ultimo_uso TEXT,
+            revogada_em TEXT
+        )");
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_agente_chaves_agente ON agente_chaves(agente)');
     }
 
     /**

@@ -50,6 +50,11 @@ final class App
         $caminho = $r->caminho === '/' ? '/' : rtrim($r->caminho, '/');
         $api = str_starts_with($caminho, '/api/');
 
+        // MCP dos agentes do OpenClaw: entra pela chave do agente (Bearer), sem sessao nem CSRF
+        if ($caminho === '/mcp') {
+            return $this->mcp($r);
+        }
+
         if ($r->metodo === 'POST' && !$this->csrfOk($r)) {
             return $api ? Response::json(['ok' => false, 'message' => 'Sessão expirada. Recarregue a página.'], 403)
                 : $this->erro($r, 403, 'Sessão expirada', 'Recarregue a página e tente de novo.');
@@ -102,6 +107,43 @@ final class App
         } catch (RuntimeException $e) {
             return $api ? Response::json(['ok' => false, 'message' => $e->getMessage()], 404) : $this->erro($r, 404, 'Não encontrado', $e->getMessage(), $u);
         }
+    }
+
+    /** Endereco MCP (JSON-RPC por HTTP). Resposta em JSON; GET nao abre fluxo (405). */
+    private function mcp(Request $r): Response
+    {
+        if ($r->metodo !== 'POST') {
+            return new Response(405, ['Allow' => 'POST', 'Content-Type' => 'application/json; charset=utf-8'], (string) json_encode(Mcp::erroRpc(null, -32000, 'Use POST.')));
+        }
+
+        $agente = $this->n->mcp->autenticar($r->header('authorization'));
+
+        if ($agente === null) {
+            return new Response(401, ['WWW-Authenticate' => 'Bearer realm="rotina"', 'Content-Type' => 'application/json; charset=utf-8'], (string) json_encode(Mcp::erroRpc(null, -32001, $r->header('authorization') === '' ? 'Falta a chave do agente (Authorization: Bearer).' : 'Chave do agente inválida ou revogada.'), JSON_UNESCAPED_UNICODE));
+        }
+
+        $corpo = $r->post;
+
+        if ($corpo === []) {
+            return Response::json(Mcp::erroRpc(null, -32700, 'JSON inválido.'), 400);
+        }
+
+        $lote = array_is_list($corpo);
+        $respostas = [];
+
+        foreach ($lote ? $corpo : [$corpo] as $msg) {
+            $resp = $this->n->mcp->mensagem($msg, $agente);
+
+            if ($resp !== null) {
+                $respostas[] = $resp;
+            }
+        }
+
+        if ($respostas === []) {
+            return new Response(202, [], '');
+        }
+
+        return Response::json($lote ? $respostas : $respostas[0]);
     }
 
     private function voltarPara(string $caminho): string
@@ -396,9 +438,23 @@ final class App
                 return Response::redirect('/integracoes');
             }
 
+            // chave de cada agente do OpenClaw (MCP): a chave aparece uma vez so, na proxima tela
+            if (preg_match('#^/integracoes/agentes/([a-z_]+)/(chave|revogar)$#', $caminho, $m)) {
+                if ($m[2] === 'chave') {
+                    $r->sessao->d['chave_agente'] = ['agente' => $m[1], 'chave' => $this->n->mcp->gerarChave($u, $m[1])];
+                } else {
+                    $this->n->mcp->revogar($u, $m[1]);
+                    $this->flash($r, 'ok', 'Chave revogada: o agente perdeu o acesso.');
+                }
+
+                return Response::redirect('/integracoes#openclaw');
+            }
+
             throw new RuntimeException('Esse endereço não existe.');
         }
 
+        $chaveNova = $r->sessao->d['chave_agente'] ?? null;
+        unset($r->sessao->d['chave_agente']);
         $listas = [];
         $erro = '';
 
@@ -410,7 +466,8 @@ final class App
             }
         }
 
-        return $this->tela($r, $u, 'integracoes', ['conectado' => $imp->temToken(), 'listas' => $listas, 'erro' => $erro, 'gestores' => $u['papel'] === 'admin' ? $this->gestores() : []]);
+        return $this->tela($r, $u, 'integracoes', ['conectado' => $imp->temToken(), 'listas' => $listas, 'erro' => $erro, 'gestores' => $u['papel'] === 'admin' ? $this->gestores() : [],
+            'agentesMcp' => $u['papel'] === 'admin' ? $this->n->mcp->chaves() : [], 'chaveNova' => $chaveNova, 'personagens' => Pedidos::PERSONAGENS]);
     }
 
     private function equipe(Request $r, string $caminho, array $u): Response

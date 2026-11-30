@@ -25,6 +25,14 @@ foreach ($_SERVER as $k => $v) {
     }
 }
 
+// chave dos agentes (MCP): o Apache pode entregar o Authorization em outro lugar
+if (($cabecalhos['AUTHORIZATION'] ?? '') === '') {
+    $auth = (string) ($_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? (function_exists('apache_request_headers') ? (array_change_key_case(apache_request_headers())['authorization'] ?? '') : ''));
+    if ($auth !== '') {
+        $cabecalhos['AUTHORIZATION'] = $auth;
+    }
+}
+
 $post = $_POST;
 
 if (str_contains((string) ($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json')) {

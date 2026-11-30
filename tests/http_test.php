@@ -399,3 +399,20 @@ t('ficha salva sozinha pela API e exclui pela lixeira, so nos proprios clientes'
     eq(200, req($app, $beto, 'POST', "/api/clientes/{$id}/excluir", [], [], $h)->status);
     eq(0, (int) $pdo->query('SELECT COUNT(*) FROM clientes')->fetchColumn());
 });
+
+t('mcp por http: sem chave 401; com a chave do agente responde sem sessao nem CSRF; GET 405', function (): void {
+    [$app, $pdo, $s] = novo_app();
+    configurar_admin($app, $s);
+    $chave = Nucleo::montar($pdo)->mcp->gerarChave(['id' => 1, 'papel' => 'admin'], 'dev_sites');
+    $sem = req($app, new Sessao(), 'POST', '/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping']);
+    eq(401, $sem->status);
+    ok(str_contains($sem->headers['WWW-Authenticate'] ?? '', 'Bearer'), 'pede Bearer');
+    $auth = ['Authorization' => 'Bearer ' . $chave];
+    $r = req($app, new Sessao(), 'POST', '/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize', 'params' => ['protocolVersion' => '2025-06-18']], [], $auth);
+    eq(200, $r->status);
+    eq('rotina', json_decode($r->body, true)['result']['serverInfo']['name']);
+    eq(202, req($app, new Sessao(), 'POST', '/mcp', ['jsonrpc' => '2.0', 'method' => 'notifications/initialized'], [], $auth)->status);
+    $lote = json_decode(req($app, new Sessao(), 'POST', '/mcp', [['jsonrpc' => '2.0', 'id' => 'a', 'method' => 'ping'], ['jsonrpc' => '2.0', 'id' => 'b', 'method' => 'tools/list']], [], $auth)->body, true);
+    eq(['a', 'b'], array_column($lote, 'id'), 'lote de mensagens');
+    eq(405, req($app, new Sessao(), 'GET', '/mcp', [], [], $auth)->status);
+});

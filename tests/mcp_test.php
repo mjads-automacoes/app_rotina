@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+// MCP dos agentes do OpenClaw: chave por agente, ferramentas (listar, ler, comecar, perguntar, entregar) e o endereco /mcp.
+
+function pedido_de_teste(Nucleo $n, array $quem, string $agente, string $tipo, int $cliente): int
+{
+    $valores = [];
+    foreach ($n->pedidos->esquema()['agents'][$agente]['forms'][$tipo]['fields'] as $c) {
+        if (!empty($c['required']) && !isset($c['required_if'])) {
+            $valores[$c['id']] = isset($c['allow_none_option']) ? ['nenhum' => 'x'] : ($c['type'] === 'offer' ? ['sem_oferta' => true] : 'ok');
+        }
+    }
+
+    return $n->pedidos->criar($quem, ['agente' => $agente, 'tipo' => $tipo, 'cliente_id' => $cliente, 'prioridade' => 'normal', 'prazo' => date('Y-m-d', strtotime('+2 days')), 'campos' => $valores]);
+}
+
+function mcp_chamar(Nucleo $n, string $agente, string $ferramenta, array $args = []): array
+{
+    return $n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 7, 'method' => 'tools/call', 'params' => ['name' => $ferramenta, 'arguments' => $args]], $agente)['result'];
+}
+
+t('mcp: chave por agente (so admin), guardada como hash, trocar e revogar cortam o acesso', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    lanca(fn () => $n->mcp->gerarChave($ana, 'criativos'), 'administrador');
+    lanca(fn () => $n->mcp->gerarChave($admin, 'hacker'), 'inválido');
+    $k1 = $n->mcp->gerarChave($admin, 'criativos');
+    ok(preg_match('/^rtn_[a-f0-9]{48}$/', $k1) === 1, 'formato da chave');
+    eq(0, (int) $n->pdo->query("SELECT COUNT(*) FROM agente_chaves WHERE hash = " . $n->pdo->quote($k1))->fetchColumn(), 'a chave em si nao fica no banco');
+    eq('criativos', $n->mcp->autenticar('Bearer ' . $k1));
+    eq(null, $n->mcp->autenticar('Bearer rtn_' . str_repeat('0', 48)));
+    eq(null, $n->mcp->autenticar($k1), 'sem o Bearer');
+    $k2 = $n->mcp->gerarChave($admin, 'criativos');
+    eq(null, $n->mcp->autenticar('Bearer ' . $k1), 'chave antiga para de valer');
+    eq('criativos', $n->mcp->autenticar('Bearer ' . $k2));
+    $info = array_column($n->mcp->chaves(), null, 'agente');
+    ok($info['criativos']['ativa'] && $info['criativos']['ultimo_uso'] !== null && !$info['dev_sites']['ativa'], 'situacao das chaves');
+    $n->mcp->revogar($admin, 'criativos');
+    eq(null, $n->mcp->autenticar('Bearer ' . $k2), 'revogada');
+});
+
+t('mcp: o agente so ve os proprios pedidos; comeca, pergunta e entrega para aprovacao', function (): void {
+    [$n, , $ana] = nucleo_teste();
+    $cli = $n->clientes->criar($ana, ['nome' => 'OFICINA', 'dominio' => 'oficina.com.br']);
+    $meu = pedido_de_teste($n, $ana, 'criativos', 'imagem', $cli);
+    $outro = pedido_de_teste($n, $ana, 'social_media', 'outro', $cli);
+    $init = $n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize', 'params' => ['protocolVersion' => '2025-03-26']], 'criativos');
+    eq('2025-03-26', $init['result']['protocolVersion']);
+    ok(str_contains($init['result']['instructions'], 'nunca invente'), 'regras do dono nas instrucoes');
+    eq(null, $n->mcp->mensagem(['jsonrpc' => '2.0', 'method' => 'notifications/initialized'], 'criativos'), 'notificacao sem resposta');
+    eq(['listar_pedidos', 'ler_pedido', 'comecar_pedido', 'perguntar', 'entregar'], array_column($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'], 'criativos')['result']['tools'], 'name'));
+    eq(-32601, $n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 3, 'method' => 'resources/list'], 'criativos')['error']['code']);
+
+    $lista = mcp_chamar($n, 'criativos', 'listar_pedidos')['structuredContent'];
+    eq([Pedidos::codigo($meu)], array_column($lista['pedidos'], 'pedido'), 'so os pedidos dele');
+    $ler = mcp_chamar($n, 'criativos', 'ler_pedido', ['pedido' => Pedidos::codigo($meu)])['structuredContent'];
+    eq(['OFICINA', 'oficina.com.br'], [$ler['ficha_cliente']['nome'], $ler['ficha_cliente']['dominio']]);
+    ok(mcp_chamar($n, 'criativos', 'ler_pedido', ['pedido' => Pedidos::codigo($outro)])['isError'] ?? false, 'pedido de outro agente: nao encontrado');
+
+    eq('fazendo', mcp_chamar($n, 'criativos', 'comecar_pedido', ['pedido' => (string) $meu])['structuredContent']['status']);
+    eq('falta_informacao', mcp_chamar($n, 'criativos', 'perguntar', ['pedido' => Pedidos::codigo($meu), 'pergunta' => 'Qual a cor da logo?'])['structuredContent']['status']);
+    ok(mcp_chamar($n, 'criativos', 'entregar', ['pedido' => Pedidos::codigo($meu)])['isError'] ?? false, 'entrega sem resumo e recusada');
+    $ent = mcp_chamar($n, 'criativos', 'entregar', ['pedido' => Pedidos::codigo($meu), 'resumo' => 'Arte pronta', 'arquivos' => [['nome' => 'Arte', 'url' => 'https://drive.google.com/x']], 'links' => ['nao-e-link']])['structuredContent'];
+    eq(['para_aprovacao', 1], [$ent['status'], $ent['versao']], 'entrega vai para aprovacao (nada vai ao ar sem humano)');
+    $p = $n->pedidos->obter($ana, $meu);
+    $entrega = end($p['eventos']);
+    eq(['Criativos', 'entrega', [['nome' => 'Arte', 'url' => 'https://drive.google.com/x']], []], [$entrega['autor'], $entrega['tipo'], $entrega['dados']['arquivos'], $entrega['dados']['links']]);
+});

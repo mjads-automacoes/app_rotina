@@ -1,5 +1,5 @@
 <?php
-/** @var Request $r @var array $usuario @var bool $conectado @var array $listas @var string $erro @var array $gestores */
+/** @var Request $r @var array $usuario @var bool $conectado @var array $listas @var string $erro @var array $gestores @var array $agentesMcp @var ?array $chaveNova @var array $personagens */
 $csrf = (string) $r->sessao->d['csrf'];
 $admin = $usuario['papel'] === 'admin';
 ?>
@@ -69,3 +69,59 @@ $admin = $usuario['papel'] === 'admin';
     <?php endif; ?>
   </section>
 </div>
+
+<?php if ($admin): ?>
+  <?php
+  $host = $r->header('host');
+  $proto = $r->header('x-forwarded-proto') ?: (preg_match('/^(localhost|127\.)/', $host) ? 'http' : 'https');
+  $urlMcp = $proto . '://' . $host . '/mcp';
+  ?>
+  <section class="integracao-topo" id="openclaw">
+    <span class="integracao-logo integracao-logo-oc" aria-hidden="true">🦞</span>
+    <div class="grow">
+      <h2>OpenClaw (agentes)</h2>
+      <p class="muted">Os agentes leem os pedidos da aba Agentes, perguntam o que faltar e entregam para você aprovar. Nada vai ao ar sem aprovação.</p>
+    </div>
+  </section>
+
+  <section class="cartao mcp-cartao">
+    <h2>Como conectar</h2>
+    <p class="muted">No OpenClaw, adicione um servidor MCP do tipo HTTP em cada agente, com este endereço e a chave do agente (cabeçalho <code>Authorization: Bearer</code>).</p>
+    <div class="mcp-copiar"><code><?= e($urlMcp) ?></code><button class="btn btn-contorno btn-mini" type="button" data-copiar="<?= e($urlMcp) ?>">Copiar</button></div>
+
+    <?php if (is_array($chaveNova)): ?>
+      <div class="aviso aviso-ok mcp-chave-nova" role="status">
+        <strong>Chave nova de <?= e((string) ($agentesMcp[array_search($chaveNova['agente'], array_column($agentesMcp, 'agente'), true)]['nome'] ?? $chaveNova['agente'])) ?></strong>
+        <span>Copie agora e cole no OpenClaw. Ela não aparece de novo.</span>
+        <div class="mcp-copiar"><code data-sem-emoji><?= e((string) $chaveNova['chave']) ?></code><button class="btn btn-primario btn-mini" type="button" data-copiar="<?= e((string) $chaveNova['chave']) ?>">Copiar chave</button></div>
+      </div>
+    <?php endif; ?>
+
+    <ul class="mcp-agentes">
+      <?php foreach ($agentesMcp as $a): $pers = $personagens[$a['agente']] ?? ['avatar' => '🤖', 'cor' => '#8f99a3']; ?>
+        <li class="mcp-agente" data-agente-cor="<?= e($pers['cor']) ?>">
+          <span class="mcp-avatar" aria-hidden="true"><?= e($pers['avatar']) ?></span>
+          <span class="mcp-info">
+            <strong><?= e($a['nome']) ?></strong>
+            <?php if ($a['ativa']): ?>
+              <small class="muted">Chave <?= e($a['prefixo']) ?> · <?= $a['ultimo_uso'] ? 'último acesso ' . e(date('d/m H:i', (int) strtotime((string) $a['ultimo_uso']))) : 'ainda não conectou' ?></small>
+            <?php else: ?>
+              <small class="muted">Sem chave</small>
+            <?php endif; ?>
+          </span>
+          <span class="selo <?= $a['ativa'] && $a['ultimo_uso'] ? 'selo-ativo' : '' ?>"><?= $a['ativa'] ? ($a['ultimo_uso'] ? 'Conectado' : 'Aguardando') : 'Desligado' ?></span>
+          <form method="post" action="/integracoes/agentes/<?= e($a['agente']) ?>/chave">
+            <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+            <button class="btn <?= $a['ativa'] ? 'btn-contorno' : 'btn-primario' ?> btn-mini" type="submit" <?= $a['ativa'] ? 'data-confirmar="Gerar uma chave nova? A atual para de funcionar."' : '' ?>><?= $a['ativa'] ? 'Trocar chave' : 'Gerar chave' ?></button>
+          </form>
+          <?php if ($a['ativa']): ?>
+            <form method="post" action="/integracoes/agentes/<?= e($a['agente']) ?>/revogar">
+              <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+              <button class="btn btn-contorno btn-mini" type="submit" data-confirmar="Revogar a chave? O agente perde o acesso na hora.">Revogar</button>
+            </form>
+          <?php endif; ?>
+        </li>
+      <?php endforeach; ?>
+    </ul>
+  </section>
+<?php endif; ?>

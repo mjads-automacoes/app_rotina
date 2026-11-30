@@ -15,6 +15,14 @@
       try { window.localStorage.setItem("rotina_tema", novo); } catch (e) { /* sem armazenamento: so vale nesta visita */ }
     }
     if (event.target.closest("[data-menu-toggle]")) document.body.classList.toggle("menu-aberto");
+    const copiar = event.target.closest("[data-copiar]");
+    if (copiar) {
+      // copia o endereco do MCP ou a chave nova do agente (Integracoes > OpenClaw)
+      const texto = copiar.dataset.copiar;
+      const feito = () => { const antes = copiar.textContent; copiar.textContent = "Copiado ✓"; setTimeout(() => { copiar.textContent = antes; }, 1600); };
+      if (navigator.clipboard) navigator.clipboard.writeText(texto).then(feito, () => window.prompt("Copie:", texto));
+      else window.prompt("Copie:", texto);
+    }
     if (event.target.closest("[data-menu-recolher]")) {
       const raiz = document.documentElement;
       const recolher = raiz.dataset.menu !== "recolhido";

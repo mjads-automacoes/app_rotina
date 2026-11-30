@@ -13,6 +13,7 @@ final class Nucleo
     public Rotina $rotina;
     public Importacao $importacao;
     public Pedidos $pedidos;
+    public Mcp $mcp;
 
     private function __construct(public PDO $pdo)
     {
@@ -25,6 +26,7 @@ final class Nucleo
         $this->rotina = new Rotina($pdo, $this->tarefas, $this->automacoes);
         $this->importacao = new Importacao($pdo, $this->clientes);
         $this->pedidos = new Pedidos($pdo, $this->clientes);
+        $this->mcp = new Mcp($pdo, $this->pedidos, $this->clientes);
     }
 
     public static function montar(PDO $pdo): self
