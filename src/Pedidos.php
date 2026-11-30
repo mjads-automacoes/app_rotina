@@ -259,6 +259,64 @@ final class Pedidos
 
     // ---------- agente (OpenClaw, pelo MCP) ----------
 
+    /**
+     * Pedido que chegou pelo WhatsApp (pedido do dono 30/11/2026): o OpenClaw lanca aqui para aparecer na aba Agentes
+     * e contar na fila, aprovacao e entregues. Aceita pedidos antigos (status e data informados). O cliente so e
+     * vinculado se o nome bater com um cadastrado; senao fica o nome como veio (nunca inventar).
+     */
+    public function registrarWhatsapp(array $d, string $autor): int
+    {
+        $esq = $this->esquema();
+        $agente = (string) ($d['agente'] ?? '');
+
+        if (!isset($esq['agents'][$agente])) {
+            throw new InvalidArgumentException('Agente inválido. Use: ' . implode(', ', array_keys($esq['agents'])) . '.');
+        }
+
+        $tipo = (string) ($d['tipo'] ?? 'outro');
+
+        if (!isset($esq['agents'][$agente]['forms'][$tipo])) {
+            throw new InvalidArgumentException('Tipo inválido para este agente. Use: ' . implode(', ', array_keys($esq['agents'][$agente]['forms'])) . '.');
+        }
+
+        $descricao = trim((string) ($d['pedido'] ?? ''));
+        $this->exigirTexto($descricao, 'Escreva o que foi pedido no WhatsApp.');
+        $status = (string) ($d['status'] ?? 'a_fazer');
+
+        if (!in_array($status, ['a_fazer', 'fazendo', 'para_aprovacao', 'concluido'], true)) {
+            throw new InvalidArgumentException('Status inicial inválido (use a_fazer, fazendo, para_aprovacao ou concluido).');
+        }
+
+        $data = static fn (string $v): bool => (bool) preg_match('/^\d{4}-\d{2}-\d{2}$/', $v);
+        $quando = trim((string) ($d['quando'] ?? ''));
+        $quando = $data($quando) ? $quando . 'T12:00:00' . date('P') : date(DATE_ATOM);
+        $prazo = trim((string) ($d['prazo'] ?? ''));
+        $prazo = $data($prazo) ? $prazo : substr($quando, 0, 10);
+        $prioridade = isset(self::PRIORIDADES[(string) ($d['prioridade'] ?? '')]) ? (string) $d['prioridade'] : 'normal';
+
+        // cliente: so vincula se o nome bater exatamente (sem diferenca de maiusculas) com um cadastrado
+        $nomeCliente = trim((string) ($d['cliente'] ?? ''));
+        $st = $this->pdo->prepare('SELECT id, nome FROM clientes WHERE nome = ? COLLATE NOCASE LIMIT 1');
+        $st->execute([$nomeCliente]);
+        $cliente = $nomeCliente !== '' ? $st->fetch() : false;
+
+        // quem pediu: se o nome for de alguem da equipe, essa pessoa e a solicitante e aprova (como na Rotina)
+        $quem = trim((string) ($d['solicitante'] ?? ''));
+        $st = $this->pdo->prepare('SELECT id FROM usuarios WHERE nome = ? COLLATE NOCASE AND ativo = 1 LIMIT 1');
+        $st->execute([$quem]);
+        $usuario = $quem !== '' ? $st->fetchColumn() : false;
+
+        $campos = ['descricao' => mb_substr($descricao, 0, 5000), 'whatsapp_de' => mb_substr($quem, 0, 120)];
+        $this->pdo->prepare('INSERT INTO pedidos (agente, tipo, cliente_id, cliente_nome, prioridade, prazo, solicitante_id, aprovador_id, status, campos, origem, criado_em, atualizado_em)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$agente, $tipo, $cliente ? (int) $cliente['id'] : null, $cliente ? $cliente['nome'] : mb_substr($nomeCliente, 0, 120), $prioridade, $prazo,
+                $usuario !== false ? (int) $usuario : null, $usuario !== false ? (int) $usuario : null, $status, json_encode($campos, JSON_UNESCAPED_UNICODE), 'whatsapp', $quando, date(DATE_ATOM)]);
+        $id = (int) $this->pdo->lastInsertId();
+        $this->evento($id, ['nome' => $autor], 'criado', 'Pedido recebido pelo WhatsApp' . ($quem !== '' ? ' (de ' . $quem . ')' : '') . '.');
+
+        return $id;
+    }
+
     /** O agente comecou (Fazendo) ou devolve o pedido para a fila. */
     public function agenteStatus(int $id, string $status, string $agente, string $texto = ''): void
     {
@@ -412,6 +470,11 @@ final class Pedidos
         $p['codigo'] = self::codigo($p['id']);
         $p['campos'] = json_decode((string) $p['campos'], true) ?: [];
         $p['status_nome'] = self::STATUS[$p['status']] ?? $p['status'];
+        $p['origem'] = (string) ($p['origem'] ?? 'rotina');
+        // pedido do WhatsApp sem alguem da equipe vinculado: mostra o nome de quem pediu la
+        if ($p['origem'] === 'whatsapp' && ($p['solicitante_nome'] ?? null) === null) {
+            $p['solicitante_nome'] = (string) ($p['campos']['whatsapp_de'] ?? '');
+        }
         $esq = $this->esquema();
         $p['agente_nome'] = $esq['agents'][$p['agente']]['label'] ?? $p['agente'];
         $p['tipo_nome'] = $esq['agents'][$p['agente']]['forms'][$p['tipo']]['label'] ?? $p['tipo'];

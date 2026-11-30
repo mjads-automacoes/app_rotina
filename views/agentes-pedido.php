@@ -14,6 +14,7 @@ foreach (array_merge($esquema['common_fields'], $form['fields']) as $campo) {
         }
     }
 }
+$rotulos += ['descricao' => 'Pedido', 'whatsapp_de' => 'Pedido no WhatsApp por'];
 $nomeOpcao = static fn (string $campo, string $v): string => $opcoes[$campo][$v] ?? str_replace('_', ' ', $v);
 $valorTexto = static function (string $campo, mixed $v) use (&$valorTexto, $nomeOpcao): string {
     if (is_bool($v)) {
@@ -55,6 +56,7 @@ $rotuloEvento = ['criado' => 'Pedido enviado', 'status' => 'Status', 'pergunta' 
       <span>Prazo <?= e(date('d/m/Y', (int) strtotime((string) $p['prazo']))) ?></span>
       <span class="pedido-prio prio-<?= e($p['prioridade']) ?>"><?= e(Pedidos::PRIORIDADES[$p['prioridade']] ?? $p['prioridade']) ?></span>
       <span>Pedido por <?= e((string) ($p['solicitante_nome'] ?? '')) ?></span>
+      <?php if ($p['origem'] === 'whatsapp'): ?><span class="pedido-whats">WhatsApp</span><?php endif; ?>
     </p>
   </div>
 </header>

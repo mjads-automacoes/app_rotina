@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 14;
+    public const VERSAO = 15;
 
     public static function open(string $caminho): PDO
     {
@@ -107,6 +107,10 @@ final class Db
                 self::v14($pdo);
             }
 
+            if ($atual < 15) {
+                self::v15($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -116,6 +120,14 @@ final class Db
         }
 
         $pdo->exec('PRAGMA foreign_keys = ON');
+    }
+
+    /** v15 (30/11/2026): de onde veio o pedido aos agentes ("rotina" ou "whatsapp", lancado pelo OpenClaw via MCP). */
+    private static function v15(PDO $pdo): void
+    {
+        if (!in_array('origem', array_column($pdo->query('PRAGMA table_info(pedidos)')->fetchAll(), 'name'), true)) {
+            $pdo->exec("ALTER TABLE pedidos ADD COLUMN origem TEXT NOT NULL DEFAULT 'rotina'");
+        }
     }
 
     /** v14 (30/11/2026): chave do agente tambem guardada cifrada, para a chave geral do Escritorio conseguir ler as dos agentes. */

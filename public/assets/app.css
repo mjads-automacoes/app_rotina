@@ -1390,3 +1390,27 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 /* ao abrir, o bloco cresce so para baixo, no proprio lugar da grade (pedido do dono 30/11/2026) */
 .integ-lista summary.integ-cab h2 { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mcp-agente .btn { white-space: nowrap; }
+
+/* Integracoes: visual reorganizado dos blocos ClickUp e OpenClaw (pedido do dono 30/11/2026) */
+.integ-linha { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0; }
+.integ-linha > input { flex: 1 1 200px; min-width: 0; min-height: 40px; }
+.integ-linha > form { margin-left: auto; }
+.integ-ok { display: inline-flex; align-items: center; gap: 8px; color: var(--verde); font-weight: 600; font-size: 0.9rem; }
+.integ-ok::before { content: "✓"; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: color-mix(in srgb, var(--verde) 18%, transparent); font-size: 0.8rem; }
+.integ-vazio { margin: 0; padding: 12px 14px; border: 1px dashed var(--borda-forte); border-radius: 12px; color: var(--muted); font-size: 0.88rem; text-align: center; }
+.integ-passo.is-bloqueado h3 { opacity: 0.55; }
+.integ-campos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; margin: 0; }
+.integ-campos label { display: grid; gap: 4px; font-size: 0.8rem; color: var(--muted); font-weight: 600; }
+@media (max-width: 640px) { .integ-campos { grid-template-columns: minmax(0, 1fr); } }
+.mcp-geral-cartao { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px 12px; padding: 14px; border: 1px solid color-mix(in srgb, var(--cor) 45%, var(--borda)); border-radius: 14px; background: color-mix(in srgb, var(--cor) 9%, var(--panel)); }
+.mcp-geral-cartao .mcp-info small { white-space: normal; }
+.mcp-geral-acoes { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; padding-top: 10px; border-top: 1px solid var(--borda); }
+.mcp-geral-acoes form { margin: 0; }
+.mcp-agentes-grade { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.mcp-agentes-grade .mcp-agente { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; gap: 4px 10px; padding: 12px; }
+.mcp-agentes-grade .mcp-avatar { grid-row: 1 / 3; }
+.mcp-agentes-grade .mcp-info { grid-column: 2; }
+.mcp-agentes-grade .mcp-info small { white-space: normal; }
+.mcp-agentes-grade .selo { grid-column: 2; justify-self: start; }
+.mcp-chave-nova { gap: 10px; }
+.pedido-whats { display: inline-flex; align-items: center; padding: 1px 9px; border-radius: 999px; background: rgba(37, 211, 102, 0.16); color: #25d366; font-size: 0.75rem; font-weight: 700; }

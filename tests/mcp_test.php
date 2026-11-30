@@ -49,7 +49,7 @@ t('mcp: o agente so ve os proprios pedidos; comeca, pergunta e entrega para apro
     eq('2025-03-26', $init['result']['protocolVersion']);
     ok(str_contains($init['result']['instructions'], 'nunca invente'), 'regras do dono nas instrucoes');
     eq(null, $n->mcp->mensagem(['jsonrpc' => '2.0', 'method' => 'notifications/initialized'], 'criativos'), 'notificacao sem resposta');
-    eq(['listar_pedidos', 'ler_pedido', 'comecar_pedido', 'perguntar', 'entregar'], array_column($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'], 'criativos')['result']['tools'], 'name'));
+    eq(['listar_pedidos', 'ler_pedido', 'comecar_pedido', 'perguntar', 'entregar', 'registrar_pedido_whatsapp'], array_column($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'], 'criativos')['result']['tools'], 'name'));
     eq(-32601, $n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 3, 'method' => 'resources/list'], 'criativos')['error']['code']);
 
     $lista = mcp_chamar($n, 'criativos', 'listar_pedidos')['structuredContent'];
@@ -97,4 +97,21 @@ t('mcp: chave geral do Escritorio ve os pedidos de todos e le, gera, troca e rev
     ok(mcp_chamar($n, Mcp::ESCRITORIO, 'gerar_chave', ['agente' => Mcp::ESCRITORIO])['isError'] ?? false, 'nao troca a propria chave geral pelo MCP');
     mcp_chamar($n, Mcp::ESCRITORIO, 'revogar_chave', ['agente' => 'dev_sites']);
     eq(null, $n->mcp->autenticar('Bearer ' . $nova), 'revogada pelo Escritorio');
+});
+
+t('mcp: pedido do WhatsApp entra na aba Agentes e conta na fila, aprovacao e entregues', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $n->clientes->criar($ana, ['nome' => 'OFICINA']);
+    $r = mcp_chamar($n, 'criativos', 'registrar_pedido_whatsapp', ['pedido' => 'Arte do Black Friday', 'cliente' => 'oficina', 'solicitante' => 'Ana']);
+    $p = $n->pedidos->obter($admin, (int) substr($r['structuredContent']['pedido'], 4));
+    eq(['whatsapp', 'criativos', 'a_fazer', 'OFICINA', (int) $ana['id'], (int) $ana['id']], [$p['origem'], $p['agente'], $p['status'], $p['cliente_nome'], (int) $p['solicitante_id'], (int) $p['aprovador_id']], 'cliente e quem pediu vinculados pelo nome');
+    eq('Arte do Black Friday', $p['campos']['descricao']);
+    // antigo, ja entregue, por alguem de fora; cliente que nao existe fica so com o nome (nunca inventar)
+    $r2 = mcp_chamar($n, Mcp::ESCRITORIO, 'registrar_pedido_whatsapp', ['agente' => 'criativos', 'pedido' => 'Post de natal', 'cliente' => 'Loja Nova', 'solicitante' => 'João (cliente)', 'status' => 'concluido', 'quando' => '2026-11-10']);
+    $p2 = $n->pedidos->obter($admin, (int) substr($r2['structuredContent']['pedido'], 4));
+    eq([null, 'Loja Nova', 'João (cliente)', 'concluido', '2026-11-10'], [$p2['cliente_id'], $p2['cliente_nome'], $p2['solicitante_nome'], $p2['status'], substr($p2['criado_em'], 0, 10)]);
+    ok(mcp_chamar($n, Mcp::ESCRITORIO, 'registrar_pedido_whatsapp', ['pedido' => 'x'])['isError'] ?? false, 'Escritorio precisa dizer o agente');
+    ok(mcp_chamar($n, 'criativos', 'registrar_pedido_whatsapp', ['pedido' => ''])['isError'] ?? false, 'sem descricao e recusado');
+    mcp_chamar($n, 'criativos', 'registrar_pedido_whatsapp', ['pedido' => 'Story', 'status' => 'para_aprovacao']);
+    eq(['fila' => 1, 'fazendo' => 0, 'aprovar' => 1, 'concluidos' => 1], $n->pedidos->resumoAgentes($admin)['criativos'], 'numeros do cartao contam o WhatsApp');
 });

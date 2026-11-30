@@ -23,7 +23,7 @@ $sel = static fn (string $campo, string $valor): string => (string) ($filtros[$c
       </div>
       <dl class="agente-numeros">
         <div><dt>Na fila</dt><dd><?= $nr['fila'] ?></dd></div>
-        <div><dt>Para aprovar</dt><dd><?= $nr['aprovar'] ?></dd></div>
+        <div><dt>Aprovação</dt><dd><?= $nr['aprovar'] ?></dd></div>
         <div><dt>Entregues</dt><dd><?= $nr['concluidos'] ?></dd></div>
       </dl>
       <a class="btn agente-pedir" href="/agentes/novo?agente=<?= e($chave) ?>">Fazer pedido</a>
@@ -53,6 +53,7 @@ $sel = static fn (string $campo, string $valor): string => (string) ($filtros[$c
           <span>Prazo <?= e(date('d/m', (int) strtotime((string) $p['prazo']))) ?></span>
           <?php if ($p['prioridade'] !== 'normal'): ?><span class="pedido-prio prio-<?= e($p['prioridade']) ?>"><?= e(Pedidos::PRIORIDADES[$p['prioridade']]) ?></span><?php endif; ?>
           <span><?= e((string) ($p['solicitante_nome'] ?? '')) ?></span>
+          <?php if ($p['origem'] === 'whatsapp'): ?><span class="pedido-whats">WhatsApp</span><?php endif; ?>
         </span>
       </a>
     <?php endforeach; ?>

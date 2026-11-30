@@ -193,7 +193,19 @@ final class Mcp
                 'inputSchema' => $soAgente, 'annotations' => ['destructiveHint' => true]],
         ] : [];
 
-        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), ...$extras];
+        $whats = ['name' => 'registrar_pedido_whatsapp', 'title' => 'Registrar pedido do WhatsApp', 'description' => 'Lança na Rotina um pedido que chegou pelo WhatsApp, para aparecer na aba Agentes (fila, aprovação, entregues). Serve também para pedidos antigos: informe o status e a data. Cliente só é vinculado se o nome bater com um cadastrado.',
+            'inputSchema' => ['type' => 'object', 'properties' => ($geral ? ['agente' => ['type' => 'string', 'enum' => $agentes, 'description' => 'Agente que vai fazer.']] : []) + [
+                'pedido' => ['type' => 'string', 'description' => 'O que foi pedido, como veio no WhatsApp.'],
+                'cliente' => ['type' => 'string', 'description' => 'Nome do cliente, como cadastrado na Rotina.'],
+                'solicitante' => ['type' => 'string', 'description' => 'Quem pediu no WhatsApp (nome).'],
+                'tipo' => ['type' => 'string', 'description' => 'Tipo do pedido (padrão: outro).'],
+                'prioridade' => ['type' => 'string', 'enum' => array_keys(Pedidos::PRIORIDADES)],
+                'prazo' => ['type' => 'string', 'description' => 'AAAA-MM-DD'],
+                'quando' => ['type' => 'string', 'description' => 'Data do pedido no WhatsApp, AAAA-MM-DD (padrão: hoje).'],
+                'status' => ['type' => 'string', 'enum' => ['a_fazer', 'fazendo', 'para_aprovacao', 'concluido'], 'description' => 'Situação atual (padrão: a_fazer).'],
+            ], 'required' => $geral ? ['agente', 'pedido'] : ['pedido']]];
+
+        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$extras];
     }
 
     private function ferramentasPedidos(array $idPedido, bool $geral, array $agentes): array
@@ -240,6 +252,13 @@ final class Mcp
                 'comecar_pedido' => $this->acao($agente, $args, fn (int $id, string $nome) => $this->pedidos->agenteStatus($id, 'fazendo', $nome, (string) ($args['mensagem'] ?? ''))),
                 'perguntar' => $this->acao($agente, $args, fn (int $id, string $nome) => $this->pedidos->agentePerguntar($id, (string) ($args['pergunta'] ?? ''), $nome)),
                 'entregar' => $this->acao($agente, $args, fn (int $id, string $nome) => ['versao' => $this->pedidos->agenteEntregar($id, $args, $nome)]),
+                'registrar_pedido_whatsapp' => (function () use ($args, $agente, $geral): array {
+                    $args['agente'] = $geral ? (string) ($args['agente'] ?? '') : $agente;
+                    $id = $this->pedidos->registrarWhatsapp($args, ($this->donos()[$args['agente']] ?? $args['agente']) . ($geral ? ' (pelo Escritório)' : ''));
+                    $p = $this->pedidos->obter(Nucleo::sistema(), $id);
+
+                    return ['ok' => true, 'pedido' => $p['codigo'], 'status' => $p['status'], 'cliente' => $p['cliente_nome'], 'cliente_vinculado' => $p['cliente_id'] !== null];
+                })(),
                 'listar_chaves' => ['chaves' => array_map(fn (array $c): array => $c + ['chave' => $c['ativa'] ? $this->lerChave($c['agente']) : null],
                     array_values(array_filter($this->chaves(), static fn (array $c): bool => $c['agente'] !== self::ESCRITORIO)))],
                 'gerar_chave' => ['agente' => $this->agenteDosArgs($args), 'chave' => $this->gerarChave(Nucleo::sistema(), $this->agenteDosArgs($args))],
@@ -261,7 +280,7 @@ final class Mcp
     {
         $f = ['agente' => $agente === self::ESCRITORIO ? (string) ($args['agente'] ?? '') : $agente, 'status' => (string) ($args['status'] ?? ''), 'abertos' => empty($args['incluir_encerrados']) && ($args['status'] ?? '') === ''];
         $lista = array_map(static fn (array $p): array => [
-            'pedido' => $p['codigo'], 'agente' => $p['agente'], 'tipo' => $p['tipo_nome'], 'cliente' => $p['cliente_nome'], 'status' => $p['status'], 'status_nome' => $p['status_nome'],
+            'pedido' => $p['codigo'], 'agente' => $p['agente'], 'origem' => $p['origem'], 'tipo' => $p['tipo_nome'], 'cliente' => $p['cliente_nome'], 'status' => $p['status'], 'status_nome' => $p['status_nome'],
             'prioridade' => $p['prioridade'], 'prazo' => $p['prazo'], 'versao' => (int) $p['versao'], 'atualizado_em' => $p['atualizado_em'],
         ], $this->pedidos->listar(Nucleo::sistema(), $f));
 

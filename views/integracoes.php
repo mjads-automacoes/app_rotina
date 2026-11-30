@@ -37,43 +37,45 @@ $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['a
     <div class="integ-passo">
       <h3><span class="integ-num">1</span> Conexão</h3>
     <?php if ($conectado): ?>
-      <p><span class="selo selo-ativo">Conectado</span> O token fica guardado criptografado e nunca é exibido de novo.</p>
-      <?php if ($admin): ?>
-        <form method="post" action="/integracoes/remover">
-          <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
-          <button class="btn btn-contorno" type="submit" data-confirmar="Desconectar o ClickUp?">Desconectar</button>
-        </form>
-      <?php endif; ?>
+      <div class="integ-linha">
+        <span class="integ-ok">Token salvo com segurança</span>
+        <?php if ($admin): ?>
+          <form method="post" action="/integracoes/remover">
+            <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+            <button class="btn btn-contorno btn-mini" type="submit" data-confirmar="Desconectar o ClickUp?">Desconectar</button>
+          </form>
+        <?php endif; ?>
+      </div>
     <?php elseif ($admin): ?>
-      <form method="post" action="/integracoes/token" class="form-pilha">
+      <form method="post" action="/integracoes/token" class="integ-linha">
         <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
-        <label>API Token pessoal <input type="password" name="token" placeholder="pk_..." autocomplete="new-password" required></label>
+        <input type="password" name="token" placeholder="API Token pessoal (pk_...)" aria-label="API Token pessoal" autocomplete="new-password" data-sem-emoji required>
         <button class="btn btn-primario" type="submit">Conectar</button>
       </form>
     <?php else: ?>
-      <p class="muted">Peça ao administrador para conectar o ClickUp.</p>
+      <p class="integ-vazio">Peça ao administrador para conectar.</p>
     <?php endif; ?>
     </div>
-    <div class="integ-passo">
-      <h3><span class="integ-num">2</span> Escolha a lista</h3>
+    <div class="integ-passo<?= $conectado ? '' : ' is-bloqueado' ?>">
+      <h3><span class="integ-num">2</span> Importar clientes</h3>
     <?php if (!$conectado): ?>
-      <p class="muted">Conecte primeiro.</p>
+      <p class="integ-vazio">Disponível depois de conectar.</p>
     <?php elseif ($listas === []): ?>
       <a class="btn btn-contorno" href="/integracoes?listas=1">Buscar minhas listas</a>
     <?php else: ?>
-      <form method="post" action="/integracoes/executar" class="form-pilha">
+      <form method="post" action="/integracoes/executar" class="integ-campos">
         <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
-        <label>Lista de clientes
+        <label>Lista
           <select name="lista_id" required>
             <?php foreach ($listas as $l): ?><option value="<?= e((string) $l['id']) ?>"><?= e((string) $l['caminho']) ?></option><?php endforeach; ?>
           </select>
         </label>
         <?php if ($admin): ?>
-          <label>Importar para o gestor
+          <label>Gestor
             <select name="gestor_id"><?php foreach ($gestores as $g): ?><option value="<?= (int) $g['id'] ?>" <?= (int) $g['id'] === (int) $usuario['id'] ? 'selected' : '' ?>><?= e((string) $g['nome']) ?></option><?php endforeach; ?></select>
           </label>
         <?php endif; ?>
-        <button class="btn btn-primario" type="submit">Importar clientes</button>
+        <button class="btn btn-primario" type="submit">Importar</button>
       </form>
     <?php endif; ?>
     </div>
@@ -91,45 +93,53 @@ $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['a
       <h3><span class="integ-num">1</span> Endereço do MCP</h3>
       <div class="mcp-copiar"><code><?= e($urlMcp) ?></code><button class="btn btn-contorno btn-mini" type="button" data-copiar="<?= e($urlMcp) ?>">Copiar</button></div>
     </div>
+    <?php
+    $geral = $agentesMcp[0];
+    $acesso = static fn (array $a): string => $a['ultimo_uso'] ? 'Último acesso ' . date('d/m H:i', (int) strtotime((string) $a['ultimo_uso'])) : ($a['ativa'] ? 'Chave pronta, aguardando o agente' : 'Sem chave');
+    ?>
     <div class="integ-passo">
-      <h3><span class="integ-num">2</span> Chaves dos agentes</h3>
+      <h3><span class="integ-num">2</span> Chave geral do Escritório</h3>
     <?php if (is_array($chaveNova)): ?>
       <div class="aviso aviso-ok mcp-chave-nova" role="status">
-        <strong>Chave nova de <?= e((string) ($agentesMcp[array_search($chaveNova['agente'], array_column($agentesMcp, 'agente'), true)]['nome'] ?? $chaveNova['agente'])) ?></strong>
-        <span>Copie agora: ela não aparece de novo.</span>
+        <strong>Chave nova: copie agora, ela não aparece de novo.</strong>
         <div class="mcp-copiar"><code data-sem-emoji><?= e((string) $chaveNova['chave']) ?></code><button class="btn btn-primario btn-mini" type="button" data-copiar="<?= e((string) $chaveNova['chave']) ?>">Copiar chave</button></div>
       </div>
     <?php endif; ?>
-    <ul class="mcp-agentes">
-      <?php foreach ($agentesMcp as $a): $pers = $personagens[$a['agente']] ?? ($a['agente'] === Mcp::ESCRITORIO ? ['avatar' => '🏢', 'cor' => '#ff8a3d'] : ['avatar' => '🤖', 'cor' => '#8f99a3']); ?>
-        <li class="mcp-agente<?= $a['agente'] === Mcp::ESCRITORIO ? ' mcp-geral' : '' ?>" data-agente-cor="<?= e($pers['cor']) ?>">
-          <span class="mcp-avatar" aria-hidden="true"><?= e($pers['avatar']) ?></span>
-          <span class="mcp-info">
-            <strong><?= e($a['nome']) ?></strong>
-            <?php if ($a['ativa']): ?>
-              <small class="muted">Chave <?= e($a['prefixo']) ?> · <?= $a['ultimo_uso'] ? 'último acesso ' . e(date('d/m H:i', (int) strtotime((string) $a['ultimo_uso']))) : 'ainda não conectou' ?></small>
-            <?php else: ?>
-              <small class="muted">Sem chave</small>
-            <?php endif; ?>
-          </span>
-          <?php if ($a['agente'] === Mcp::ESCRITORIO): ?>
-            <span class="selo <?= $a['ativa'] && $a['ultimo_uso'] ? 'selo-ativo' : '' ?>"><?= $a['ativa'] ? ($a['ultimo_uso'] ? 'Conectado' : 'Aguardando') : 'Desligado' ?></span>
-            <form method="post" action="/integracoes/agentes/<?= e($a['agente']) ?>/chave">
+      <div class="mcp-geral-cartao" data-agente-cor="#ff8a3d">
+        <span class="mcp-avatar" aria-hidden="true">🏢</span>
+        <span class="mcp-info">
+          <strong>Escritório</strong>
+          <small class="muted"><?= $geral['ativa'] ? e($geral['prefixo']) . ' · ' : '' ?><?= e($acesso($geral)) ?></small>
+        </span>
+        <span class="selo <?= $geral['ativa'] && $geral['ultimo_uso'] ? 'selo-ativo' : '' ?>"><?= $geral['ativa'] ? ($geral['ultimo_uso'] ? 'Conectado' : 'Aguardando') : 'Desligado' ?></span>
+        <div class="mcp-geral-acoes">
+          <form method="post" action="/integracoes/agentes/<?= e(Mcp::ESCRITORIO) ?>/chave">
+            <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+            <button class="btn <?= $geral['ativa'] ? 'btn-contorno' : 'btn-primario' ?> btn-mini" type="submit" <?= $geral['ativa'] ? 'data-confirmar="Gerar uma chave geral nova? A atual para de funcionar."' : '' ?>><?= $geral['ativa'] ? 'Trocar chave' : 'Gerar chave' ?></button>
+          </form>
+          <?php if ($geral['ativa']): ?>
+            <form method="post" action="/integracoes/agentes/<?= e(Mcp::ESCRITORIO) ?>/revogar">
               <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
-              <button class="btn <?= $a['ativa'] ? 'btn-contorno' : 'btn-primario' ?> btn-mini" type="submit" <?= $a['ativa'] ? 'data-confirmar="Gerar uma chave geral nova? A atual para de funcionar."' : '' ?>><?= $a['ativa'] ? 'Trocar chave' : 'Gerar chave' ?></button>
+              <button class="btn btn-contorno btn-mini" type="submit" data-confirmar="Revogar a chave geral? O Escritório perde o acesso na hora.">Revogar</button>
             </form>
-            <?php if ($a['ativa']): ?>
-              <form method="post" action="/integracoes/agentes/<?= e($a['agente']) ?>/revogar">
-                <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
-                <button class="btn btn-contorno btn-mini" type="submit" data-confirmar="Revogar a chave geral? O Escritório perde o acesso na hora.">Revogar</button>
-              </form>
-            <?php endif; ?>
-          <?php else: ?>
-            <span class="selo <?= $a['ativa'] ? 'selo-ativo' : '' ?>"><?= $a['ativa'] ? 'Ativo' : 'Desligado' ?></span>
           <?php endif; ?>
-        </li>
-      <?php endforeach; ?>
-    </ul>
+        </div>
+      </div>
+    </div>
+    <div class="integ-passo">
+      <h3><span class="integ-num">3</span> Agentes</h3>
+      <ul class="mcp-agentes mcp-agentes-grade">
+        <?php foreach (array_slice($agentesMcp, 1) as $a): $pers = $personagens[$a['agente']] ?? ['avatar' => '🤖', 'cor' => '#8f99a3']; ?>
+          <li class="mcp-agente" data-agente-cor="<?= e($pers['cor']) ?>">
+            <span class="mcp-avatar" aria-hidden="true"><?= e($pers['avatar']) ?></span>
+            <span class="mcp-info">
+              <strong><?= e($a['nome']) ?></strong>
+              <small class="muted"><?= e($acesso($a)) ?></small>
+            </span>
+            <span class="selo <?= $a['ativa'] ? 'selo-ativo' : '' ?>"><?= $a['ativa'] ? 'Ativo' : 'Desligado' ?></span>
+          </li>
+        <?php endforeach; ?>
+      </ul>
     </div>
   </details>
 <?php endif; ?>
