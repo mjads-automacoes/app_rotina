@@ -1414,3 +1414,7 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .mcp-agentes-grade .selo { grid-column: 2; justify-self: start; }
 .mcp-chave-nova { gap: 10px; }
 .pedido-whats { display: inline-flex; align-items: center; padding: 1px 9px; border-radius: 999px; background: rgba(37, 211, 102, 0.16); color: #25d366; font-size: 0.75rem; font-weight: 700; }
+/* o bloco nao corta os menus de selecao abertos (pedido do dono 30/11/2026): sem overflow hidden, cantos no cabecalho */
+.integ-lista .integ-bloco { overflow: visible; }
+.integ-lista summary.integ-cab { border-radius: 17px; }
+.integ-lista .integ-bloco[open] > summary.integ-cab { border-radius: 17px 17px 0 0; }
