@@ -1558,3 +1558,9 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .clickup-longo { padding: 10px 12px; border: 1px solid var(--borda); border-radius: 12px; background: var(--panel-2); }
 .clickup-longo h3 { margin: 0 0 6px; color: var(--muted); font-size: 0.74rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 .clickup-longo p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; font-size: 0.85rem; line-height: 1.5; }
+
+/* Notas: lista em cima, nova nota embaixo numa linha so com o botao a direita (pedido do dono 30/11/2026) */
+.nota-form.nota-form-linha { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; padding-top: 14px; border-top: 1px solid var(--borda); }
+.nota-form-linha > input[name=texto] { flex: 1 1 auto; min-width: 0; min-height: 40px; }
+.nota-form-linha > .btn { flex: none; justify-self: auto; min-height: 40px; }
+.notas-lista:empty + .nota-form-linha { margin-top: 0; padding-top: 0; border-top: 0; }

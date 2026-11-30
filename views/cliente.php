@@ -189,11 +189,6 @@ $clickup = $c['clickup_dados'] ? (json_decode((string) $c['clickup_dados'], true
 
     <section class="cartao" data-ao-vivo="notas">
       <h2>Notas</h2>
-      <form method="post" action="/clientes/<?= (int) $c['id'] ?>/notas" class="nota-form">
-        <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
-        <textarea name="texto" rows="2" maxlength="<?= Clientes::NOTA_MAX ?>" placeholder="<?= empty($c['clickup_id']) ? 'Anote algo sobre o cliente…' : 'Anote algo sobre o cliente (vai também para os comentários do ClickUp)…' ?>" required></textarea>
-        <button class="btn btn-primario" type="submit">Add +</button>
-      </form>
       <div class="notas-lista" data-notas-lista>
       <?php foreach ($notas as $nota): ?>
         <article class="nota" data-nota>
@@ -223,6 +218,12 @@ $clickup = $c['clickup_dados'] ? (json_decode((string) $c['clickup_dados'], true
         </article>
       <?php endforeach; ?>
       </div>
+      <?php // notas em cima e o campo de nova nota embaixo, numa linha so, com o botao a direita (pedido do dono 30/11/2026) ?>
+      <form method="post" action="/clientes/<?= (int) $c['id'] ?>/notas" class="nota-form nota-form-linha">
+        <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+        <input type="text" name="texto" maxlength="<?= Clientes::NOTA_MAX ?>" placeholder="<?= empty($c['clickup_id']) ? 'Nova anotação…' : 'Nova anotação (vai também para o ClickUp)…' ?>" autocomplete="off" required>
+        <button class="btn btn-primario" type="submit">Add +</button>
+      </form>
     </section>
 
     <?php if ($clickup): ?>

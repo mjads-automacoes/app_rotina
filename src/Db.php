@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 15;
+    public const VERSAO = 16;
 
     public static function open(string $caminho): PDO
     {
@@ -111,6 +111,10 @@ final class Db
                 self::v15($pdo);
             }
 
+            if ($atual < 16) {
+                self::v16($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -120,6 +124,13 @@ final class Db
         }
 
         $pdo->exec('PRAGMA foreign_keys = ON');
+    }
+
+    /** v16 (30/11/2026): pedido do dono, uma vez so: todos os clientes que ja existem ficam com Meta Ads marcado (Google Ads ele marca a mao). */
+    private static function v16(PDO $pdo): void
+    {
+        $pdo->exec("UPDATE clientes SET plataformas = CASE WHEN plataformas = '' THEN 'meta' ELSE plataformas || ',meta' END
+            WHERE (',' || plataformas || ',') NOT LIKE '%,meta,%'");
     }
 
     /** v15 (30/11/2026): de onde veio o pedido aos agentes ("rotina" ou "whatsapp", lancado pelo OpenClaw via MCP). */

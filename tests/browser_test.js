@@ -160,7 +160,7 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     await shot('1b-ficha-janela.png');
     assert.equal(await ev("!!document.querySelector('.janela-topo .janela-titulo .btn-lixeira') && !document.querySelector('.janela-quadro').contentDocument.querySelector('.form-lixeira').offsetParent"), true, 'lixeira no topo da janela, ao lado do nome (e nao repetida dentro)');
     // aviso salvo dentro da janela aparece na tela principal, no canto superior direito
-    await ev("(() => { const d = document.querySelector('.janela-quadro').contentDocument; const t = d.querySelector('.nota-form textarea'); t.value = 'Nota pela janela'; t.form.requestSubmit(); })()");
+    await ev("(() => { const d = document.querySelector('.janela-quadro').contentDocument; const t = d.querySelector('.nota-form input[name=texto]'); t.value = 'Nota pela janela'; t.form.requestSubmit(); })()");
     assert.ok(await esperar("[...document.querySelectorAll('#notificacoes .notificacao')].some(n => n.textContent.includes('Nota adicionada'))"), 'notificacao da janela aparece na tela principal');
     assert.equal(await ev("(() => { const r = document.querySelector('#notificacoes .notificacao').getBoundingClientRect(); return r.top < 40 && innerWidth - r.right < 40; })()"), true, 'notificacao no canto superior direito');
     await shot('1c-notificacao.png');
@@ -303,8 +303,8 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     await ir('/clientes');
     assert.equal(await ev("document.querySelector('.kanban-coluna').getAttribute('aria-label') + '|' + document.querySelector('.lista-grupo').dataset.situacao.startsWith('s')"), 'Onboarding|true', 'coluna arrastada para o inicio (quadro e lista)');
     await ev("document.querySelector('.kanban-ativo .cliente-card').click()");
-    assert.ok(await esperar("location.pathname.startsWith('/clientes/') && document.readyState === 'complete' && !!document.querySelector('.nota-form textarea')"), 'ficha do cliente');
-    await ev("(() => { const t = document.querySelector('.nota-form textarea'); t.value = 'Nota criada no teste'; t.form.requestSubmit(); })()");
+    assert.ok(await esperar("location.pathname.startsWith('/clientes/') && document.readyState === 'complete' && !!document.querySelector('.nota-form input[name=texto]')"), 'ficha do cliente');
+    await ev("(() => { const t = document.querySelector('.nota-form input[name=texto]'); t.value = 'Nota criada no teste'; t.form.requestSubmit(); })()");
     assert.ok(await esperar("document.body.textContent.includes('Nota criada no teste')"), 'nota salva');
     assert.equal(await ev("(() => { const l = document.querySelector('[data-notas-lista]'), cs = getComputedStyle(l); return cs.overflowY === 'auto' && cs.scrollbarWidth === 'none' && document.querySelector('.coluna').getBoundingClientRect().bottom <= Math.max(document.querySelector('.ficha-grade > .cartao').getBoundingClientRect().bottom, document.querySelector('.coluna').getBoundingClientRect().top + 9999) ; })()"), true, 'notas rolam por dentro, sem barra');
     // editar e excluir a propria nota (lapis e lixeira)
@@ -322,13 +322,13 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     await ev("[...document.querySelectorAll('.cal-atalho')].find(b => b.textContent === 'Amanhã').click()");
     assert.equal(await ev("(() => { const v = document.querySelector('[data-calendario] input[name=prazo]').value; const t = document.querySelector('[data-cal-texto]').textContent; return /^\\d{4}-\\d{2}-\\d{2}$/.test(v) && t === v.slice(8, 10) + '/' + v.slice(5, 7) + '/' + v.slice(0, 4) && !document.querySelector('.cal-painel'); })()"), true, 'Amanha preenche o prazo e fecha');
     // emojis: ao focar um campo de texto aparece o 😊; ele abre a lista e o emoji entra no cursor
-    await ev("(() => { const c = document.querySelector('.nota-form textarea'); c.value = 'Oi '; c.focus(); c.setSelectionRange(3, 3); c.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); })()");
+    await ev("(() => { const c = document.querySelector('.nota-form input[name=texto]'); c.value = 'Oi '; c.focus(); c.setSelectionRange(3, 3); c.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); })()");
     assert.ok(await esperar("(() => { const b = document.querySelector('.emoji-botao'); return b && !b.hidden; })()"), 'botao de emoji aparece no campo');
     await clicar('.emoji-botao');
     assert.ok(await esperar("document.querySelectorAll('.emoji-painel .emoji-item').length > 20"), 'lista de emojis abre');
     assert.equal(await ev("(() => { const g = document.querySelector('.emoji-grade'); return g.scrollWidth <= g.clientWidth && g.querySelectorAll('.emoji-grupo').length === 6; })()"), true, 'todos os emojis numa lista, sem rolagem para o lado');
     await ev("document.querySelector('.emoji-painel .emoji-item').click()");
-    assert.equal(await ev("document.querySelector('.nota-form textarea').value"), 'Oi 😀', 'emoji entra no campo');
+    assert.equal(await ev("document.querySelector('.nota-form input[name=texto]').value"), 'Oi 😀', 'emoji entra no campo');
     await ev("document.querySelector('h1').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))");
     assert.ok(await esperar("!document.querySelector('.emoji-painel') && document.querySelector('.emoji-botao').hidden"), 'clicar fora fecha os emojis');
     // CNPJ | Cidade | Estado no lugar do Site do Cliente; o CNPJ se formata enquanto digita

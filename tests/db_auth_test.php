@@ -136,3 +136,18 @@ t('equipe: editar nome e login (unico) e escolher o nivel de acesso, sem ficar s
     eq('gestor', $auth->buscar($adm)['papel'], 'com outro admin ativo, pode virar gestor');
     lanca(fn () => $auth->definirPapel($ana, 'chefe'), 'inválido');
 });
+
+t('migracao v16: clientes que ja existiam ficam com Meta Ads marcado, sem tirar o Google', function (): void {
+    $pdo = Db::open(':memory:');
+    $passo = static function (string $v) use ($pdo): void { $m = new ReflectionMethod(Db::class, $v); $m->setAccessible(true); $m->invoke(null, $pdo); };
+    Db::migrate($pdo);
+    $agora = date(DATE_ATOM);
+    $pdo->prepare("INSERT INTO usuarios (nome, email, senha_hash, papel, ativo, criado_em) VALUES ('A', 'a@x.com', 'x', 'admin', 1, ?)")->execute([$agora]);
+    foreach (['', 'google', 'meta', 'google,tiktok'] as $i => $pl) {
+        $pdo->prepare('INSERT INTO clientes (gestor_id, nome, plataformas, criado_em, atualizado_em) VALUES (1, ?, ?, ?, ?)')->execute(['C' . $i, $pl, $agora, $agora]);
+    }
+    $passo('v16');
+    eq(['meta', 'google,meta', 'meta', 'google,tiktok,meta'], $pdo->query('SELECT plataformas FROM clientes ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+    $passo('v16');
+    eq('google,meta', $pdo->query('SELECT plataformas FROM clientes WHERE id = 2')->fetchColumn(), 'rodar de novo nao duplica');
+});
