@@ -1369,3 +1369,19 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .mcp-agente.mcp-geral .selo { margin-left: 50px; }
 .mcp-agente.mcp-geral form:first-of-type { margin-left: auto; }
 .mcp-copiar .btn { white-space: nowrap; }
+
+/* Integracoes: blocos expansiveis, so nome e status quando fechados (pedido do dono 30/11/2026) */
+.integ-lista { display: grid; gap: 14px; max-width: 900px; }
+.integ-lista .integ-bloco { display: block; }
+.integ-lista summary.integ-cab { list-style: none; cursor: pointer; align-items: center; border-bottom: 0; user-select: none; transition: background 0.15s; }
+.integ-lista summary.integ-cab::-webkit-details-marker { display: none; }
+.integ-lista summary.integ-cab:hover { background: color-mix(in srgb, var(--acento) 10%, var(--panel)); }
+.integ-lista summary.integ-cab h2 { margin: 0; }
+.integ-lista summary.integ-cab .integracao-logo { margin-top: 0; }
+.integ-lista .integ-bloco[open] > summary.integ-cab { border-bottom: 1px solid var(--borda); }
+.integ-seta { width: 10px; height: 10px; flex: none; margin: 0 4px 0 6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg) translate(-2px, -2px); transition: transform 0.2s; }
+.integ-bloco[open] .integ-seta { transform: rotate(225deg) translate(-2px, -2px); }
+.integ-lista .mcp-agente.mcp-geral { flex-wrap: nowrap; }
+.integ-lista .mcp-agente.mcp-geral .mcp-info { flex: 1 1 180px; }
+.integ-lista .mcp-agente.mcp-geral .selo { margin-left: 0; }
+@media (max-width: 700px) { .integ-lista .mcp-agente.mcp-geral { flex-wrap: wrap; } }

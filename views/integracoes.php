@@ -20,15 +20,20 @@ $admin = $usuario['papel'] === 'admin';
   ?>
 <?php endif; ?>
 
-<div class="integ-grade<?= $admin ? '' : ' integ-uma' ?>">
-  <section class="integ-bloco" id="clickup">
-    <header class="integ-cab">
+<?php
+// blocos expansiveis (pedido do dono 30/11/2026): abertos so quando ha algo a fazer neles
+$abrirClickup = $erro !== '' || $listas !== [];
+$abrirOpenclaw = is_array($chaveNova);
+$ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['ativa']));
+?>
+<div class="integ-lista">
+  <details class="integ-bloco" id="clickup" <?= $abrirClickup ? 'open' : '' ?>>
+    <summary class="integ-cab">
       <span class="integracao-logo" aria-hidden="true">CU</span>
-      <div class="grow">
-        <div class="integ-titulo"><h2>ClickUp</h2><span class="selo <?= $conectado ? 'selo-ativo' : '' ?>"><?= $conectado ? 'Conectado' : 'Não conectado' ?></span></div>
-        <p class="muted">Traz os clientes e os comentários de uma lista do ClickUp. A descrição da tarefa vira as Observações e as notas da ficha viram comentários lá.</p>
-      </div>
-    </header>
+      <h2 class="grow">ClickUp</h2>
+      <span class="selo <?= $conectado ? 'selo-ativo' : '' ?>"><?= $conectado ? 'Conectado' : 'Não conectado' ?></span>
+      <span class="integ-seta" aria-hidden="true"></span>
+    </summary>
     <div class="integ-passo">
       <h3><span class="integ-num">1</span> Conexão</h3>
     <?php if ($conectado): ?>
@@ -40,7 +45,6 @@ $admin = $usuario['papel'] === 'admin';
         </form>
       <?php endif; ?>
     <?php elseif ($admin): ?>
-      <p class="muted">No ClickUp: foto do perfil › Configurações › Apps › API Token › Gerar.</p>
       <form method="post" action="/integracoes/token" class="form-pilha">
         <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
         <label>API Token pessoal <input type="password" name="token" placeholder="pk_..." autocomplete="new-password" required></label>
@@ -70,33 +74,29 @@ $admin = $usuario['papel'] === 'admin';
           </label>
         <?php endif; ?>
         <button class="btn btn-primario" type="submit">Importar clientes</button>
-        <p class="muted">Cada tarefa da lista vira um cliente (status “ativo” entra na rotina; “novo” fica de fora). O dia vem da etiqueta ou do vencimento e os comentários viram notas. Importar de novo atualiza sem duplicar.</p>
       </form>
     <?php endif; ?>
     </div>
-  </section>
+  </details>
 
 <?php if ($admin): ?>
-  <section class="integ-bloco" id="openclaw">
-    <header class="integ-cab">
+  <details class="integ-bloco" id="openclaw" <?= $abrirOpenclaw ? 'open' : '' ?>>
+    <summary class="integ-cab">
       <span class="integracao-logo integracao-logo-oc" aria-hidden="true">🦞</span>
-      <div class="grow">
-        <h2>OpenClaw (agentes)</h2>
-        <p class="muted">Os agentes leem os pedidos da aba Agentes, perguntam o que faltar e entregam para você aprovar. Nada vai ao ar sem aprovação.</p>
-      </div>
-    </header>
+      <h2 class="grow">OpenClaw (agentes)</h2>
+      <span class="selo <?= $ativosMcp > 0 ? 'selo-ativo' : '' ?>"><?= $ativosMcp > 0 ? 'Ativo' : 'Desligado' ?></span>
+      <span class="integ-seta" aria-hidden="true"></span>
+    </summary>
     <div class="integ-passo">
       <h3><span class="integ-num">1</span> Endereço do MCP</h3>
-      <p class="muted">No OpenClaw, adicione um servidor MCP do tipo HTTP em cada agente, com este endereço e a chave do agente (cabeçalho <code>Authorization: Bearer</code>).</p>
       <div class="mcp-copiar"><code><?= e($urlMcp) ?></code><button class="btn btn-contorno btn-mini" type="button" data-copiar="<?= e($urlMcp) ?>">Copiar</button></div>
     </div>
     <div class="integ-passo">
       <h3><span class="integ-num">2</span> Chaves dos agentes</h3>
-      <p class="muted">Gere a chave geral do Escritório: as chaves dos agentes são criadas e vinculadas sozinhas, e o Escritório cuida delas.</p>
     <?php if (is_array($chaveNova)): ?>
       <div class="aviso aviso-ok mcp-chave-nova" role="status">
         <strong>Chave nova de <?= e((string) ($agentesMcp[array_search($chaveNova['agente'], array_column($agentesMcp, 'agente'), true)]['nome'] ?? $chaveNova['agente'])) ?></strong>
-        <span>Copie agora e cole no OpenClaw. Ela não aparece de novo.</span>
+        <span>Copie agora: ela não aparece de novo.</span>
         <div class="mcp-copiar"><code data-sem-emoji><?= e((string) $chaveNova['chave']) ?></code><button class="btn btn-primario btn-mini" type="button" data-copiar="<?= e((string) $chaveNova['chave']) ?>">Copiar chave</button></div>
       </div>
     <?php endif; ?>
@@ -109,9 +109,8 @@ $admin = $usuario['papel'] === 'admin';
             <?php if ($a['ativa']): ?>
               <small class="muted">Chave <?= e($a['prefixo']) ?> · <?= $a['ultimo_uso'] ? 'último acesso ' . e(date('d/m H:i', (int) strtotime((string) $a['ultimo_uso']))) : 'ainda não conectou' ?></small>
             <?php else: ?>
-              <small class="muted"><?= $a['agente'] === Mcp::ESCRITORIO ? 'Sem chave' : 'Sem chave: é criada pela chave geral' ?></small>
+              <small class="muted">Sem chave</small>
             <?php endif; ?>
-            <?php if ($a['agente'] === Mcp::ESCRITORIO): ?><small class="muted">Vê os pedidos de todos os agentes e cuida das chaves deles.</small><?php endif; ?>
           </span>
           <?php if ($a['agente'] === Mcp::ESCRITORIO): ?>
             <span class="selo <?= $a['ativa'] && $a['ultimo_uso'] ? 'selo-ativo' : '' ?>"><?= $a['ativa'] ? ($a['ultimo_uso'] ? 'Conectado' : 'Aguardando') : 'Desligado' ?></span>
@@ -132,6 +131,6 @@ $admin = $usuario['papel'] === 'admin';
       <?php endforeach; ?>
     </ul>
     </div>
-  </section>
+  </details>
 <?php endif; ?>
 </div>
