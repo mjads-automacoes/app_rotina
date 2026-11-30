@@ -1610,3 +1610,15 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 @media (min-width: 861px) { .kanban > .kanban-coluna { flex: 1 1 200px; min-width: 200px; } }
 .kanban-nova { flex-basis: 170px; }
 .kanban-nova-botao { white-space: nowrap; }
+
+/* Clientes > Quadro: coluna recolhida na vertical ao clicar no cabecalho (pedido do dono 30/11/2026) */
+.kanban-topo { cursor: pointer; user-select: none; }
+.kanban-topo:hover strong { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--col) 50%, transparent); }
+.kanban > .kanban-coluna.is-recolhida { flex: 0 0 52px; min-width: 52px; max-width: 52px; grid-template-rows: minmax(0, 1fr); }
+.kanban-coluna.is-recolhida .kanban-cartoes { display: none; }
+.kanban-coluna.is-recolhida .kanban-topo { flex-direction: column; justify-content: flex-start; gap: 10px; height: 100%; padding: 14px 0; border-bottom: 0; }
+.kanban-coluna.is-recolhida .kanban-topo strong { writing-mode: vertical-rl; letter-spacing: 0.1em; white-space: nowrap; }
+.kanban-coluna.is-recolhida .kanban-qtd { margin-left: 0; order: -1; }
+.kanban-coluna.is-recolhida .kanban-alca { display: none; }
+.kanban-coluna.is-recolhida.soltar-aqui, .kanban-coluna.is-recolhida:has(.soltar-aqui) { background: color-mix(in srgb, var(--col) 16%, var(--bg)); }
+@media (max-width: 860px) { .kanban > .kanban-coluna.is-recolhida { align-self: stretch; min-height: 180px; } }

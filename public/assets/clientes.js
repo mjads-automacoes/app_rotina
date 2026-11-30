@@ -43,6 +43,33 @@
   ajustarAltura();
   window.addEventListener("resize", ajustarAltura);
 
+  // ---- coluna recolhida na vertical ao clicar no cabecalho (pedido do dono 30/11/2026); lembrada neste navegador
+  // area onde o cartao cai: a lista de cartoes, ou a coluna inteira quando ela esta recolhida
+  const areaSoltar = (alvo) => alvo.closest("[data-soltar]") || (alvo.closest(".kanban-coluna.is-recolhida") || { querySelector: () => null }).querySelector("[data-soltar]");
+  let recolhidas = [];
+  try { recolhidas = JSON.parse(localStorage.getItem("rotina_colunas_recolhidas") || "[]"); } catch (e) { recolhidas = []; }
+  const aplicarRecolhidas = () => quadro.querySelectorAll(".kanban-coluna").forEach((c) => {
+    const sim = recolhidas.includes(c.dataset.situacao);
+    c.classList.toggle("is-recolhida", sim);
+    c.querySelector(".kanban-topo").setAttribute("aria-expanded", sim ? "false" : "true");
+  });
+  quadro.querySelectorAll(".kanban-topo").forEach((t) => { t.setAttribute("role", "button"); t.tabIndex = 0; t.title = "Clique para recolher ou abrir a coluna"; });
+  const alternarColuna = (topo) => {
+    const sit = topo.closest(".kanban-coluna").dataset.situacao;
+    recolhidas = recolhidas.includes(sit) ? recolhidas.filter((x) => x !== sit) : [...recolhidas, sit];
+    try { localStorage.setItem("rotina_colunas_recolhidas", JSON.stringify(recolhidas)); } catch (e) { /* sem armazenamento */ }
+    aplicarRecolhidas();
+  };
+  quadro.addEventListener("click", (ev) => {
+    const topo = ev.target.closest(".kanban-topo");
+    if (topo && !ev.target.closest(".kanban-alca")) alternarColuna(topo);
+  });
+  quadro.addEventListener("keydown", (ev) => {
+    const topo = ev.target.closest && ev.target.closest(".kanban-topo");
+    if (topo && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); alternarColuna(topo); }
+  });
+  aplicarRecolhidas();
+
   // ---- contagem de cada coluna (respeita a busca)
   const contar = () => {
     quadro.querySelectorAll(".kanban-coluna").forEach((col) => { col.querySelector("[data-qtd]").textContent = col.querySelectorAll(".cliente-card:not([hidden])").length; });
@@ -78,7 +105,7 @@
     quadro.querySelectorAll(".soltar-aqui").forEach((a) => a.classList.remove("soltar-aqui"));
   });
   quadro.addEventListener("dragover", (ev) => {
-    const area = ev.target.closest("[data-soltar]");
+    const area = areaSoltar(ev.target);
     if (!area || !arrastado) return;
     ev.preventDefault();
     ev.dataTransfer.dropEffect = "move";
@@ -86,11 +113,11 @@
     area.classList.add("soltar-aqui");
   });
   quadro.addEventListener("dragleave", (ev) => {
-    const area = ev.target.closest("[data-soltar]");
+    const area = areaSoltar(ev.target);
     if (area && !area.contains(ev.relatedTarget)) area.classList.remove("soltar-aqui");
   });
   quadro.addEventListener("drop", async (ev) => {
-    const area = ev.target.closest("[data-soltar]");
+    const area = areaSoltar(ev.target);
     if (!area || !arrastado) return;
     ev.preventDefault();
     area.classList.remove("soltar-aqui");
