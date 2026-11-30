@@ -1270,3 +1270,4 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 #painelRotina .rotina-foco-corpo { flex: 1 1 auto; display: flex; flex-direction: column; }
 #painelRotina .rotina-foco-corpo > .rotina-foco-tarefas { flex: 1 1 auto; }
 #painelRotina .rotina-foco-corpo > .rotina-foco-nota { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--borda-forte); }
+#painelRotina .rotina-foco-acoes { border-top: 0; padding-top: 0; } /* sem a linha acima de Ver Mais / Iniciar (pedido do dono 30/11/2026) */
