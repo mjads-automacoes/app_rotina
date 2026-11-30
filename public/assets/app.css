@@ -1631,3 +1631,12 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .integ-mcc-token[open] > summary { justify-self: start; background: var(--panel-2); }
 .integ-mcc-token .integ-linha > input { flex: 1 1 200px; min-height: 36px; }
 .integ-tag { padding: 1px 7px; border-radius: 999px; background: var(--acento-fundo); color: var(--acento-texto); font-size: 0.7rem; font-weight: 700; }
+
+/* Checklist do dia aberto: linhas divisorias entre os itens e entre as duas colunas (pedido do dono 30/11/2026) */
+#painelRotina .rotina-checklist .rotina-itens > .rotina-item { border-bottom: 1px solid var(--borda); border-radius: 0; }
+#painelRotina .rotina-checklist .rotina-itens > .rotina-item:last-child { border-bottom-color: transparent; }
+@media (min-width: 861px) {
+  #painelRotina .rotina-checklist .rotina-itens { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 29px; row-gap: 0; background: linear-gradient(var(--borda), var(--borda)) center / 1px 100% no-repeat; }
+  #painelRotina .rotina-checklist .rotina-itens > .rotina-item:nth-last-child(2):nth-child(odd) { border-bottom-color: transparent; }
+  #painelRotina .rotina-checklist .rotina-itens:has(> .rotina-item:only-child) { background: none; }
+}
