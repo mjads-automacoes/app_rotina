@@ -92,6 +92,7 @@ $admin = $usuario['papel'] === 'admin';
     </div>
     <div class="integ-passo">
       <h3><span class="integ-num">2</span> Chaves dos agentes</h3>
+      <p class="muted">Gere a chave geral do Escritório: as chaves dos agentes são criadas e vinculadas sozinhas, e o Escritório cuida delas.</p>
     <?php if (is_array($chaveNova)): ?>
       <div class="aviso aviso-ok mcp-chave-nova" role="status">
         <strong>Chave nova de <?= e((string) ($agentesMcp[array_search($chaveNova['agente'], array_column($agentesMcp, 'agente'), true)]['nome'] ?? $chaveNova['agente'])) ?></strong>
@@ -108,20 +109,24 @@ $admin = $usuario['papel'] === 'admin';
             <?php if ($a['ativa']): ?>
               <small class="muted">Chave <?= e($a['prefixo']) ?> · <?= $a['ultimo_uso'] ? 'último acesso ' . e(date('d/m H:i', (int) strtotime((string) $a['ultimo_uso']))) : 'ainda não conectou' ?></small>
             <?php else: ?>
-              <small class="muted">Sem chave</small>
+              <small class="muted"><?= $a['agente'] === Mcp::ESCRITORIO ? 'Sem chave' : 'Sem chave: é criada pela chave geral' ?></small>
             <?php endif; ?>
             <?php if ($a['agente'] === Mcp::ESCRITORIO): ?><small class="muted">Vê os pedidos de todos os agentes e cuida das chaves deles.</small><?php endif; ?>
           </span>
-          <span class="selo <?= $a['ativa'] && $a['ultimo_uso'] ? 'selo-ativo' : '' ?>"><?= $a['ativa'] ? ($a['ultimo_uso'] ? 'Conectado' : 'Aguardando') : 'Desligado' ?></span>
-          <form method="post" action="/integracoes/agentes/<?= e($a['agente']) ?>/chave">
-            <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
-            <button class="btn <?= $a['ativa'] ? 'btn-contorno' : 'btn-primario' ?> btn-mini" type="submit" <?= $a['ativa'] ? 'data-confirmar="Gerar uma chave nova? A atual para de funcionar."' : '' ?>><?= $a['ativa'] ? 'Trocar chave' : 'Gerar chave' ?></button>
-          </form>
-          <?php if ($a['ativa']): ?>
-            <form method="post" action="/integracoes/agentes/<?= e($a['agente']) ?>/revogar">
+          <?php if ($a['agente'] === Mcp::ESCRITORIO): ?>
+            <span class="selo <?= $a['ativa'] && $a['ultimo_uso'] ? 'selo-ativo' : '' ?>"><?= $a['ativa'] ? ($a['ultimo_uso'] ? 'Conectado' : 'Aguardando') : 'Desligado' ?></span>
+            <form method="post" action="/integracoes/agentes/<?= e($a['agente']) ?>/chave">
               <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
-              <button class="btn btn-contorno btn-mini" type="submit" data-confirmar="Revogar a chave? O agente perde o acesso na hora.">Revogar</button>
+              <button class="btn <?= $a['ativa'] ? 'btn-contorno' : 'btn-primario' ?> btn-mini" type="submit" <?= $a['ativa'] ? 'data-confirmar="Gerar uma chave geral nova? A atual para de funcionar."' : '' ?>><?= $a['ativa'] ? 'Trocar chave' : 'Gerar chave' ?></button>
             </form>
+            <?php if ($a['ativa']): ?>
+              <form method="post" action="/integracoes/agentes/<?= e($a['agente']) ?>/revogar">
+                <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+                <button class="btn btn-contorno btn-mini" type="submit" data-confirmar="Revogar a chave geral? O Escritório perde o acesso na hora.">Revogar</button>
+              </form>
+            <?php endif; ?>
+          <?php else: ?>
+            <span class="selo <?= $a['ativa'] ? 'selo-ativo' : '' ?>"><?= $a['ativa'] ? 'Ativo' : 'Desligado' ?></span>
           <?php endif; ?>
         </li>
       <?php endforeach; ?>

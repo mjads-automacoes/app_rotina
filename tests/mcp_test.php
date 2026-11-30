@@ -76,6 +76,7 @@ t('mcp: chave geral do Escritorio ve os pedidos de todos e le, gera, troca e rev
     $geral = $n->mcp->gerarChave($admin, Mcp::ESCRITORIO);
     eq(Mcp::ESCRITORIO, $n->mcp->autenticar('Bearer ' . $geral));
     eq(Mcp::ESCRITORIO, $n->mcp->chaves()[0]['agente'], 'Escritorio aparece primeiro na tela');
+    eq([true, true, true, true, true], array_column($n->mcp->chaves(), 'ativa'), 'a chave geral cria e vincula as dos agentes sozinha');
     $nomes = array_column($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], Mcp::ESCRITORIO)['result']['tools'], 'name');
     ok(in_array('listar_chaves', $nomes, true) && in_array('gerar_chave', $nomes, true) && in_array('revogar_chave', $nomes, true), 'ferramentas de chave');
     ok(!in_array('listar_chaves', array_column($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], 'criativos')['result']['tools'], 'name'), true), 'agente comum nao ve as de chave');
@@ -90,7 +91,8 @@ t('mcp: chave geral do Escritorio ve os pedidos de todos e le, gera, troca e rev
     $nova = mcp_chamar($n, Mcp::ESCRITORIO, 'gerar_chave', ['agente' => 'dev_sites'])['structuredContent']['chave'];
     eq('dev_sites', $n->mcp->autenticar('Bearer ' . $nova));
     $lista = array_column(mcp_chamar($n, Mcp::ESCRITORIO, 'listar_chaves')['structuredContent']['chaves'], null, 'agente');
-    eq([$nova, null], [$lista['dev_sites']['chave'], $lista['criativos']['chave']], 'le a chave ativa por extenso');
+    eq($nova, $lista['dev_sites']['chave'], 'le a chave ativa por extenso');
+    eq('criativos', $n->mcp->autenticar('Bearer ' . $lista['criativos']['chave']), 'a chave criada sozinha funciona');
     ok(!isset($lista[Mcp::ESCRITORIO]), 'a chave geral nao aparece na lista');
     ok(mcp_chamar($n, Mcp::ESCRITORIO, 'gerar_chave', ['agente' => Mcp::ESCRITORIO])['isError'] ?? false, 'nao troca a propria chave geral pelo MCP');
     mcp_chamar($n, Mcp::ESCRITORIO, 'revogar_chave', ['agente' => 'dev_sites']);

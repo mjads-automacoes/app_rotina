@@ -71,6 +71,16 @@ final class Mcp
             throw $e;
         }
 
+        // a partir da chave geral, as dos agentes sao criadas e vinculadas sozinhas (pedido do dono 30/11/2026):
+        // quem ainda nao tem chave ganha uma; o Escritorio le todas com listar_chaves
+        if ($agente === self::ESCRITORIO) {
+            foreach ($this->chaves() as $c) {
+                if ($c['agente'] !== self::ESCRITORIO && !$c['ativa']) {
+                    $this->gerarChave($actor, $c['agente']);
+                }
+            }
+        }
+
         return $chave;
     }
 

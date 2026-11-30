@@ -1364,3 +1364,8 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .integ-cab { align-items: flex-start; }
 .integ-cab .integracao-logo { margin-top: 2px; }
 .mcp-geral .mcp-info small:last-child { white-space: normal; }
+.mcp-agente.mcp-geral { flex-wrap: wrap; row-gap: 10px; }
+.mcp-agente.mcp-geral .mcp-info { flex: 1 1 calc(100% - 52px); }
+.mcp-agente.mcp-geral .selo { margin-left: 50px; }
+.mcp-agente.mcp-geral form:first-of-type { margin-left: auto; }
+.mcp-copiar .btn { white-space: nowrap; }
