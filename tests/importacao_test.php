@@ -291,3 +291,22 @@ t('campos do ClickUp: lista suspensa (numero ou id da opcao), etiquetas e moeda 
     eq('R$ 1.200,00', $m->invoke(null, ['type' => 'currency', 'value' => '1200']));
     eq('', $m->invoke(null, ['type' => 'drop_down', 'value' => null, 'type_config' => $opcoes]));
 });
+
+t('ficha: telefone sem pontuacao, cidade e UF em linhas do endereco, CNPJ incompleto fica de fora; preencher com o que ja esta guardado', function (): void {
+    [$imp, $n, $admin] = cenario_import();
+    $dados = "Nome da empresa: Motors Exemplo Ltda \n\nSeu nome completo: Ana Exemplo\n\nCNPJ:66.603/0001-26\n\nSeu WhatsApp (com DDD): 31988887777\n\nTel/Cel da empresa (com DDD): 31 35550000\n\n"
+        . "Endereço da empresa (Rua, bairro, número, cidade e CEP): rua das Palmeiras 376 \nJardim Exemplo \nNova Lima \nMg 34000000\n\nEndereço residencial (Rua, bairro, número, cidade e CEP)::\nRua X 1\n\nE-mail da empresa: contato@motorsexemplo.com\n";
+    $onb = "14 - QUAL WHATSAPP COMERCIAL SERÁ UTILIZADO PARA O ATENDIMENTO DOS LEADS?\nSerá utilizado o WhatsApp fixo da empresa, com DDD 31 e final 0000. O número completo não ficou claro.\n";
+    $x = $imp->extrairFicha([['nome' => 'DADOS', 'valor' => $dados], ['nome' => '💬 ONBOARDING', 'valor' => $onb], ['nome' => 'Entregáveis', 'valor' => 'Tráfego e Social Media']]);
+    eq('(31) 98888-7777', $x['contato_telefone']);
+    eq('(31) 3555-0000', $x['whatsapp_comercial'], 'onboarding sem numero completo: usa o telefone da empresa');
+    ok(!isset($x['cnpj']), 'CNPJ incompleto nao e inventado');
+    eq(['Nova Lima', 'MG'], [$x['cidade'], $x['estado']]);
+    eq('rua das Palmeiras 376 · Jardim Exemplo · Nova Lima · Mg 34000000', $x['endereco']);
+    eq('trafego_social', $x['entregaveis']);
+    // cliente importado antes: preenche com o que esta guardado, sem importar de novo
+    $id = $n->clientes->criar($admin, ['nome' => 'MOTORS EXEMPLO']);
+    $n->pdo->prepare('UPDATE clientes SET clickup_dados = ? WHERE id = ?')->execute([json_encode(['status' => 'x', 'campos' => [['nome' => 'DADOS', 'valor' => $dados]]]), $id]);
+    ok($imp->preencherGuardados() >= 6);
+    eq('Ana Exemplo', $n->clientes->buscar($admin, $id)['contato_nome']);
+});

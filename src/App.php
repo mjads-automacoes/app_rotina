@@ -322,6 +322,8 @@ final class App
                 return Response::redirect('/clientes/' . $id);
             }
 
+            $this->n->clientes->buscar($u, $id); // confere o acesso antes de mexer
+            $this->n->importacao->preencherGuardados($id); // campos vazios da ficha com os dados do ClickUp ja guardados
             $cliente = $this->n->clientes->buscar($u, $id);
             $this->n->importacao->sincronizarSeNecessario($cliente); // comentarios novos do ClickUp viram notas
 
@@ -546,7 +548,18 @@ final class App
                 }
 
                 $mudaram = $imp->distribuirPorStatus($u);
+                $imp->preencherGuardados();
                 $this->flash($r, 'ok', $mudaram . ' cliente(s) passaram para o gestor do status no ClickUp.');
+
+                return Response::redirect('/integracoes#clickup');
+            }
+
+            if ($caminho === '/integracoes/preencher') {
+                if ($u['papel'] !== 'admin') {
+                    throw new AcessoNegado('Só o administrador preenche as fichas.');
+                }
+
+                $this->flash($r, 'ok', $imp->preencherGuardados() . ' campo(s) das fichas preenchido(s) com os dados do ClickUp.');
 
                 return Response::redirect('/integracoes#clickup');
             }

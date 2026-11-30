@@ -597,14 +597,21 @@ final class Importacao
 
             return trim(implode(' ', $saida));
         };
+        // telefone com DDD em qualquer escrita: (19)97105-2748, 31984948169, 31 35813532, +55 11 9...
         $telefone = static function (string $t): string {
-            if (!preg_match('/\(?\b(\d{2})\)?\s*(9?\s?\d{4})[\s.-]?(\d{4})\b/', $t, $m)) {
-                return '';
+            foreach (preg_split('/[^\d()+\s.-]+/', $t) ?: [] as $pedaco) {
+                $n = (string) preg_replace('/\D/', '', $pedaco);
+
+                if (strlen($n) >= 12 && str_starts_with($n, '55')) {
+                    $n = substr($n, 2);
+                }
+
+                if (strlen($n) === 10 || strlen($n) === 11) {
+                    return '(' . substr($n, 0, 2) . ') ' . substr($n, 2, -4) . '-' . substr($n, -4);
+                }
             }
 
-            $meio = str_replace(' ', '', $m[2]);
-
-            return '(' . $m[1] . ') ' . $meio . '-' . $m[3];
+            return '';
         };
 
         $nome = $rotulo($dados, ['seu nome completo', 'nome completo', 'nome do responsavel', 'responsavel']);
@@ -639,15 +646,25 @@ final class Importacao
             $r['endereco'] = mb_substr($end, 0, 300);
         }
 
+        // cidade/UF no endereco em linhas ("Nova Lima" / "Mg 34007790"): a linha que comeca com a UF e a anterior e a cidade
+        $linhasEnd = array_values(array_filter(array_map('trim', explode(' · ', $end)), 'strlen'));
+        foreach ($linhasEnd as $i => $linha) {
+            if ($i > 0 && preg_match('/^([a-z]{2})\b[\s,.-]*(\d{5}-?\d{3})?\s*$/i', $linha, $m) && in_array(strtoupper($m[1]), Clientes::UFS, true)
+                && !preg_match('/\d/', $linhasEnd[$i - 1]) && mb_strlen($linhasEnd[$i - 1]) <= 80) {
+                $r['cidade'] = $linhasEnd[$i - 1];
+                $r['estado'] = strtoupper($m[1]);
+            }
+        }
+
         // cidade/UF: "Campinas/SP" ou "Campinas - SP" no onboarding ou nos dados
-        if (preg_match('/\b([A-ZÀ-Ú][a-zà-ú]+(?:\s(?:d[aeo]s?|[A-ZÀ-Ú][a-zà-ú]+))*)\s*[\/-]\s*([A-Z]{2})\b/u', $tudo, $m) && in_array($m[2], Clientes::UFS, true)) {
+        if (!isset($r['estado']) && preg_match('/\b([A-ZÀ-Ú][a-zà-ú]+(?:\s(?:d[aeo]s?|[A-ZÀ-Ú][a-zà-ú]+))*)\s*[\/-]\s*([A-Z]{2})\b/u', $tudo, $m) && in_array($m[2], Clientes::UFS, true)) {
             $r['cidade'] = $m[1];
             $r['estado'] = $m[2];
         }
 
         $zap = $telefone($resposta($onb, 'whatsapp'));
         if ($zap === '') {
-            $zap = $telefone($rotulo($dados, ['tel/cel da empresa', 'telefone da empresa', 'whatsapp comercial']));
+            $zap = $telefone($rotulo($dados, ['telcel da empresa', 'tel cel da empresa', 'telefone da empresa', 'celular da empresa', 'whatsapp comercial']));
         }
         if ($zap !== '') {
             $r['whatsapp_comercial'] = $zap;
@@ -685,6 +702,20 @@ final class Importacao
         }
 
         return $r;
+    }
+
+    /** Preenche as fichas vazias com os dados do ClickUp ja guardados (sem importar de novo). Um cliente ou todos. */
+    public function preencherGuardados(?int $clienteId = null): int
+    {
+        $sql = "SELECT id, clickup_dados FROM clientes WHERE clickup_dados IS NOT NULL AND clickup_dados != ''" . ($clienteId !== null ? ' AND id = ' . $clienteId : '');
+        $total = 0;
+
+        foreach ($this->pdo->query($sql)->fetchAll() as $c) {
+            $campos = (array) (json_decode((string) $c['clickup_dados'], true)['campos'] ?? []);
+            $total += $this->preencherFicha((int) $c['id'], $this->extrairFicha($campos));
+        }
+
+        return $total;
     }
 
     /** Preenche so os campos vazios da ficha com o que veio do ClickUp (o que alguem ja digitou fica). Devolve quantos. */

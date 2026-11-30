@@ -1548,3 +1548,13 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .integ-divisao small { color: var(--muted); font-size: 0.74rem; }
 .integ-qtd { min-width: 28px; padding: 2px 9px; border-radius: 999px; background: var(--acento-fundo); color: var(--acento-texto); font-weight: 800; font-size: 0.8rem; text-align: center; }
 .integ-nota { margin: 0; color: var(--muted); font-size: 0.8rem; }
+
+/* Ficha > Dados do ClickUp: altura limitada com rolagem (barra oculta), curtos em linha e textos longos com as quebras (pedido do dono 30/11/2026) */
+.clickup-dados { display: grid; gap: 12px; max-height: 560px; overflow-y: auto; scrollbar-width: none; padding-right: 2px; }
+.clickup-dados::-webkit-scrollbar { display: none; }
+.clickup-curtos { display: grid; grid-template-columns: minmax(90px, auto) minmax(0, 1fr); gap: 6px 12px; margin: 0; padding: 10px 12px; border: 1px solid var(--borda); border-radius: 12px; background: var(--panel-2); font-size: 0.86rem; }
+.clickup-curtos dt { color: var(--muted); font-weight: 600; }
+.clickup-curtos dd { margin: 0; overflow-wrap: anywhere; }
+.clickup-longo { padding: 10px 12px; border: 1px solid var(--borda); border-radius: 12px; background: var(--panel-2); }
+.clickup-longo h3 { margin: 0 0 6px; color: var(--muted); font-size: 0.74rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.clickup-longo p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; font-size: 0.85rem; line-height: 1.5; }

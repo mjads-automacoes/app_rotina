@@ -86,6 +86,11 @@ $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['a
         <?php if ($divisao['sem_gestor'] !== []): ?>
           <p class="integ-nota">Sem gestor com esse nome (ficam com o responsável atual): <?= e(implode(' · ', array_map(static fn (string $st, int $q): string => $st . ' ' . $q, array_keys($divisao['sem_gestor']), $divisao['sem_gestor']))) ?></p>
         <?php endif; ?>
+        <form method="post" action="/integracoes/preencher" class="integ-linha">
+          <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+          <span class="integ-nota">Fichas: os campos vazios são preenchidos com DADOS, ONBOARDING e Entregáveis do ClickUp.</span>
+          <button class="btn btn-contorno btn-mini" type="submit">Preencher fichas</button>
+        </form>
         <?php if ($divisao['mudam'] > 0): ?>
           <form method="post" action="/integracoes/distribuir">
             <input type="hidden" name="csrf" value="<?= e($csrf) ?>">

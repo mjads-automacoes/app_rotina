@@ -228,13 +228,25 @@ $clickup = $c['clickup_dados'] ? (json_decode((string) $c['clickup_dados'], true
     <?php if ($clickup): ?>
       <section class="cartao">
         <h2>Dados do ClickUp</h2>
-        <p class="muted">Guardados na importação. O ClickUp não é mais necessário para consultar isto.</p>
-        <dl class="def">
-          <dt>Status</dt><dd><?= e((string) ($clickup['status'] ?? '')) ?></dd>
-          <?php if (!empty($clickup['responsaveis'])): ?><dt>Responsáveis</dt><dd><?= e(implode(', ', (array) $clickup['responsaveis'])) ?></dd><?php endif; ?>
-          <?php if (!empty($clickup['tags'])): ?><dt>Etiquetas</dt><dd><?= e(implode(', ', (array) $clickup['tags'])) ?></dd><?php endif; ?>
-          <?php foreach ((array) ($clickup['campos'] ?? []) as $campo): ?><dt><?= e((string) $campo['nome']) ?></dt><dd><?= e((string) $campo['valor']) ?></dd><?php endforeach; ?>
-        </dl>
+        <?php
+        // curtos em linha (rotulo | valor); textos longos (DADOS, ONBOARDING) em bloco, com as quebras de linha (pedido do dono 30/11/2026)
+        $curtos = [['Status', (string) ($clickup['status'] ?? '')]];
+        $longos = [];
+        if (!empty($clickup['responsaveis'])) { $curtos[] = ['Responsáveis', implode(', ', (array) $clickup['responsaveis'])]; }
+        if (!empty($clickup['tags'])) { $curtos[] = ['Etiquetas', implode(', ', (array) $clickup['tags'])]; }
+        foreach ((array) ($clickup['campos'] ?? []) as $campo) {
+            $v = trim((string) preg_replace("/\n\s*\n+/", "\n", (string) $campo['valor']));
+            if (str_contains($v, "\n") || mb_strlen($v) > 60) { $longos[] = [(string) $campo['nome'], $v]; } else { $curtos[] = [(string) $campo['nome'], $v]; }
+        }
+        ?>
+        <div class="clickup-dados">
+          <dl class="clickup-curtos">
+            <?php foreach ($curtos as [$rot, $val]): ?><dt><?= e($rot) ?></dt><dd><?= e($val) ?></dd><?php endforeach; ?>
+          </dl>
+          <?php foreach ($longos as [$rot, $val]): ?>
+            <div class="clickup-longo"><h3><?= e($rot) ?></h3><p><?= e($val) ?></p></div>
+          <?php endforeach; ?>
+        </div>
       </section>
     <?php endif; ?>
   </div>
