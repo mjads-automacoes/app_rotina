@@ -436,7 +436,18 @@ final class App
                 $this->flash($r, 'erro', 'Autorização expirada. Clique em "Autorizar no Google" de novo.');
             } else {
                 $pl->concluirAutorizacao($u, (string) ($r->query['code'] ?? ''), $retorno);
-                $this->flash($r, 'ok', 'Google Ads autorizado. Agora adicione a MCC com o developer token.');
+
+                // com o developer token ja guardado, as MCCs sincronizam sozinhas logo apos autorizar
+                if ($pl->estado()['google']['dev_token']) {
+                    try {
+                        $e = $pl->sincronizarMccs($u);
+                        $this->flash($r, 'ok', 'Google Ads autorizado: ' . count($e['google']['mccs']) . ' MCC(s) e ' . $e['google']['contas'] . ' conta(s).');
+                    } catch (InvalidArgumentException | RuntimeException $ex) {
+                        $this->flash($r, 'erro', 'Autorizado, mas a sincronização das MCCs falhou: ' . $ex->getMessage());
+                    }
+                } else {
+                    $this->flash($r, 'ok', 'Google Ads autorizado. Agora cole o developer token para sincronizar as MCCs.');
+                }
             }
 
             return $voltar('google');
@@ -475,6 +486,11 @@ final class App
                 $pl->salvarMcc($u, (string) ($p['mcc'] ?? ''), (string) ($p['dev_token'] ?? ''), (string) ($p['nome'] ?? ''));
                 $e = $pl->atualizar($u);
                 $this->flash($r, $e['erros'] === [] ? 'ok' : 'erro', $e['erros'] === [] ? 'MCC salva: ' . $e['google']['contas'] . ' conta(s) do Google Ads.' : implode(' ', $e['erros']));
+
+                return $voltar('google');
+            case '/integracoes/google/sincronizar':
+                $e = $pl->sincronizarMccs($u, (string) ($p['dev_token'] ?? ''));
+                $this->flash($r, $e['erros'] === [] ? 'ok' : 'erro', $e['erros'] === [] ? count($e['google']['mccs']) . ' MCC(s) sincronizada(s): ' . $e['google']['contas'] . ' conta(s) do Google Ads.' : implode(' ', $e['erros']));
 
                 return $voltar('google');
             case '/integracoes/google/mcc/remover':

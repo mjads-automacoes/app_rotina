@@ -38,6 +38,7 @@ final class Plataformas
                 'client_id' => $app !== null ? substr((string) $app['client_id'], 0, 12) . '…' : '',
                 'conectado' => $this->tem('google_refresh'),
                 'mccs' => array_map(static fn (array $m): array => ['id' => $m['id'], 'nome' => $m['nome'] ?? ''], $this->lerJson('google_mccs') ?? []),
+                'dev_token' => $this->tem('google_dev_token'),
                 'contas' => count($cache['google_contas']),
             ],
             'atualizado_em' => $cache['atualizado_em'],
@@ -142,6 +143,76 @@ final class Plataformas
         $this->gravar('google_mccs', (string) json_encode($lista));
     }
 
+    /**
+     * Descobre sozinha todas as MCCs que a conta Google autorizada acessa (pedido do dono 30/11/2026):
+     * customers:listAccessibleCustomers + consulta "customer" em cada uma, ficando com as de administrador ativas.
+     * O developer token informado (ou o ja guardado) vale para as MCCs novas; as que ja existem mantem o delas.
+     */
+    public function sincronizarMccs(array $actor, string $devToken = ''): array
+    {
+        $this->exigirAdmin($actor);
+        $devToken = trim($devToken);
+
+        if ($devToken !== '') {
+            if (!preg_match('/^[\w-]{10,60}$/', $devToken)) {
+                throw new InvalidArgumentException('Cole o developer token (Central de API da MCC).');
+            }
+
+            $this->gravar('google_dev_token', $devToken);
+        }
+
+        $token = (string) $this->ler('google_dev_token');
+
+        if ($token === '') {
+            throw new InvalidArgumentException('Cole o developer token para sincronizar as MCCs.');
+        }
+
+        if (!$this->tem('google_refresh')) {
+            throw new InvalidArgumentException('Autorize no Google antes de sincronizar.');
+        }
+
+        $this->descobrirMccs($token);
+
+        return $this->atualizar($actor);
+    }
+
+    /** Busca as MCCs acessiveis e junta com as guardadas (as que ja existem mantem nome manual e token). */
+    private function descobrirMccs(string $token): void
+    {
+        $acesso = $this->acessoGoogle();
+        $base = 'https://googleads.googleapis.com/' . self::GOOGLE_VERSAO;
+        $ids = array_map(static fn (string $rn): string => (string) preg_replace('/\D/', '', $rn),
+            $this->chamar('GET', $base . '/customers:listAccessibleCustomers', ['Authorization: Bearer ' . $acesso, 'developer-token: ' . $token], null, 'Google Ads')['resourceNames'] ?? []);
+        $atuais = array_column($this->lerJson('google_mccs') ?? [], null, 'id');
+        $achadas = 0;
+
+        foreach (array_filter($ids, static fn (string $id): bool => strlen($id) === 10) as $id) {
+            try {
+                $r = $this->chamar('POST', $base . '/customers/' . $id . '/googleAds:search',
+                    ['Authorization: Bearer ' . $acesso, 'developer-token: ' . $token, 'login-customer-id: ' . $id, 'Content-Type: application/json'],
+                    (string) json_encode(['query' => 'SELECT customer.id, customer.descriptive_name, customer.manager, customer.status FROM customer']), 'Google Ads');
+            } catch (RuntimeException | InvalidArgumentException) {
+                continue; // conta sem acesso, cancelada etc.: fica de fora
+            }
+
+            $c = $r['results'][0]['customer'] ?? [];
+
+            if (empty($c['manager']) || ($c['status'] ?? 'ENABLED') !== 'ENABLED') {
+                continue;
+            }
+
+            $fid = self::formatarGoogle($id);
+            $achadas++;
+            $atuais[$fid] = ['id' => $fid, 'nome' => (string) ($c['descriptiveName'] ?? ($atuais[$fid]['nome'] ?? '')), 'dev_token' => $atuais[$fid]['dev_token'] ?? $token];
+        }
+
+        if ($achadas === 0 && $atuais === []) {
+            throw new InvalidArgumentException('Nenhuma MCC encontrada nesta conta Google. Confira se o e-mail autorizado tem acesso às MCCs.');
+        }
+
+        $this->gravar('google_mccs', (string) json_encode(array_values($atuais)));
+    }
+
     public function removerMcc(array $actor, string $id): void
     {
         $this->exigirAdmin($actor);
@@ -154,7 +225,7 @@ final class Plataformas
     {
         $this->exigirAdmin($actor);
 
-        foreach (['google_app', 'google_refresh', 'google_mccs'] as $k) {
+        foreach (['google_app', 'google_refresh', 'google_mccs', 'google_dev_token'] as $k) {
             $this->apagar($k);
         }
 
@@ -184,6 +255,14 @@ final class Plataformas
             }
         }
 
+        if ($this->tem('google_refresh') && $this->tem('google_dev_token')) {
+            try {
+                $this->descobrirMccs((string) $this->ler('google_dev_token')); // MCC nova aparece sozinha no "Atualizar contas"
+            } catch (RuntimeException | InvalidArgumentException $e) {
+                $novo['erros'][] = 'Google Ads (MCCs): ' . $e->getMessage();
+            }
+        }
+
         if ($this->tem('google_refresh') && ($this->lerJson('google_mccs') ?? []) !== []) {
             try {
                 $novo['google_contas'] = $this->googleContas();
@@ -206,13 +285,7 @@ final class Plataformas
 
     private function googleContas(): array
     {
-        $app = $this->lerJson('google_app') ?? throw new RuntimeException('faltam os dados do app.');
-        $acesso = (string) ($this->googleToken(['client_id' => $app['client_id'], 'client_secret' => $app['client_secret'], 'refresh_token' => (string) $this->ler('google_refresh'), 'grant_type' => 'refresh_token'])['access_token'] ?? '');
-
-        if ($acesso === '') {
-            throw new RuntimeException('o Google não liberou o acesso. Clique em "Autorizar" de novo.');
-        }
-
+        $acesso = $this->acessoGoogle();
         $contas = [];
         $consulta = "SELECT customer_client.id, customer_client.descriptive_name, customer_client.manager, customer_client.status FROM customer_client WHERE customer_client.manager = FALSE AND customer_client.status = 'ENABLED'";
 
@@ -239,6 +312,19 @@ final class Plataformas
         }
 
         return array_values($contas);
+    }
+
+    /** Token de acesso de curta duracao, a partir do refresh token guardado. */
+    private function acessoGoogle(): string
+    {
+        $app = $this->lerJson('google_app') ?? throw new RuntimeException('faltam os dados do app.');
+        $acesso = (string) ($this->googleToken(['client_id' => $app['client_id'], 'client_secret' => $app['client_secret'], 'refresh_token' => (string) $this->ler('google_refresh'), 'grant_type' => 'refresh_token'])['access_token'] ?? '');
+
+        if ($acesso === '') {
+            throw new RuntimeException('o Google não liberou o acesso. Clique em "Autorizar" de novo.');
+        }
+
+        return $acesso;
     }
 
     public static function formatarGoogle(string $id): string

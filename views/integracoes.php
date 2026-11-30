@@ -195,13 +195,19 @@ $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['a
           <?php endforeach; ?>
         </ul>
       <?php endif; ?>
-      <form method="post" action="/integracoes/google/mcc" class="integ-campos integ-campos-mcc">
-        <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
-        <label>ID da MCC <input type="text" name="mcc" placeholder="123-456-7890" autocomplete="off" data-sem-emoji required></label>
-        <label>Nome (opcional) <input type="text" name="nome" maxlength="60" autocomplete="off" data-sem-emoji></label>
-        <label>Developer token <input type="password" name="dev_token" autocomplete="new-password" data-sem-emoji required></label>
-        <button class="btn btn-primario" type="submit">Adicionar</button>
-      </form>
+      <?php if ($pg['dev_token']): ?>
+        <form method="post" action="/integracoes/google/sincronizar" class="integ-linha">
+          <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+          <span class="integ-ok">Developer token salvo</span>
+          <button class="btn btn-contorno btn-mini" type="submit">Sincronizar MCCs</button>
+        </form>
+      <?php else: ?>
+        <form method="post" action="/integracoes/google/sincronizar" class="integ-linha">
+          <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+          <input type="password" name="dev_token" placeholder="Developer token" aria-label="Developer token" autocomplete="new-password" data-sem-emoji required>
+          <button class="btn btn-primario" type="submit">Sincronizar MCCs</button>
+        </form>
+      <?php endif; ?>
     <?php endif; ?>
     </div>
     <?php if ($pg['conectado'] && $pg['mccs'] !== []): ?>

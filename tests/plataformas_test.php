@@ -88,3 +88,31 @@ t('ficha: as contas vinculadas e as cores clicaveis sao salvas; paginas aceitam 
     $c = $n->clientes->buscar($ana, $id);
     eq(['act_1234567', '111-222-3333', $paginas, '#000000, #b4c62e'], [$c['meta_conta_id'], $c['google_ads_id'], $c['meta_paginas'], $c['cores']]);
 });
+
+t('google: sincroniza sozinho todas as MCCs da conta autorizada com um developer token', function (): void {
+    [$pl, , $admin, $ana, $chamadas] = cenario_plataformas([
+        'grant_type=authorization_code' => ['status' => 200, 'json' => ['access_token' => 'a', 'refresh_token' => 'R1']],
+        'grant_type=refresh_token' => ['status' => 200, 'json' => ['access_token' => 'AC']],
+        'listAccessibleCustomers' => ['status' => 200, 'json' => ['resourceNames' => ['customers/1111111111', 'customers/2222222222', 'customers/3333333333', 'customers/4444444444']]],
+        'FROM customer_client' => static fn (string $url): array => ['status' => 200, 'json' => ['results' => [['customerClient' => ['id' => str_contains($url, '1111111111') ? '5555555555' : '6666666666', 'descriptiveName' => str_contains($url, '1111111111') ? 'Cliente A' : 'Cliente B']]]]],
+        '/customers/1111111111/' => ['status' => 200, 'json' => ['results' => [['customer' => ['id' => '1111111111', 'descriptiveName' => 'MCC Principal', 'manager' => true, 'status' => 'ENABLED']]]]],
+        '/customers/2222222222/' => ['status' => 200, 'json' => ['results' => [['customer' => ['id' => '2222222222', 'descriptiveName' => 'Conta comum', 'manager' => false]]]]],
+        '/customers/3333333333/' => ['status' => 403, 'json' => ['error' => ['message' => 'sem acesso']]],
+        '/customers/4444444444/' => ['status' => 200, 'json' => ['results' => [['customer' => ['id' => '4444444444', 'descriptiveName' => 'MCC Dois', 'manager' => true, 'status' => 'ENABLED']]]]],
+    ]);
+    $pl->salvarGoogleApp($admin, '123-abc.apps.googleusercontent.com', 'GOCSPX-x');
+    $pl->concluirAutorizacao($admin, 'C', 'https://r/retorno');
+    lanca(fn () => $pl->sincronizarMccs($ana, 'DEVTOKEN12345'), 'administrador');
+    lanca(fn () => $pl->sincronizarMccs($admin), 'developer token');
+    $e = $pl->sincronizarMccs($admin, 'DEVTOKEN12345');
+    eq(['111-111-1111', '444-444-4444'], array_column($e['google']['mccs'], 'id'), 'so as MCCs (contas comuns e sem acesso ficam de fora)');
+    eq(['MCC Principal', 'MCC Dois'], array_column($e['google']['mccs'], 'nome'));
+    eq(true, $e['google']['dev_token']);
+    eq(['Cliente A', 'Cliente B'], array_column($pl->contas()['google_contas'], 'nome'), 'contas das duas MCCs');
+    ok(!str_contains(json_encode($e), 'DEVTOKEN'), 'token nao volta para a tela');
+    $lista = array_values(array_filter($chamadas->getArrayCopy(), static fn (array $c): bool => str_contains($c[1], 'listAccessibleCustomers')))[0];
+    eq('GET', $lista[0]);
+    ok(in_array('developer-token: DEVTOKEN12345', $lista[2], true));
+    // "Atualizar contas" tambem procura MCC nova
+    eq(2, count($pl->atualizar($admin)['google']['mccs']));
+});
