@@ -229,10 +229,11 @@ final class Clientes
         return $this->formatar($c);
     }
 
-    public function buscarPorClickup(int $gestorId, string $clickupId): ?array
+    /** Cliente ja importado do ClickUp. Sem gestor (importacao do admin): procura em todos, porque o gestor e trocado depois. */
+    public function buscarPorClickup(?int $gestorId, string $clickupId): ?array
     {
-        $st = $this->pdo->prepare('SELECT * FROM clientes WHERE gestor_id = ? AND clickup_id = ?');
-        $st->execute([$gestorId, $clickupId]);
+        $st = $this->pdo->prepare('SELECT * FROM clientes WHERE clickup_id = ?' . ($gestorId !== null ? ' AND gestor_id = ?' : '') . ' ORDER BY id LIMIT 1');
+        $st->execute($gestorId !== null ? [$clickupId, $gestorId] : [$clickupId]);
         $c = $st->fetch();
 
         return $c === false ? null : $this->formatar($c);

@@ -435,7 +435,7 @@ final class App
 
             if ($caminho === '/integracoes/executar') {
                 $res = $imp->importar($u, (string) ($r->post['lista_id'] ?? ''), ['gestor_id' => $r->post['gestor_id'] ?? null]);
-                $this->flash($r, 'ok', 'Importação concluída: ' . $res['criados'] . ' cliente(s) novo(s), ' . $res['atualizados'] . ' atualizado(s) e ' . $res['notas'] . ' nota(s).');
+                $this->flash($r, 'ok', 'Importação concluída: ' . $res['criados'] . ' cliente(s) novo(s), ' . $res['atualizados'] . ' atualizado(s) e ' . $res['notas'] . ' nota(s).' . ($u['papel'] === 'admin' && $res['criados'] > 0 ? ' Designe o gestor de cada cliente na ficha dele.' : ''));
 
                 return Response::redirect('/integracoes');
             }

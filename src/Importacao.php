@@ -151,7 +151,10 @@ final class Importacao
         return $listas;
     }
 
-    /** Importa (ou atualiza) os clientes da lista. Opcoes: gestor_id (so admin). */
+    /**
+     * Importa (ou atualiza) os clientes da lista. Admin: os novos ficam com ele e o gestor e designado depois na ficha
+     * (pedido do dono 30/11/2026); importar de novo atualiza o cliente onde ele estiver, sem duplicar nem trocar o gestor.
+     */
     public function importar(array $actor, string $listaId, array $opcoes = []): array
     {
         if (!preg_match('/^\d{1,20}$/', $listaId)) {
@@ -167,7 +170,7 @@ final class Importacao
 
             foreach ($resp['tasks'] ?? [] as $t) {
                 $dados = $this->mapear($t);
-                $existente = $this->clientes->buscarPorClickup($gestorId, (string) $t['id']);
+                $existente = $this->clientes->buscarPorClickup($actor['papel'] === 'admin' ? null : $gestorId, (string) $t['id']);
 
                 if ($existente === null) {
                     $clienteId = $this->clientes->criar($actor, $dados + ['gestor_id' => $gestorId, 'clickup_id' => (string) $t['id']]);

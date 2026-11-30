@@ -114,14 +114,16 @@ t('importar de novo atualiza sem duplicar clientes nem comentarios', function ()
     eq(1, count($n->clientes->notas($ana, $id)));
 });
 
-t('cada gestor importa para si; admin pode importar para um gestor', function (): void {
+t('cada gestor importa para si; admin importa e designa o gestor depois, e reimportar nao duplica', function (): void {
     [$imp, $n, $admin, $ana, $beto] = cenario_import();
     $imp->salvarToken('pk_x');
     $imp->importar($ana, '559');
     eq(0, count($n->clientes->listar($beto)));
-    $imp->importar($admin, '559', ['gestor_id' => $beto['id']]);
-    eq(3, count($n->clientes->listar($beto)), 'admin importou para o Beto');
-    eq(3, count($n->clientes->listar($ana)), 'a Ana segue com os dela');
+    eq(['criados' => 0, 'atualizados' => 3, 'notas' => 0], $imp->importar($admin, '559'), 'admin atualiza os que ja existem, de qualquer gestor');
+    $id = array_column($n->clientes->listar($ana), 'id', 'nome')['BILL BORRACHA'];
+    $n->clientes->atualizar($admin, $id, ['gestor_id' => $beto['id']] + $n->clientes->buscar($admin, $id));
+    eq(['criados' => 0, 'atualizados' => 3, 'notas' => 0], $imp->importar($admin, '559'), 'gestor trocado: reimportar nao duplica');
+    eq((int) $beto['id'], (int) $n->clientes->buscar($admin, $id)['gestor_id'], 'e nao desfaz o gestor designado');
 });
 
 t('a importacao so faz leituras em enderecos do ClickUp e recusa id de lista suspeito', function (): void {

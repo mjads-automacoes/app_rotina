@@ -71,11 +71,6 @@ $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['a
             <?php foreach ($listas as $l): ?><option value="<?= e((string) $l['id']) ?>"><?= e((string) $l['caminho']) ?></option><?php endforeach; ?>
           </select>
         </label>
-        <?php if ($admin): ?>
-          <label>Gestor
-            <select name="gestor_id"><?php foreach ($gestores as $g): ?><option value="<?= (int) $g['id'] ?>" <?= (int) $g['id'] === (int) $usuario['id'] ? 'selected' : '' ?>><?= e((string) $g['nome']) ?></option><?php endforeach; ?></select>
-          </label>
-        <?php endif; ?>
         <button class="btn btn-primario" type="submit">Importar</button>
       </form>
     <?php endif; ?>

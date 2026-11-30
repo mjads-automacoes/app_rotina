@@ -1418,3 +1418,4 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .integ-lista .integ-bloco { overflow: visible; }
 .integ-lista summary.integ-cab { border-radius: 17px; }
 .integ-lista .integ-bloco[open] > summary.integ-cab { border-radius: 17px 17px 0 0; }
+.integ-campos { grid-template-columns: minmax(0, 1fr) auto; }
