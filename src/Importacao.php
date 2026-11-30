@@ -26,6 +26,12 @@ final class Importacao
         return (bool) $this->pdo->query("SELECT 1 FROM configuracoes WHERE chave = 'clickup_token'")->fetchColumn();
     }
 
+    /** Ja trouxe clientes do ClickUp alguma vez (a configuracao da integracao esta completa). */
+    public function jaImportou(): bool
+    {
+        return (bool) $this->pdo->query("SELECT 1 FROM clientes WHERE clickup_id IS NOT NULL AND clickup_id != '' LIMIT 1")->fetchColumn();
+    }
+
     public function salvarToken(string $token): void
     {
         $token = trim($token);

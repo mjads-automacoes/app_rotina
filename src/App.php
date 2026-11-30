@@ -422,7 +422,9 @@ final class App
 
                 if ($caminho === '/integracoes/token') {
                     $imp->salvarToken((string) ($r->post['token'] ?? ''));
-                    $this->flash($r, 'ok', 'ClickUp conectado.');
+                    $this->flash($r, 'ok', 'ClickUp conectado. Agora escolha a lista.');
+
+                    return Response::redirect('/integracoes?listas=1'); // ja busca as listas: o bloco segue aberto no passo 2
                 } else {
                     $imp->removerToken();
                     $this->flash($r, 'ok', 'ClickUp desconectado.');
@@ -467,7 +469,7 @@ final class App
         }
 
         return $this->tela($r, $u, 'integracoes', ['conectado' => $imp->temToken(), 'listas' => $listas, 'erro' => $erro, 'gestores' => $u['papel'] === 'admin' ? $this->gestores() : [],
-            'agentesMcp' => $u['papel'] === 'admin' ? $this->n->mcp->chaves() : [], 'chaveNova' => $chaveNova, 'personagens' => Pedidos::PERSONAGENS]);
+            'importou' => $imp->jaImportou(), 'agentesMcp' => $u['papel'] === 'admin' ? $this->n->mcp->chaves() : [], 'chaveNova' => $chaveNova, 'personagens' => Pedidos::PERSONAGENS]);
     }
 
     private function equipe(Request $r, string $caminho, array $u): Response

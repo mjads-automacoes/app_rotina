@@ -1,5 +1,5 @@
 <?php
-/** @var Request $r @var array $usuario @var bool $conectado @var array $listas @var string $erro @var array $gestores @var array $agentesMcp @var ?array $chaveNova @var array $personagens */
+/** @var Request $r @var array $usuario @var bool $conectado @var array $listas @var string $erro @var array $gestores @var array $agentesMcp @var ?array $chaveNova @var array $personagens @var bool $importou */
 $csrf = (string) $r->sessao->d['csrf'];
 $admin = $usuario['papel'] === 'admin';
 ?>
@@ -21,9 +21,10 @@ $admin = $usuario['papel'] === 'admin';
 <?php endif; ?>
 
 <?php
-// blocos expansiveis (pedido do dono 30/11/2026): abertos so quando ha algo a fazer neles
-$abrirClickup = $erro !== '' || $listas !== [];
-$abrirOpenclaw = is_array($chaveNova);
+// blocos expansiveis (pedido do dono 30/11/2026): ficam abertos ate a configuracao estar completa
+// ClickUp: conectado e com clientes ja importados; OpenClaw: chave geral gerada (e a chave nova ja vista)
+$abrirClickup = $erro !== '' || $listas !== [] || !$conectado || !$importou;
+$abrirOpenclaw = is_array($chaveNova) || !($agentesMcp[0]['ativa'] ?? false);
 $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['ativa']));
 ?>
 <div class="integ-lista">
