@@ -7,8 +7,97 @@ final class Clientes
     public const PLATAFORMAS = ['google', 'meta', 'tiktok', 'linkedin', 'outros'];
     /** Observacoes guardam a descricao inteira do ClickUp (documento de onboarding), por isso o limite e alto. */
     public const OBSERVACOES_MAX = 20000;
-    /** Colunas do kanban de clientes, na ordem (pedido do dono, 24/11/2026). Ativo, Alerta e Churn entram na rotina automatica; Novo fica de fora. */
+    /** Colunas padrao do kanban de clientes (pedido do dono, 24/11/2026). Ativo, Alerta e Churn entram na rotina automatica; Novo e Inativo ficam de fora. */
     public const SITUACOES = ['novo', 'ativo', 'alerta', 'churn', 'inativo'];
+    /** Cores das colunas padrao; as criadas pelo admin pegam uma cor livre de CORES_ENTREGAVEL. */
+    private const SITUACOES_PADRAO = [
+        ['id' => 'novo', 'nome' => 'Novo', 'cor' => '#8f99a3', 'rotina' => false],
+        ['id' => 'ativo', 'nome' => 'Ativo', 'cor' => '#2ecc71', 'rotina' => true],
+        ['id' => 'alerta', 'nome' => 'Alerta', 'cor' => '#f5a524', 'rotina' => true],
+        ['id' => 'churn', 'nome' => 'Churn', 'cor' => '#f0545a', 'rotina' => true],
+        ['id' => 'inativo', 'nome' => 'Inativo', 'cor' => '#5f6670', 'rotina' => false],
+    ];
+
+    /** Colunas do quadro de clientes, na ordem escolhida (arrastar pelos 6 pontinhos; o admin cria novas). Pedido do dono, 30/11/2026. */
+    public function situacoes(): array
+    {
+        return self::situacoesDe($this->pdo);
+    }
+
+    public static function situacoesDe(PDO $pdo): array
+    {
+        $st = $pdo->prepare('SELECT valor FROM meta WHERE chave = ?');
+        $st->execute(['situacoes']);
+        $salvo = json_decode((string) ($st->fetchColumn() ?: ''), true);
+
+        return is_array($salvo) && $salvo !== [] ? $salvo : self::SITUACOES_PADRAO;
+    }
+
+    /** Ids das situacoes cujos clientes entram na rotina automatica. */
+    public static function situacoesNaRotina(PDO $pdo): array
+    {
+        return array_values(array_map(static fn (array $s): string => $s['id'], array_filter(self::situacoesDe($pdo), static fn (array $s): bool => !empty($s['rotina']))));
+    }
+
+    /** Nova ordem das colunas (so o admin: vale para todos). */
+    public function ordenarSituacoes(array $actor, array $ids): array
+    {
+        if ($actor['papel'] !== 'admin') {
+            throw new AcessoNegado('Só o administrador muda a ordem das colunas.');
+        }
+
+        $atuais = array_column($this->situacoes(), null, 'id');
+        $ids = array_values(array_unique(array_map('strval', $ids)));
+        $ordenados = $ids;
+        sort($ordenados);
+        $chaves = array_keys($atuais);
+        sort($chaves);
+
+        if ($ordenados !== $chaves) {
+            throw new InvalidArgumentException('A lista de colunas mudou. Atualize a página.');
+        }
+
+        return $this->gravarSituacoes(array_map(static fn (string $id): array => $atuais[$id], $ids));
+    }
+
+    /** Cria uma coluna nova no fim do quadro (so o admin). Clientes nela entram na rotina, como Ativo/Alerta/Churn. */
+    public function criarSituacao(array $actor, string $nome): array
+    {
+        if ($actor['papel'] !== 'admin') {
+            throw new AcessoNegado('Só o administrador cria colunas.');
+        }
+
+        $nome = trim($nome);
+
+        if ($nome === '' || mb_strlen($nome) > 30) {
+            throw new InvalidArgumentException('Escreva o nome da coluna (até 30 caracteres).');
+        }
+
+        $lista = $this->situacoes();
+
+        if (count($lista) >= 15) {
+            throw new InvalidArgumentException('Máximo de 15 colunas.');
+        }
+
+        foreach ($lista as $s) {
+            if (mb_strtolower($s['nome']) === mb_strtolower($nome)) {
+                throw new InvalidArgumentException('Já existe uma coluna com esse nome.');
+            }
+        }
+
+        $usadas = array_column($lista, 'cor');
+        $livres = array_values(array_diff(self::CORES_ENTREGAVEL, $usadas));
+        $lista[] = ['id' => 's' . bin2hex(random_bytes(4)), 'nome' => $nome, 'cor' => $livres[0] ?? self::CORES_ENTREGAVEL[count($lista) % count(self::CORES_ENTREGAVEL)], 'rotina' => true];
+
+        return $this->gravarSituacoes($lista);
+    }
+
+    private function gravarSituacoes(array $lista): array
+    {
+        $this->pdo->prepare('INSERT OR REPLACE INTO meta (chave, valor) VALUES (?, ?)')->execute(['situacoes', json_encode($lista, JSON_UNESCAPED_UNICODE)]);
+
+        return $lista;
+    }
     /**
      * Entregavel do cliente: uma etiqueta colorida escolhida numa lista que o dono edita (nome, cor, ordem), como no ClickUp.
      * A lista fica na tabela meta (chave "entregaveis"); o cliente guarda o id da etiqueta. Pedido do dono, 24/11/2026.
@@ -100,7 +189,6 @@ final class Clientes
 
     /** Estados do Brasil para o campo "Estado" da ficha. */
     public const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
-    public const SITUACAO_NOME = ['novo' => 'Novo', 'ativo' => 'Ativo', 'alerta' => 'Alerta', 'churn' => 'Churn', 'inativo' => 'Inativo'];
     /** Notas espelham os comentarios do ClickUp, que podem ser longos (planos de acao). */
     public const NOTA_MAX = 20000;
 
@@ -325,7 +413,7 @@ final class Clientes
 
         $status = (string) ($d['status'] ?? 'ativo');
 
-        if (!in_array($status, self::SITUACOES, true)) {
+        if (!in_array($status, array_column($this->situacoes(), 'id'), true)) {
             throw new InvalidArgumentException('Escolha um status válido.');
         }
 

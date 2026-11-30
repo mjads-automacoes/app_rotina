@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 11;
+    public const VERSAO = 12;
 
     public static function open(string $caminho): PDO
     {
@@ -95,6 +95,10 @@ final class Db
                 self::v11($pdo);
             }
 
+            if ($atual < 12) {
+                self::v12($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -106,12 +110,36 @@ final class Db
         $pdo->exec('PRAGMA foreign_keys = ON');
     }
 
+    /**
+     * v12 (30/11/2026): colunas do quadro de clientes criadas pelo admin (lista na tabela meta, chave "situacoes").
+     * A situacao deixa de ter regra fixa no banco: quem valida e Clientes::situacoes(). Refaz a tabela como a v4.
+     */
+    private static function v12(PDO $pdo): void
+    {
+        $sql = (string) $pdo->query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'clientes'")->fetchColumn();
+        $novo = (string) preg_replace("/\s*CHECK \(status IN \([^)]*\)\)/", '', $sql, 1);
+
+        if ($novo === $sql) {
+            return; // ja sem a regra
+        }
+
+        $indices = $pdo->query("SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'clientes' AND sql IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN);
+        $pdo->exec((string) preg_replace('/^CREATE TABLE\s+"?clientes"?/i', 'CREATE TABLE clientes_v12', $novo));
+        $pdo->exec('INSERT INTO clientes_v12 SELECT * FROM clientes');
+        $pdo->exec('DROP TABLE clientes');
+        $pdo->exec('ALTER TABLE clientes_v12 RENAME TO clientes');
+
+        foreach ($indices as $indice) {
+            $pdo->exec((string) $indice);
+        }
+    }
+
     /** v11 (30/11/2026): nova situacao de cliente "inativo" (coluna Inativo no quadro). Refaz a tabela como a v4. */
     private static function v11(PDO $pdo): void
     {
         $sql = (string) $pdo->query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'clientes'")->fetchColumn();
 
-        if (str_contains($sql, "'inativo'")) {
+        if (str_contains($sql, "'inativo'") || !str_contains($sql, 'CHECK (status')) {
             return;
         }
 
@@ -242,7 +270,7 @@ final class Db
         $novo = str_replace("CHECK (status IN ('ativo','novo','pausado'))", "CHECK (status IN ('novo','ativo','alerta','churn'))", $sql);
 
         if ($novo === $sql) {
-            if (str_contains($sql, "'alerta','churn'")) {
+            if (str_contains($sql, "'alerta','churn'") || !str_contains($sql, 'CHECK (status')) {
                 return; // ja esta no formato novo
             }
 

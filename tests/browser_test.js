@@ -286,6 +286,22 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     await ev(`window.Rotina.moverCliente('${idMover}', 'ativo')`);
     await sleep(400);
     await shot('8-clientes-escuro.png');
+    // colunas: 6 pontinhos (admin) e coluna fina para criar outra; arrastar a coluna muda a ordem
+    assert.equal(await ev("document.querySelectorAll('.kanban-coluna .kanban-alca i').length === document.querySelectorAll('.kanban-coluna').length * 6 && !!document.querySelector('.kanban > .kanban-nova:last-child')"), true, '6 pontinhos em cada coluna e coluna fina no fim');
+    await clicar('[data-nova-coluna]');
+    await ev("(() => { const f = document.querySelector('[data-nova-coluna-form]'); f.nome.value = 'Onboarding'; f.requestSubmit(); })()");
+    assert.ok(await esperar("document.readyState === 'complete' && [...document.querySelectorAll('.kanban-coluna')].pop()?.getAttribute('aria-label') === 'Onboarding'"), 'admin cria a coluna Onboarding');
+    await ev(`(() => {
+      const col = [...document.querySelectorAll('.kanban-coluna')].pop(), primeira = document.querySelector('.kanban-coluna');
+      col.querySelector('.kanban-alca').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      const dt = new DataTransfer();
+      col.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+      primeira.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: primeira.getBoundingClientRect().left + 5 }));
+      col.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+    })()`);
+    await sleep(600);
+    await ir('/clientes');
+    assert.equal(await ev("document.querySelector('.kanban-coluna').getAttribute('aria-label') + '|' + document.querySelector('.lista-grupo').dataset.situacao.startsWith('s')"), 'Onboarding|true', 'coluna arrastada para o inicio (quadro e lista)');
     await ev("document.querySelector('.kanban-ativo .cliente-card').click()");
     assert.ok(await esperar("location.pathname.startsWith('/clientes/') && document.readyState === 'complete' && !!document.querySelector('.nota-form textarea')"), 'ficha do cliente');
     await ev("(() => { const t = document.querySelector('.nota-form textarea'); t.value = 'Nota criada no teste'; t.form.requestSubmit(); })()");
@@ -334,7 +350,7 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     await ev("document.querySelector('h1').click()");
     // menus de selecao proprios: a lista abre no visual do sistema e a escolha vai para o campo original
     await clicar('select[name=status] + .selecao-botao');
-    assert.ok(await esperar("document.querySelectorAll('.selecao-lista .selecao-op').length === 5"), 'lista propria do menu abre (5 situacoes)');
+    assert.ok(await esperar("document.querySelectorAll('.selecao-lista .selecao-op').length === 6"), 'lista propria do menu abre (5 situacoes + Onboarding)');
     await ev("[...document.querySelectorAll('.selecao-lista .selecao-op')].find(b => b.textContent === 'Alerta').click()");
     assert.equal(await ev("document.querySelector('select[name=status]').value + '|' + document.querySelector('select[name=status] + .selecao-botao').textContent + '|' + !document.querySelector('.selecao-lista')"), 'alerta|Alerta|true', 'escolha vai para o campo e fecha a lista');
     assert.equal(await ev("[...document.querySelectorAll('.selecao-original')].every(s => getComputedStyle(s).display === 'none')"), true, 'menu antigo do navegador nunca aparece');

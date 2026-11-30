@@ -115,9 +115,8 @@ t('migracao v4: kanban de clientes (pausado vira alerta) sem apagar notas nem ta
     eq('alerta', $pdo->query('SELECT status FROM clientes WHERE id = 1')->fetchColumn());
     eq(1, (int) $pdo->query('SELECT COUNT(*) FROM cliente_notas')->fetchColumn(), 'nota continua');
     eq(1, (int) $pdo->query('PRAGMA foreign_keys')->fetchColumn(), 'chaves estrangeiras ligadas de novo');
-    lanca(fn () => $pdo->exec("UPDATE clientes SET status = 'pausado'"), 'CHECK');
     $pdo->exec("UPDATE clientes SET status = 'churn'");
-    $pdo->exec("UPDATE clientes SET status = 'inativo'"); // v11
+    $pdo->exec("UPDATE clientes SET status = 'inativo'"); // v11 (desde a v12 a regra fica no codigo: Clientes::situacoes)
     $pdo->exec('DELETE FROM clientes');
     eq(0, (int) $pdo->query('SELECT COUNT(*) FROM cliente_notas')->fetchColumn(), 'cascata continua valendo');
 });

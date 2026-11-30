@@ -177,3 +177,21 @@ t('o tick preguicoso roda no maximo uma vez por minuto', function (): void {
     eq(null, $n->automacoes->tickSeNecessario(new DateTimeImmutable('2026-11-09 06:00:30')), 'dentro de 60s nao roda');
     ok($n->automacoes->tickSeNecessario(new DateTimeImmutable('2026-11-09 06:01:05')) !== null, 'depois de 60s roda de novo');
 });
+
+t('colunas do quadro: so o admin cria e reordena; cliente numa coluna nova entra na rotina', function (): void {
+    [$n, $admin, $ana] = cenario_auto();
+    lanca(fn () => $n->clientes->criarSituacao($ana, 'Onboarding'));
+    lanca(fn () => $n->clientes->ordenarSituacoes($ana, ['ativo']));
+    $lista = $n->clientes->criarSituacao($admin, ' Onboarding ');
+    $nova = end($lista);
+    eq('Onboarding', $nova['nome']);
+    eq(['novo', 'ativo', 'alerta', 'churn', 'inativo', $nova['id']], array_column($lista, 'id'));
+    lanca(fn () => $n->clientes->criarSituacao($admin, 'onboarding'), 'Já existe');
+    $ordem = [$nova['id'], 'ativo', 'novo', 'alerta', 'churn', 'inativo'];
+    eq($ordem, array_column($n->clientes->ordenarSituacoes($admin, $ordem), 'id'));
+    lanca(fn () => $n->clientes->ordenarSituacoes($admin, ['ativo', 'novo']), 'mudou');
+    $n->clientes->criar($ana, ['nome' => 'NA COLUNA NOVA', 'dias' => ['segunda'], 'status' => $nova['id']]);
+    lanca(fn () => $n->clientes->criar($ana, ['nome' => 'X', 'status' => 'nao_existe']), 'status');
+    $n->automacoes->tick(new DateTimeImmutable(SEGUNDA_6H));
+    ok(in_array('Analisar NA COLUNA NOVA', array_column(tarefas_de_origem($n, 't.cliente_id IS NOT NULL'), 'titulo'), true), 'coluna nova entra na rotina');
+});

@@ -206,7 +206,7 @@ final class App
                 return Response::redirect('/clientes/' . $id);
             }
 
-            return $this->tela($r, $u, 'clientes', ['lista' => $this->n->clientes->listar($u), 'gestores' => $admin ? $this->gestores() : [], 'nomes' => array_column($this->n->auth->listar(), 'nome', 'id')]);
+            return $this->tela($r, $u, 'clientes', ['lista' => $this->n->clientes->listar($u), 'gestores' => $admin ? $this->gestores() : [], 'nomes' => array_column($this->n->auth->listar(), 'nome', 'id'), 'situacoes' => $this->n->clientes->situacoes()]);
         }
 
         // editar ou excluir uma nota da ficha (pedido do dono, 24/11/2026)
@@ -291,6 +291,7 @@ final class App
                 'gestores' => $this->gestores(),
                 'hoje' => $this->agora()->format('Y-m-d'),
                 'entregaveis' => $this->n->clientes->entregaveis(),
+                'situacoes' => $this->n->clientes->situacoes(),
             ]);
         }
 
@@ -487,6 +488,15 @@ final class App
 
         if ($caminho === '/api/pedidos' && $post) {
             return $ok(['id' => $n->pedidos->criar($u, $p)]);
+        }
+
+        // colunas do quadro de clientes: ordem pelos 6 pontinhos e coluna nova (so admin)
+        if ($caminho === '/api/situacoes/ordem' && $post) {
+            return $ok(['situacoes' => $n->clientes->ordenarSituacoes($u, (array) ($p['ids'] ?? []))]);
+        }
+
+        if ($caminho === '/api/situacoes' && $post) {
+            return $ok(['situacoes' => $n->clientes->criarSituacao($u, (string) ($p['nome'] ?? ''))]);
         }
 
         if ($caminho === '/api/entregaveis' && $post) {

@@ -20,7 +20,7 @@ $clickup = $c['clickup_dados'] ? (json_decode((string) $c['clickup_dados'], true
           <button class="btn btn-icone btn-lixeira" type="submit" data-confirmar="Excluir o cliente <?= e((string) $c['nome']) ?>? As tarefas em aberto dele também serão apagadas." aria-label="Excluir cliente" title="Excluir cliente"><?= icone('lixeira') ?></button>
         </form>
       </div>
-      <p class="muted"><?= $c['contato_nome'] !== '' ? e((string) $c['contato_nome']) . ' · ' : '' ?><span class="selo selo-<?= e((string) $c['status']) ?>"><?= e(ucfirst((string) $c['status'])) ?></span> · responsável: <?= e($gestor) ?></p>
+      <p class="muted"><?= $c['contato_nome'] !== '' ? e((string) $c['contato_nome']) . ' · ' : '' ?><span class="selo selo-<?= e((string) $c['status']) ?>"><?= e(array_column($situacoes, 'nome', 'id')[$c['status']] ?? ucfirst((string) $c['status'])) ?></span> · responsável: <?= e($gestor) ?></p>
     </div>
   </div>
   <div class="topo-acoes">
@@ -94,7 +94,7 @@ $clickup = $c['clickup_dados'] ? (json_decode((string) $c['clickup_dados'], true
         <select name="turno"><?php foreach ($rotuloTurno as $chave => $rotulo): ?><option value="<?= e($chave) ?>" <?= $c['turno'] === $chave ? 'selected' : '' ?>><?= e($rotulo) ?></option><?php endforeach; ?></select>
       </label>
       <label>Situação
-        <select name="status"><?php foreach (Clientes::SITUACAO_NOME as $chave => $rotulo): ?><option value="<?= e($chave) ?>" <?= $c['status'] === $chave ? 'selected' : '' ?>><?= e($rotulo) ?></option><?php endforeach; ?></select>
+        <select name="status"><?php foreach ($situacoes as $s): ?><option value="<?= e($s['id']) ?>" <?= $c['status'] === $s['id'] ? 'selected' : '' ?>><?= e($s['nome']) ?></option><?php endforeach; ?></select>
       </label>
 
       <?php $temObs = trim((string) $c['observacoes']) !== ''; ?>

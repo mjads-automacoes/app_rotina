@@ -302,13 +302,15 @@ final class Automacoes
         $alvos = [];
 
         if ($por === 'cliente_agendado') {
+            // situacoes que entram na rotina (Ativo, Alerta, Churn e as colunas criadas pelo admin)
+            $naRotina = Clientes::situacoesNaRotina($this->pdo) ?: ['-'];
             $dia = (int) $agora->format('N') <= 5 ? Rotina::DIAS[(int) $agora->format('N') - 1] : null;
 
             if ($dia !== null) {
                 // gestor desativado nao recebe tarefas: o cliente dele fica de fora ate ser reatribuido
                 $st = $this->pdo->prepare("SELECT c.id, c.nome, c.gestor_id, c.turno FROM clientes c JOIN usuarios u ON u.id = c.gestor_id AND u.ativo = 1
-                    WHERE c.status IN ('ativo', 'alerta', 'churn') AND (',' || c.dias || ',') LIKE ? ORDER BY c.nome COLLATE NOCASE, c.id");
-                $st->execute(['%,' . $dia . ',%']);
+                    WHERE c.status IN (" . implode(',', array_fill(0, count($naRotina), '?')) . ") AND (',' || c.dias || ',') LIKE ? ORDER BY c.nome COLLATE NOCASE, c.id");
+                $st->execute([...$naRotina, '%,' . $dia . ',%']);
 
                 foreach ($st->fetchAll() as $c) {
                     $alvos[] = ['chave' => 'c' . $c['id'], 'cliente_id' => (int) $c['id'], 'cliente' => $c['nome'], 'responsavel_id' => (int) $c['gestor_id'], 'turno_cliente' => $c['turno'], 'gestor' => null];

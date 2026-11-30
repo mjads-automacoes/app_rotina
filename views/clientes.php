@@ -1,5 +1,5 @@
 <?php
-/** @var Request $r @var array $usuario @var array $lista @var array $gestores @var array $nomes */
+/** @var Request $r @var array $usuario @var array $lista @var array $gestores @var array $nomes @var array $situacoes */
 $csrf = (string) $r->sessao->d['csrf'];
 $rotuloDia = ['segunda' => 'Seg', 'terca' => 'Ter', 'quarta' => 'Qua', 'quinta' => 'Qui', 'sexta' => 'Sex'];
 $rotuloTurno = ['manha' => '08h · Manhã', 'tarde' => '13h · Tarde', 'fechamento' => '17h · Fechamento'];
@@ -8,7 +8,7 @@ $admin = $usuario['papel'] === 'admin';
 <header class="pagina-topo">
   <div>
     <h1>Clientes</h1>
-    <p class="muted">Ficha de cada cliente. Clientes com dia marcado entram na rotina automática, menos os <strong>Novos</strong>.</p>
+    <p class="muted">Ficha de cada cliente. Clientes com dia marcado entram na rotina automática, menos os <strong>Novos</strong> e <strong>Inativos</strong>.</p>
   </div>
   <div class="topo-acoes">
     <?php if ($lista !== []): ?>
@@ -45,9 +45,10 @@ $admin = $usuario['papel'] === 'admin';
 <?php else: ?>
   <?php
   // kanban de clientes (pedido do dono, 24/11/2026): Novo, Ativo, Alerta e Churn; arrastar muda a situacao
-  $porSituacao = array_fill_keys(Clientes::SITUACOES, []);
+  $nomeSit = array_column($situacoes, 'nome', 'id');
+  $porSituacao = array_fill_keys(array_keys($nomeSit), []);
   foreach ($lista as $c) {
-      $porSituacao[$c['status']][] = $c;
+      $porSituacao[isset($nomeSit[$c['status']]) ? $c['status'] : array_key_first($nomeSit)][] = $c;
   }
   $diasDe = static fn (array $c): string => $c['dias'] === [] ? 'sem dia' : implode(' · ', array_map(static fn ($d) => $rotuloDia[$d] ?? $d, $c['dias']));
   $plataformas = static function (array $c): string {
@@ -63,9 +64,9 @@ $admin = $usuario['papel'] === 'admin';
   ?>
   <div id="clientesLista" data-csrf="<?= e($csrf) ?>">
     <div class="kanban" id="clientesQuadro" data-vista="quadro">
-      <?php foreach (Clientes::SITUACAO_NOME as $sit => $nomeSit): ?>
-        <section class="kanban-coluna kanban-<?= e($sit) ?>" data-situacao="<?= e($sit) ?>" aria-label="<?= e($nomeSit) ?>">
-          <header class="kanban-topo"><span class="kanban-ponto"></span><strong><?= e($nomeSit) ?></strong><span class="kanban-qtd" data-qtd><?= count($porSituacao[$sit]) ?></span></header>
+      <?php foreach ($situacoes as $s): $sit = $s['id']; ?>
+        <section class="kanban-coluna kanban-<?= e($sit) ?>" data-situacao="<?= e($sit) ?>" data-col-cor="<?= e($s['cor']) ?>" data-rotina="<?= empty($s['rotina']) ? '0' : '1' ?>" aria-label="<?= e($s['nome']) ?>">
+          <header class="kanban-topo"><?php if ($admin): ?><span class="kanban-alca" title="Arraste para mudar a ordem das colunas" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><?php endif; ?><span class="kanban-ponto"></span><strong><?= e($s['nome']) ?></strong><span class="kanban-qtd" data-qtd><?= count($porSituacao[$sit]) ?></span></header>
           <div class="kanban-cartoes" data-soltar>
             <?php foreach ($porSituacao[$sit] as $c): ?>
               <a class="cartao cliente-card" href="/clientes/<?= (int) $c['id'] ?>" draggable="true" data-id="<?= (int) $c['id'] ?>" data-nome="<?= e(mb_strtolower($c['nome'] . ' ' . $c['empresa'] . ' ' . $c['contato_nome'])) ?>">
@@ -81,19 +82,28 @@ $admin = $usuario['papel'] === 'admin';
           </div>
         </section>
       <?php endforeach; ?>
+      <?php if ($admin): ?>
+        <section class="kanban-nova" aria-label="Nova coluna">
+          <button class="kanban-nova-botao" type="button" data-nova-coluna title="Nova coluna" aria-label="Nova coluna"><?= icone('mais') ?></button>
+          <form class="kanban-nova-form" data-nova-coluna-form hidden>
+            <input type="text" name="nome" maxlength="30" placeholder="Nome da coluna" autocomplete="off" data-sem-emoji required>
+            <div class="kanban-nova-acoes"><button class="btn btn-primario btn-mini" type="submit">Criar</button><button class="btn btn-contorno btn-mini" type="button" data-nova-coluna-cancelar>Cancelar</button></div>
+          </form>
+        </section>
+      <?php endif; ?>
     </div>
 
     <div class="tabela-clientes-caixa cartao" id="clientesTabela" data-vista="lista" hidden>
       <table class="tabela tabela-clientes">
         <thead><tr><th>Cliente</th><th>Contato</th><th>Situação</th><th>Dias</th><th>Turno</th><th>Responsável</th><th>Plataformas</th></tr></thead>
-        <?php foreach (Clientes::SITUACAO_NOME as $sit => $nomeSit): ?>
-          <tbody class="lista-grupo lista-<?= e($sit) ?>" data-situacao="<?= e($sit) ?>">
-            <tr class="lista-grupo-topo"><th colspan="7"><span class="lista-grupo-pilula"><span class="lista-grupo-icone" aria-hidden="true"></span><?= e($nomeSit) ?></span><span class="lista-grupo-qtd" data-qtd><?= count($porSituacao[$sit]) ?></span></th></tr>
+        <?php foreach ($situacoes as $s): $sit = $s['id']; ?>
+          <tbody class="lista-grupo lista-<?= e($sit) ?>" data-situacao="<?= e($sit) ?>" data-col-cor="<?= e($s['cor']) ?>">
+            <tr class="lista-grupo-topo"><th colspan="7"><span class="lista-grupo-pilula"><span class="lista-grupo-icone" aria-hidden="true"></span><?= e($s['nome']) ?></span><span class="lista-grupo-qtd" data-qtd><?= count($porSituacao[$sit]) ?></span></th></tr>
             <?php foreach ($porSituacao[$sit] as $c): ?>
               <tr data-id="<?= (int) $c['id'] ?>" data-nome="<?= e(mb_strtolower($c['nome'] . ' ' . $c['empresa'] . ' ' . $c['contato_nome'])) ?>">
                 <td class="lista-cliente-celula"><span class="lista-cliente-icone" aria-hidden="true"></span><a class="tabela-cliente" href="/clientes/<?= (int) $c['id'] ?>"><?= e((string) $c['nome']) ?></a></td>
                 <td class="muted"><?= e($c['contato_nome'] !== '' ? $c['contato_nome'] : '—') ?></td>
-                <td><span class="selo selo-<?= e((string) $c['status']) ?>" data-selo><?= e(Clientes::SITUACAO_NOME[$c['status']] ?? $c['status']) ?></span></td>
+                <td><span class="selo selo-<?= e((string) $c['status']) ?>" data-selo><?= e($nomeSit[$c['status']] ?? $c['status']) ?></span></td>
                 <td><?= e($diasDe($c)) ?></td>
                 <td><?= e($rotuloTurno[$c['turno']] ?? '') ?></td>
                 <td><?= e((string) ($nomes[$c['gestor_id']] ?? '')) ?></td>

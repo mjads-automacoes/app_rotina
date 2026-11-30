@@ -6,9 +6,18 @@
   const raiz = document.getElementById("clientesLista");
   if (!raiz) return;
   const { toast, chamar } = window.Rotina;
-  const NOMES = { novo: "Novo", ativo: "Ativo", alerta: "Alerta", churn: "Churn", inativo: "Inativo" };
   const quadro = document.getElementById("clientesQuadro");
   const tabela = document.getElementById("clientesTabela");
+  // colunas vem do servidor (o admin cria e reordena): nome, cor e se entra na rotina
+  const NOMES = {};
+  const CORES = {};
+  const NA_ROTINA = {};
+  quadro.querySelectorAll(".kanban-coluna").forEach((c) => { NOMES[c.dataset.situacao] = c.getAttribute("aria-label"); CORES[c.dataset.situacao] = c.dataset.colCor; NA_ROTINA[c.dataset.situacao] = c.dataset.rotina === "1"; });
+  const pintar = () => {
+    document.querySelectorAll("[data-col-cor]").forEach((n) => n.style.setProperty("--col", n.dataset.colCor));
+    tabela.querySelectorAll("[data-selo]").forEach((n) => { const sit = (n.className.match(/selo-(\S+)/) || [])[1]; if (CORES[sit]) n.style.setProperty("--col", CORES[sit]); });
+  };
+  pintar();
   const botoes = document.querySelectorAll("[data-vista-btn]");
 
   // ---- Quadro x Lista (lembra a escolha neste navegador)
@@ -90,7 +99,7 @@
     const marcar = (sit) => {
       if (!linha) return;
       const selo = linha.querySelector("[data-selo]");
-      selo.className = "selo selo-" + sit; selo.textContent = NOMES[sit];
+      selo.className = "selo selo-" + sit; selo.textContent = NOMES[sit]; selo.style.setProperty("--col", CORES[sit]);
       const grupo = tabela.querySelector('.lista-grupo[data-situacao="' + sit + '"]');
       const nome = linha.querySelector(".tabela-cliente").textContent.toLocaleLowerCase("pt-BR");
       const depois = [...grupo.querySelectorAll("tr[data-id]")].find((r) => r !== linha && r.querySelector(".tabela-cliente").textContent.toLocaleLowerCase("pt-BR").localeCompare(nome, "pt-BR") > 0);
@@ -100,13 +109,74 @@
     marcar(destino);
     try {
       await chamar("POST", "/api/clientes/" + cartao.dataset.id, { status: destino });
-      toast(cartao.querySelector(".cliente-nome").textContent + " → " + NOMES[destino] + (destino === "ativo" ? " (entra na rotina)" : ""));
+      toast(cartao.querySelector(".cliente-nome").textContent + " → " + NOMES[destino] + (NA_ROTINA[destino] && !NA_ROTINA[antes] ? " (entra na rotina)" : ""));
     } catch (e) {
       colocar(cartao, origem);
       contar();
       marcar(antes);
       toast(e.message, true);
     }
+  }
+
+  // ---- colunas: arrastar pelos 6 pontinhos muda a ordem (so admin, vale para todos); pedido do dono 30/11/2026
+  let coluna = null;
+  const ordemColunas = () => [...quadro.querySelectorAll(".kanban-coluna")].map((c) => c.dataset.situacao);
+  let ordemAntes = null;
+  quadro.addEventListener("pointerdown", (ev) => { const alca = ev.target.closest(".kanban-alca"); if (alca) alca.closest(".kanban-coluna").draggable = true; });
+  quadro.addEventListener("pointerup", (ev) => { const c = ev.target.closest(".kanban-coluna"); if (c && !coluna) c.draggable = false; });
+  quadro.addEventListener("dragstart", (ev) => {
+    const c = ev.target.classList && ev.target.classList.contains("kanban-coluna") ? ev.target : null;
+    if (!c) return;
+    coluna = c;
+    ordemAntes = ordemColunas();
+    c.classList.add("coluna-arrastando");
+    ev.dataTransfer.effectAllowed = "move";
+    ev.dataTransfer.setData("text/plain", c.dataset.situacao);
+  });
+  quadro.addEventListener("dragover", (ev) => {
+    if (!coluna) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = "move";
+    const outras = [...quadro.querySelectorAll(".kanban-coluna")].filter((c) => c !== coluna);
+    const depois = outras.find((c) => ev.clientX < c.getBoundingClientRect().left + c.getBoundingClientRect().width / 2);
+    const alvo = depois || quadro.querySelector(".kanban-nova");
+    if (alvo && coluna.nextElementSibling !== alvo) quadro.insertBefore(coluna, alvo);
+    else if (!alvo && quadro.lastElementChild !== coluna) quadro.appendChild(coluna);
+  });
+  quadro.addEventListener("drop", (ev) => { if (coluna) ev.preventDefault(); });
+  quadro.addEventListener("dragend", async () => {
+    if (!coluna) return;
+    coluna.classList.remove("coluna-arrastando");
+    coluna.draggable = false;
+    coluna = null;
+    const ordem = ordemColunas();
+    if (JSON.stringify(ordem) === JSON.stringify(ordemAntes)) return;
+    // a Lista acompanha a ordem do quadro
+    ordem.forEach((sit) => { const g = tabela.querySelector('.lista-grupo[data-situacao="' + sit + '"]'); if (g) g.parentNode.appendChild(g); });
+    try {
+      await chamar("POST", "/api/situacoes/ordem", { ids: ordem });
+    } catch (e) {
+      toast(e.message, true);
+    }
+  });
+
+  // ---- coluna nova (coluna fina no fim do quadro, so admin)
+  const nova = quadro.querySelector(".kanban-nova");
+  if (nova) {
+    const form = nova.querySelector("[data-nova-coluna-form]");
+    const abrir = (sim) => { nova.classList.toggle("is-aberta", sim); form.hidden = !sim; nova.querySelector("[data-nova-coluna]").hidden = sim; if (sim) { form.nome.focus({ preventScroll: true }); requestAnimationFrame(() => { quadro.scrollLeft = quadro.scrollWidth; }); } else form.reset(); };
+    nova.querySelector("[data-nova-coluna]").addEventListener("click", () => abrir(true));
+    nova.querySelector("[data-nova-coluna-cancelar]").addEventListener("click", () => abrir(false));
+    form.addEventListener("keydown", (ev) => { if (ev.key === "Escape") abrir(false); });
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      try {
+        await chamar("POST", "/api/situacoes", { nome: form.nome.value });
+        window.location.reload();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
   }
 
   // para testes e teclado: Rotina.moverCliente(id, situacao)
