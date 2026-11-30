@@ -8,7 +8,7 @@ Atualizado em 13/11/2026. Este arquivo é o ponto de partida de qualquer sessão
 
 - **O que é:** sistema web próprio de gestão de tráfego pago, um "mini ClickUp": clientes com ficha, tarefas, rotina diária do gestor e automações internas. O objetivo de longo prazo é parar de usar o ClickUp (hoje ele só serve de fonte para importar os clientes).
 - **Tecnologia:** PHP 8.2 + SQLite (um arquivo), JavaScript puro, sem Composer, sem npm, sem framework, sem dependência externa.
-- **Estado:** funciona localmente e na nuvem, com 122 testes de PHP e 1 teste de navegador passando. **Está no ar desde 13/11/2026 em `https://rotina.whatsredirect.pro`** (seção 11). A imagem Docker foi construída e testada em 13/11/2026 (seção 4). O código está no GitHub em `mjads-automacoes/app_rotina`, branch `claude/new-session-10ewul` (primeiro commit feito em 13/11/2026 a partir de um .zip da pasta do dono; a `main` do GitHub ainda está vazia).
+- **Estado:** funciona localmente e na nuvem, com 123 testes de PHP e 1 teste de navegador passando. **Está no ar desde 13/11/2026 em `https://rotina.whatsredirect.pro`** (seção 11). A imagem Docker foi construída e testada em 13/11/2026 (seção 4). O código está no GitHub em `mjads-automacoes/app_rotina`, branch `claude/new-session-10ewul` (primeiro commit feito em 13/11/2026 a partir de um .zip da pasta do dono; a `main` do GitHub ainda está vazia).
 - **Nome:** "Rotina" é provisório. Fica em um único lugar: variável `ROTINA_APP_NAME` ou `src/config.php`.
 - **Login de teste:** `admin` / senha `1` (administrador) e `ana` / senha `1` (gestora). Vêm de `scripts/seed-demo.php`.
 - **Projeto independente:** não compartilha código, banco, login nem domínio com o WhatsRedirect (outro projeto do mesmo dono, na pasta `Gerador de Redirect_atual`). Não misture os dois.
@@ -76,7 +76,7 @@ A partida do container é `scripts/docker-entrypoint.sh`: acerta o dono do volum
 ## 5. Testes
 
 ```bash
-php tests/run.php            # 122 testes; "php tests/run.php http" roda só os arquivos com "http" no nome
+php tests/run.php            # 123 testes; "php tests/run.php http" roda só os arquivos com "http" no nome
 node tests/browser_test.js   # ponta a ponta num navegador sem janela; SHOT=pasta salva os prints
 ```
 
@@ -384,3 +384,4 @@ O dono tem pendências no WhatsRedirect (outra pasta, outro repositório): um er
 - 30/11/2026 — Preenchimento da ficha também sem importar de novo: `Importacao::preencherGuardados()` usa o `clickup_dados` já salvo; roda ao abrir a ficha do cliente, no "Aplicar divisão" e no botão "Preencher fichas" (Integrações › ClickUp). Telefone aceita qualquer escrita (10/11 dígitos); cidade/UF também das linhas do endereço ("Nova Lima" / "Mg 34007790"). Listas suspensas importadas antes desta versão estão guardadas como número (ex.: Entregáveis "3"): só uma nova importação traz o nome. Bloco "Dados do ClickUp" da ficha: curtos em linha, DADOS/ONBOARDING em blocos com as quebras de linha, altura máxima 560 px com rolagem oculta.
 - 30/11/2026 — Campo da ficha virou "CNPJ / CPF" (`Clientes::formatarDocumento`: 14 números = CNPJ, 11 = CPF). Do ClickUp: CNPJ completo do formulário DADOS; sem ele, o CPF do formulário; reserva nos campos "CNPJ CLIENTE" e "Qual seu CPF?". Entregáveis guardados como número (importação antiga) são traduzidos por `Importacao::ENTREGAVEIS_ORDEM_CLICKUP` (ordem das opções do campo no ClickUp, igual à lista padrão da Rotina). Investimento guardado só como número vira "R$ x,xx". Situação: status/campo com "inativo" ou "desligado" vira Inativo.
 - 30/11/2026 — Notas da ficha: lista em cima e o campo de nova nota embaixo, numa linha (input de texto), com o "Add +" à direita.
+- 30/11/2026 — Aba Agentes: "Histórico de pedidos" com abas por situação (`Pedidos::GRUPOS`: Na fila, Em andamento, Aprovação, Entregues, Cancelados, com contagem) e filtro de origem (Rotina ou WhatsApp, `pedidos.origem`). Os números dos cartões dos agentes são links para o histórico daquele agente naquela situação. Pedido do WhatsApp do tipo "outro" mostra o texto do pedido como título. Os pedidos do WhatsApp só existem na Rotina quando o OpenClaw chama `registrar_pedido_whatsapp` (a Rotina não lê o WhatsApp).

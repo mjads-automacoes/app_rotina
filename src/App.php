@@ -342,9 +342,18 @@ final class App
 
         // ---- aba Agentes (27/11/2026): lista, novo pedido, detalhe e as acoes de quem pediu
         if ($caminho === '/agentes' && $r->metodo === 'GET') {
-            $f = array_intersect_key($r->query, array_flip(['agente', 'status', 'cliente_id']));
+            $f = array_intersect_key($r->query, array_flip(['agente', 'status', 'cliente_id', 'grupo', 'origem']));
+            // quantos em cada aba do historico (com os outros filtros aplicados)
+            $porGrupo = array_fill_keys(array_keys(Pedidos::GRUPOS), 0);
+            foreach ($this->n->pedidos->listar($u, array_diff_key($f, ['grupo' => 1, 'status' => 1])) as $pp) {
+                foreach (Pedidos::GRUPOS as $g => $sts) {
+                    if (in_array($pp['status'], $sts, true)) {
+                        $porGrupo[$g]++;
+                    }
+                }
+            }
 
-            return $this->tela($r, $u, 'agentes', ['resumo' => $this->n->pedidos->resumoAgentes($u), 'pedidos' => $this->n->pedidos->listar($u, $f), 'filtros' => $f, 'esquema' => $this->n->pedidos->esquema(), 'clientes' => $this->n->clientes->listar($u)]);
+            return $this->tela($r, $u, 'agentes', ['resumo' => $this->n->pedidos->resumoAgentes($u), 'pedidos' => $this->n->pedidos->listar($u, $f), 'porGrupo' => $porGrupo, 'filtros' => $f, 'esquema' => $this->n->pedidos->esquema(), 'clientes' => $this->n->clientes->listar($u)]);
         }
 
         if ($caminho === '/agentes/novo' && $r->metodo === 'GET') {

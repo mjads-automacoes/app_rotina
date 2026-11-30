@@ -16,6 +16,12 @@ final class Pedidos
     ];
     public const PRIORIDADES = ['urgente' => 'Urgente', 'alta' => 'Alta', 'normal' => 'Normal', 'baixa' => 'Baixa'];
     private const FINAIS = ['concluido', 'cancelado'];
+    /** Grupos do historico e dos numeros dos cartoes dos agentes. */
+    public const GRUPOS = [
+        'fila' => ['a_fazer', 'ajuste'], 'andamento' => ['fazendo', 'falta_informacao'], 'aprovar' => ['para_aprovacao'],
+        'entregues' => ['concluido'], 'cancelados' => ['cancelado'],
+    ];
+    public const GRUPO_NOME = ['fila' => 'Na fila', 'andamento' => 'Em andamento', 'aprovar' => 'Aprovação', 'entregues' => 'Entregues', 'cancelados' => 'Cancelados'];
     private const COMUNS = ['agente', 'tipo', 'cliente_id', 'prioridade', 'prioridade_motivo', 'prazo', 'solicitante_id', 'aprovador_id'];
 
     private ?array $esquema = null;
@@ -116,6 +122,18 @@ final class Pedidos
                 $onde[] = $coluna . ' = ?';
                 $args[] = $f[$chave];
             }
+        }
+
+        // historico por situacao (pedido do dono 30/11/2026): os mesmos grupos dos numeros dos cartoes
+        $grupos = self::GRUPOS[(string) ($f['grupo'] ?? '')] ?? null;
+        if ($grupos !== null) {
+            $onde[] = 'p.status IN (' . implode(',', array_fill(0, count($grupos), '?')) . ')';
+            array_push($args, ...$grupos);
+        }
+
+        if (in_array($f['origem'] ?? '', ['rotina', 'whatsapp'], true)) {
+            $onde[] = 'p.origem = ?';
+            $args[] = $f['origem'];
         }
 
         if (!empty($f['abertos'])) {

@@ -115,3 +115,18 @@ t('mcp: pedido do WhatsApp entra na aba Agentes e conta na fila, aprovacao e ent
     mcp_chamar($n, 'criativos', 'registrar_pedido_whatsapp', ['pedido' => 'Story', 'status' => 'para_aprovacao']);
     eq(['fila' => 1, 'fazendo' => 0, 'aprovar' => 1, 'concluidos' => 1], $n->pedidos->resumoAgentes($admin)['criativos'], 'numeros do cartao contam o WhatsApp');
 });
+
+t('historico: filtra por situacao (fila, aprovacao, entregues) e por origem (Rotina ou WhatsApp)', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $cli = $n->clientes->criar($ana, ['nome' => 'OFICINA']);
+    pedido_de_teste($n, $ana, 'criativos', 'imagem', $cli);
+    mcp_chamar($n, 'criativos', 'registrar_pedido_whatsapp', ['pedido' => 'Story', 'status' => 'concluido']);
+    mcp_chamar($n, 'criativos', 'registrar_pedido_whatsapp', ['pedido' => 'Arte', 'status' => 'para_aprovacao']);
+    eq(1, count($n->pedidos->listar($admin, ['grupo' => 'fila'])));
+    eq(1, count($n->pedidos->listar($admin, ['grupo' => 'aprovar'])));
+    eq(1, count($n->pedidos->listar($admin, ['grupo' => 'entregues'])));
+    eq(2, count($n->pedidos->listar($admin, ['origem' => 'whatsapp'])));
+    eq(1, count($n->pedidos->listar($admin, ['origem' => 'rotina'])));
+    eq(1, count($n->pedidos->listar($admin, ['origem' => 'whatsapp', 'grupo' => 'entregues'])));
+    eq(3, count($n->pedidos->listar($admin, ['grupo' => 'qualquer'])), 'grupo desconhecido nao filtra');
+});

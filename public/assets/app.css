@@ -1564,3 +1564,15 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .nota-form-linha > input[name=texto] { flex: 1 1 auto; min-width: 0; min-height: 40px; }
 .nota-form-linha > .btn { flex: none; justify-self: auto; min-height: 40px; }
 .notas-lista:empty + .nota-form-linha { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* Agentes: numeros clicaveis e historico por situacao, com origem Rotina/WhatsApp (pedido do dono 30/11/2026) */
+.agente-numeros a { display: grid; gap: 2px; padding: 6px 4px; border-radius: 10px; background: var(--panel-2); text-align: center; text-decoration: none; color: var(--texto); transition: background 0.15s, transform 0.15s; }
+.agente-numeros a:hover { background: color-mix(in srgb, var(--cor) 22%, var(--panel-2)); transform: translateY(-1px); }
+.agente-numeros a span { color: var(--muted); font-size: 0.68rem; font-weight: 700; }
+.agente-numeros a strong { font-size: 1.1rem; font-weight: 800; }
+.historico-abas { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.historico-abas a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border: 1px solid var(--borda); border-radius: 999px; background: var(--panel); color: var(--muted); font-size: 0.86rem; font-weight: 700; text-decoration: none; }
+.historico-abas a span { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--panel-2); color: var(--texto); font-size: 0.75rem; text-align: center; }
+.historico-abas a:hover { color: var(--texto); border-color: var(--borda-forte); }
+.historico-abas a.is-ativo { background: var(--acento-fundo); border-color: transparent; color: var(--acento-texto); }
+.historico-vazio { margin: 14px 0 0; padding: 22px; border: 1px dashed var(--borda-forte); border-radius: 14px; color: var(--muted); text-align: center; font-size: 0.9rem; }
