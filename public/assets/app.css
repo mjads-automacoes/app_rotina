@@ -1322,7 +1322,7 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 
 /* Integracoes > OpenClaw (MCP dos agentes), 30/11/2026 */
 .integracao-logo-oc { background: linear-gradient(135deg, #ff5a4e, #ff9a3d); font-size: 1.4rem; }
-#openclaw { margin-top: 28px; }
+#openclaw { margin-top: 0; }
 .mcp-cartao { display: grid; gap: 14px; }
 .mcp-cartao h2 { margin: 0; }
 .mcp-cartao > p { margin: 0; }
@@ -1339,3 +1339,28 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 @media (max-width: 700px) { .mcp-agente { flex-wrap: wrap; } .mcp-info { flex-basis: calc(100% - 50px); } }
 .mcp-agente.mcp-geral { background: color-mix(in srgb, var(--cor) 8%, var(--panel)); }
 .mcp-agente.mcp-geral .mcp-info { gap: 1px; }
+
+/* Integracoes organizada em blocos: um bloco por sistema, lado a lado, com passos numerados (pedido do dono 30/11/2026) */
+.integ-grade { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 20px; align-items: start; }
+.integ-grade.integ-uma { grid-template-columns: minmax(0, 720px); }
+.integ-bloco { display: grid; border: 1px solid var(--borda); border-radius: 18px; background: var(--panel); overflow: hidden; scroll-margin-top: 20px; }
+.integ-cab { display: flex; align-items: center; gap: 14px; padding: 18px 20px; border-bottom: 1px solid var(--borda); background: color-mix(in srgb, var(--acento) 6%, var(--panel)); }
+.integ-cab h2 { margin: 0 0 3px; font-size: 1.1rem; }
+.integ-cab p { margin: 0; font-size: 0.86rem; line-height: 1.45; }
+.integ-cab .selo { flex: none; white-space: nowrap; }
+.integ-passo { display: grid; gap: 12px; padding: 18px 20px; }
+.integ-passo + .integ-passo { border-top: 1px solid var(--borda); }
+.integ-passo h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 0.95rem; }
+.integ-passo > p { margin: 0; }
+.integ-passo .form-pilha { margin: 0; }
+.integ-passo form { margin: 0; }
+.integ-num { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--acento-fundo); color: var(--acento-texto); font-size: 0.78rem; font-weight: 800; flex: none; }
+.integ-bloco .mcp-agente { flex-wrap: wrap; }
+.integ-bloco .mcp-info { flex: 1 1 180px; }
+@media (max-width: 1100px) { .integ-grade { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .integ-cab { flex-wrap: wrap; } }
+.integ-titulo { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 3px; }
+.integ-titulo h2 { margin: 0; }
+.integ-cab { align-items: flex-start; }
+.integ-cab .integracao-logo { margin-top: 2px; }
+.mcp-geral .mcp-info small:last-child { white-space: normal; }

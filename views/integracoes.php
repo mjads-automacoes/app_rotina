@@ -10,20 +10,27 @@ $admin = $usuario['papel'] === 'admin';
   </div>
 </header>
 
-<section class="integracao-topo">
-  <span class="integracao-logo" aria-hidden="true">CU</span>
-  <div class="grow">
-    <h2>ClickUp</h2>
-    <p class="muted">Traz os clientes e os comentários de uma lista do ClickUp. A descrição da tarefa vira as Observações e as notas enviadas na ficha viram comentários lá.</p>
-  </div>
-  <span class="selo <?= $conectado ? 'selo-ativo' : '' ?>"><?= $conectado ? 'Conectado' : 'Não conectado' ?></span>
-</section>
-
 <?php if ($erro !== ''): ?><div class="aviso aviso-erro" data-notificacao="erro" role="alert"><?= e($erro) ?></div><?php endif; ?>
 
-<div class="ficha-grade">
-  <section class="cartao">
-    <h2>1. Conexão</h2>
+<?php if ($admin): ?>
+  <?php
+  $host = $r->header('host');
+  $proto = $r->header('x-forwarded-proto') ?: (preg_match('/^(localhost|127\.)/', $host) ? 'http' : 'https');
+  $urlMcp = $proto . '://' . $host . '/mcp';
+  ?>
+<?php endif; ?>
+
+<div class="integ-grade<?= $admin ? '' : ' integ-uma' ?>">
+  <section class="integ-bloco" id="clickup">
+    <header class="integ-cab">
+      <span class="integracao-logo" aria-hidden="true">CU</span>
+      <div class="grow">
+        <div class="integ-titulo"><h2>ClickUp</h2><span class="selo <?= $conectado ? 'selo-ativo' : '' ?>"><?= $conectado ? 'Conectado' : 'Não conectado' ?></span></div>
+        <p class="muted">Traz os clientes e os comentários de uma lista do ClickUp. A descrição da tarefa vira as Observações e as notas da ficha viram comentários lá.</p>
+      </div>
+    </header>
+    <div class="integ-passo">
+      <h3><span class="integ-num">1</span> Conexão</h3>
     <?php if ($conectado): ?>
       <p><span class="selo selo-ativo">Conectado</span> O token fica guardado criptografado e nunca é exibido de novo.</p>
       <?php if ($admin): ?>
@@ -42,10 +49,9 @@ $admin = $usuario['papel'] === 'admin';
     <?php else: ?>
       <p class="muted">Peça ao administrador para conectar o ClickUp.</p>
     <?php endif; ?>
-  </section>
-
-  <section class="cartao">
-    <h2>2. Escolha a lista</h2>
+    </div>
+    <div class="integ-passo">
+      <h3><span class="integ-num">2</span> Escolha a lista</h3>
     <?php if (!$conectado): ?>
       <p class="muted">Conecte primeiro.</p>
     <?php elseif ($listas === []): ?>
@@ -67,28 +73,25 @@ $admin = $usuario['papel'] === 'admin';
         <p class="muted">Cada tarefa da lista vira um cliente (status “ativo” entra na rotina; “novo” fica de fora). O dia vem da etiqueta ou do vencimento e os comentários viram notas. Importar de novo atualiza sem duplicar.</p>
       </form>
     <?php endif; ?>
-  </section>
-</div>
-
-<?php if ($admin): ?>
-  <?php
-  $host = $r->header('host');
-  $proto = $r->header('x-forwarded-proto') ?: (preg_match('/^(localhost|127\.)/', $host) ? 'http' : 'https');
-  $urlMcp = $proto . '://' . $host . '/mcp';
-  ?>
-  <section class="integracao-topo" id="openclaw">
-    <span class="integracao-logo integracao-logo-oc" aria-hidden="true">🦞</span>
-    <div class="grow">
-      <h2>OpenClaw (agentes)</h2>
-      <p class="muted">Os agentes leem os pedidos da aba Agentes, perguntam o que faltar e entregam para você aprovar. Nada vai ao ar sem aprovação.</p>
     </div>
   </section>
 
-  <section class="cartao mcp-cartao">
-    <h2>Como conectar</h2>
-    <p class="muted">No OpenClaw, adicione um servidor MCP do tipo HTTP em cada agente, com este endereço e a chave do agente (cabeçalho <code>Authorization: Bearer</code>).</p>
-    <div class="mcp-copiar"><code><?= e($urlMcp) ?></code><button class="btn btn-contorno btn-mini" type="button" data-copiar="<?= e($urlMcp) ?>">Copiar</button></div>
-
+<?php if ($admin): ?>
+  <section class="integ-bloco" id="openclaw">
+    <header class="integ-cab">
+      <span class="integracao-logo integracao-logo-oc" aria-hidden="true">🦞</span>
+      <div class="grow">
+        <h2>OpenClaw (agentes)</h2>
+        <p class="muted">Os agentes leem os pedidos da aba Agentes, perguntam o que faltar e entregam para você aprovar. Nada vai ao ar sem aprovação.</p>
+      </div>
+    </header>
+    <div class="integ-passo">
+      <h3><span class="integ-num">1</span> Endereço do MCP</h3>
+      <p class="muted">No OpenClaw, adicione um servidor MCP do tipo HTTP em cada agente, com este endereço e a chave do agente (cabeçalho <code>Authorization: Bearer</code>).</p>
+      <div class="mcp-copiar"><code><?= e($urlMcp) ?></code><button class="btn btn-contorno btn-mini" type="button" data-copiar="<?= e($urlMcp) ?>">Copiar</button></div>
+    </div>
+    <div class="integ-passo">
+      <h3><span class="integ-num">2</span> Chaves dos agentes</h3>
     <?php if (is_array($chaveNova)): ?>
       <div class="aviso aviso-ok mcp-chave-nova" role="status">
         <strong>Chave nova de <?= e((string) ($agentesMcp[array_search($chaveNova['agente'], array_column($agentesMcp, 'agente'), true)]['nome'] ?? $chaveNova['agente'])) ?></strong>
@@ -96,7 +99,6 @@ $admin = $usuario['papel'] === 'admin';
         <div class="mcp-copiar"><code data-sem-emoji><?= e((string) $chaveNova['chave']) ?></code><button class="btn btn-primario btn-mini" type="button" data-copiar="<?= e((string) $chaveNova['chave']) ?>">Copiar chave</button></div>
       </div>
     <?php endif; ?>
-
     <ul class="mcp-agentes">
       <?php foreach ($agentesMcp as $a): $pers = $personagens[$a['agente']] ?? ($a['agente'] === Mcp::ESCRITORIO ? ['avatar' => '🏢', 'cor' => '#ff8a3d'] : ['avatar' => '🤖', 'cor' => '#8f99a3']); ?>
         <li class="mcp-agente<?= $a['agente'] === Mcp::ESCRITORIO ? ' mcp-geral' : '' ?>" data-agente-cor="<?= e($pers['cor']) ?>">
@@ -124,5 +126,7 @@ $admin = $usuario['papel'] === 'admin';
         </li>
       <?php endforeach; ?>
     </ul>
+    </div>
   </section>
 <?php endif; ?>
+</div>
