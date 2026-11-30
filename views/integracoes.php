@@ -1,5 +1,5 @@
 <?php
-/** @var Request $r @var array $usuario @var bool $conectado @var array $listas @var string $erro @var array $gestores @var array $agentesMcp @var ?array $chaveNova @var array $personagens @var bool $importou @var array $deTeste */
+/** @var Request $r @var array $usuario @var bool $conectado @var array $listas @var string $erro @var array $gestores @var array $agentesMcp @var ?array $chaveNova @var array $personagens @var bool $importou @var array $deTeste @var ?array $plataformas @var string $retornoGoogle */
 $csrf = (string) $r->sessao->d['csrf'];
 $admin = $usuario['papel'] === 'admin';
 ?>
@@ -89,6 +89,138 @@ $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['a
       </div>
     <?php endif; ?>
   </details>
+
+<?php if ($admin && $plataformas !== null): $pm = $plataformas['meta']; $pg = $plataformas['google'];
+  $quando = $plataformas['atualizado_em'] ? date('d/m H:i', (int) strtotime((string) $plataformas['atualizado_em'])) : ''; ?>
+  <details class="integ-bloco" id="meta" <?= !$pm['conectado'] ? 'open' : '' ?>>
+    <summary class="integ-cab">
+      <span class="integracao-logo integracao-logo-plat" aria-hidden="true"><?= logo_plataforma('meta') ?></span>
+      <h2 class="grow">Meta</h2>
+      <span class="selo <?= $pm['conectado'] ? 'selo-ativo' : '' ?>"><?= $pm['conectado'] ? 'Conectado' : 'Não conectado' ?></span>
+      <span class="integ-seta" aria-hidden="true"></span>
+    </summary>
+    <div class="integ-passo">
+      <h3><span class="integ-num">1</span> Token do usuário do sistema</h3>
+    <?php if ($pm['conectado']): ?>
+      <div class="integ-linha">
+        <span class="integ-ok">Token salvo com segurança</span>
+        <form method="post" action="/integracoes/meta/remover">
+          <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+          <button class="btn btn-contorno btn-mini" type="submit" data-confirmar="Desconectar o Meta? As contas somem dos menus da ficha (o que já foi vinculado continua).">Desconectar</button>
+        </form>
+      </div>
+    <?php else: ?>
+      <form method="post" action="/integracoes/meta/token" class="integ-linha">
+        <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+        <input type="password" name="token" placeholder="System User Token (EAA...)" aria-label="System User Token" autocomplete="new-password" data-sem-emoji required>
+        <button class="btn btn-primario" type="submit">Conectar</button>
+      </form>
+    <?php endif; ?>
+    </div>
+    <div class="integ-passo<?= $pm['conectado'] ? '' : ' is-bloqueado' ?>">
+      <h3><span class="integ-num">2</span> Contas e páginas</h3>
+    <?php if (!$pm['conectado']): ?>
+      <p class="integ-vazio">Disponível depois de conectar.</p>
+    <?php else: ?>
+      <div class="integ-linha">
+        <span class="integ-numeros"><strong><?= (int) $pm['contas'] ?></strong> conta(s) de anúncio · <strong><?= (int) $pm['paginas'] ?></strong> página(s)<?= $quando !== '' ? ' · ' . e($quando) : '' ?></span>
+        <form method="post" action="/integracoes/plataformas/atualizar">
+          <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+          <button class="btn btn-contorno btn-mini" type="submit">Atualizar contas</button>
+        </form>
+      </div>
+    <?php endif; ?>
+    </div>
+  </details>
+
+  <details class="integ-bloco" id="google" <?= !$pg['app'] || !$pg['conectado'] || $pg['mccs'] === [] ? 'open' : '' ?>>
+    <summary class="integ-cab">
+      <span class="integracao-logo integracao-logo-plat" aria-hidden="true"><?= logo_plataforma('google') ?></span>
+      <h2 class="grow">Google Ads</h2>
+      <span class="selo <?= $pg['conectado'] && $pg['mccs'] !== [] ? 'selo-ativo' : '' ?>"><?= $pg['conectado'] && $pg['mccs'] !== [] ? 'Conectado' : 'Não conectado' ?></span>
+      <span class="integ-seta" aria-hidden="true"></span>
+    </summary>
+    <div class="integ-passo">
+      <h3><span class="integ-num">1</span> App do Google Cloud</h3>
+    <?php if ($pg['app']): ?>
+      <div class="integ-linha">
+        <span class="integ-ok">App salvo · <?= e($pg['client_id']) ?></span>
+        <form method="post" action="/integracoes/google/remover">
+          <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+          <button class="btn btn-contorno btn-mini" type="submit" data-confirmar="Desconectar o Google Ads? Saem o app, a autorização e as MCCs (o que já foi vinculado nos clientes continua).">Desconectar</button>
+        </form>
+      </div>
+    <?php else: ?>
+      <form method="post" action="/integracoes/google/app" class="integ-campos integ-campos-3">
+        <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+        <label>ID do cliente OAuth <input type="text" name="client_id" placeholder="...apps.googleusercontent.com" autocomplete="off" data-sem-emoji required></label>
+        <label>Chave secreta <input type="password" name="client_secret" placeholder="GOCSPX-..." autocomplete="new-password" data-sem-emoji required></label>
+        <button class="btn btn-primario" type="submit">Salvar</button>
+      </form>
+    <?php endif; ?>
+      <div class="integ-dica">
+        <span>URI de redirecionamento autorizado (cole no app do Google Cloud):</span>
+        <div class="mcp-copiar"><code><?= e($retornoGoogle) ?></code><button class="btn btn-contorno btn-mini" type="button" data-copiar="<?= e($retornoGoogle) ?>">Copiar</button></div>
+      </div>
+    </div>
+    <div class="integ-passo<?= $pg['app'] ? '' : ' is-bloqueado' ?>">
+      <h3><span class="integ-num">2</span> Autorizar</h3>
+    <?php if (!$pg['app']): ?>
+      <p class="integ-vazio">Disponível depois de salvar o app.</p>
+    <?php elseif ($pg['conectado']): ?>
+      <div class="integ-linha">
+        <span class="integ-ok">Acesso autorizado</span>
+        <a class="btn btn-contorno btn-mini" href="/integracoes/google/autorizar">Autorizar de novo</a>
+      </div>
+    <?php else: ?>
+      <a class="btn btn-primario" href="/integracoes/google/autorizar">Autorizar no Google</a>
+    <?php endif; ?>
+    </div>
+    <div class="integ-passo<?= $pg['conectado'] ? '' : ' is-bloqueado' ?>">
+      <h3><span class="integ-num">3</span> MCCs</h3>
+    <?php if (!$pg['conectado']): ?>
+      <p class="integ-vazio">Disponível depois de autorizar.</p>
+    <?php else: ?>
+      <?php if ($pg['mccs'] !== []): ?>
+        <ul class="integ-mccs">
+          <?php foreach ($pg['mccs'] as $m): ?>
+            <li>
+              <span><strong><?= e($m['id']) ?></strong><?= $m['nome'] !== '' ? ' · ' . e($m['nome']) : '' ?></span>
+              <form method="post" action="/integracoes/google/mcc/remover">
+                <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+                <input type="hidden" name="mcc" value="<?= e($m['id']) ?>">
+                <button class="btn btn-contorno btn-mini" type="submit" data-confirmar="Remover a MCC <?= e($m['id']) ?>?">Remover</button>
+              </form>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+      <?php endif; ?>
+      <form method="post" action="/integracoes/google/mcc" class="integ-campos integ-campos-mcc">
+        <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+        <label>ID da MCC <input type="text" name="mcc" placeholder="123-456-7890" autocomplete="off" data-sem-emoji required></label>
+        <label>Nome (opcional) <input type="text" name="nome" maxlength="60" autocomplete="off" data-sem-emoji></label>
+        <label>Developer token <input type="password" name="dev_token" autocomplete="new-password" data-sem-emoji required></label>
+        <button class="btn btn-primario" type="submit">Adicionar</button>
+      </form>
+    <?php endif; ?>
+    </div>
+    <?php if ($pg['conectado'] && $pg['mccs'] !== []): ?>
+      <div class="integ-passo">
+        <h3><span class="integ-num">4</span> Contas</h3>
+        <div class="integ-linha">
+          <span class="integ-numeros"><strong><?= (int) $pg['contas'] ?></strong> conta(s) do Google Ads<?= $quando !== '' ? ' · ' . e($quando) : '' ?></span>
+          <form method="post" action="/integracoes/plataformas/atualizar">
+            <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+            <button class="btn btn-contorno btn-mini" type="submit">Atualizar contas</button>
+          </form>
+        </div>
+      </div>
+    <?php endif; ?>
+  </details>
+  <?php if ($plataformas['erros'] !== []): ?>
+    <div class="aviso aviso-erro integ-erros" role="alert"><?= e(implode(' · ', $plataformas['erros'])) ?></div>
+  <?php endif; ?>
+<?php endif; ?>
 
 <?php if ($admin): ?>
   <details class="integ-bloco" id="openclaw" <?= $abrirOpenclaw ? 'open' : '' ?>>

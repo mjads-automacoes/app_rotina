@@ -1,5 +1,6 @@
 <?php
-/** @var Request $r @var array $usuario @var array $cliente @var array $notas @var array $tarefas @var string $gestor @var array $gestores @var string $hoje @var array $entregaveis */
+/** @var Request $r @var array $usuario @var array $cliente @var array $notas @var array $tarefas @var string $gestor @var array $gestores @var string $hoje @var array $entregaveis @var array $contasPlataformas */
+$contasPlataformas ??= ['meta_contas' => [], 'meta_paginas' => [], 'google_contas' => []];
 $csrf = (string) $r->sessao->d['csrf'];
 $rotuloDia = ['segunda' => 'Seg', 'terca' => 'Ter', 'quarta' => 'Qua', 'quinta' => 'Qui', 'sexta' => 'Sex'];
 $rotuloTurno = ['manha' => '08h · Manhã', 'tarde' => '13h · Tarde', 'fechamento' => '17h · Fechamento'];
@@ -53,12 +54,34 @@ $clickup = $c['clickup_dados'] ? (json_decode((string) $c['clickup_dados'], true
 
       <h3 class="form-secao largo">Para os agentes</h3>
       <?php // dados que os formularios da aba Agentes ja trazem preenchidos, com o selo "da ficha" (27/11/2026) ?>
-      <label>ID da conta Meta <input type="text" name="meta_conta_id" data-sem-emoji value="<?= e((string) $c['meta_conta_id']) ?>" maxlength="40" placeholder="act_123456789"></label>
-      <label>ID do Google Ads <input type="text" name="google_ads_id" data-sem-emoji value="<?= e((string) $c['google_ads_id']) ?>" maxlength="20" placeholder="123-456-7890"></label>
+      <?php
+      // contas puxadas das integracoes Meta e Google Ads (pedido do dono 30/11/2026): menu com pesquisa; sem integracao, campo de texto
+      $busca = static function (string $nome, string $rotulo, array $lista, string $valor, string $placeholder, int $max): string {
+          if ($lista === []) {
+              return '<label>' . e($rotulo) . ' <input type="text" name="' . e($nome) . '" data-sem-emoji value="' . e($valor) . '" maxlength="' . $max . '" placeholder="' . e($placeholder) . '"></label>';
+          }
+
+          return '<div class="campo-rotulo">' . e($rotulo) . '<div class="busca" data-busca data-opcoes="' . e((string) json_encode($lista, JSON_UNESCAPED_UNICODE)) . '">'
+              . '<input type="hidden" name="' . e($nome) . '" value="' . e($valor) . '"></div></div>';
+      };
+      ?>
+      <?= $busca('meta_conta_id', 'Conta de anúncio Meta', array_map(static fn (array $a): array => ['valor' => $a['id'], 'nome' => $a['nome'], 'extra' => $a['id']], $contasPlataformas['meta_contas']), (string) $c['meta_conta_id'], 'act_123456789', 40) ?>
+      <?= $busca('google_ads_id', 'Conta do Google Ads', array_map(static fn (array $a): array => ['valor' => $a['id'], 'nome' => $a['nome'], 'extra' => $a['id']], $contasPlataformas['google_contas']), (string) $c['google_ads_id'], '123-456-7890', 20) ?>
       <label>WhatsApp comercial <input type="text" name="whatsapp_comercial" data-sem-emoji value="<?= e((string) $c['whatsapp_comercial']) ?>" maxlength="30" placeholder="(18) 99999-0000"></label>
-      <label class="largo">Páginas do Facebook e Instagram <input type="text" name="meta_paginas" data-sem-emoji value="<?= e((string) $c['meta_paginas']) ?>" maxlength="300" placeholder="facebook.com/… · @instagram"></label>
+      <?php if ($contasPlataformas['meta_paginas'] === []): ?>
+        <label class="largo">Páginas do Facebook e Instagram <input type="text" name="meta_paginas" data-sem-emoji value="<?= e((string) $c['meta_paginas']) ?>" maxlength="1000" placeholder="facebook.com/… · @instagram"></label>
+      <?php else: ?>
+        <div class="campo-rotulo largo">Páginas do Facebook e Instagram
+          <div class="busca busca-multi" data-busca data-busca-varias data-opcoes="<?= e((string) json_encode(array_map(static fn (array $p): array => ['valor' => $p['nome'] . ' (' . $p['id'] . ')' . ($p['ig'] !== '' ? ' · @' . $p['ig'] . ' (' . $p['ig_id'] . ')' : ''), 'nome' => $p['nome'], 'extra' => $p['ig'] !== '' ? '@' . $p['ig'] : 'sem Instagram'], $contasPlataformas['meta_paginas']), JSON_UNESCAPED_UNICODE)) ?>">
+            <input type="hidden" name="meta_paginas" value="<?= e((string) $c['meta_paginas']) ?>">
+          </div>
+        </div>
+      <?php endif; ?>
       <label>Domínio do site <input type="text" name="dominio" data-sem-emoji value="<?= e((string) $c['dominio']) ?>" maxlength="120" placeholder="site.com.br"></label>
-      <label>Cores da marca <input type="text" name="cores" value="<?= e((string) $c['cores']) ?>" maxlength="200" placeholder="Ex.: preto e verde-lima"></label>
+      <?php // cores clicaveis (pedido do dono 30/11/2026): guardadas como "#rrggbb, #rrggbb" ?>
+      <div class="campo-rotulo">Cores da marca
+        <div class="cores-marca" data-cores-marca><input type="hidden" name="cores" value="<?= e((string) $c['cores']) ?>"></div>
+      </div>
       <label>Logo (link do Drive) <input type="text" name="logo" data-sem-emoji value="<?= e((string) $c['logo']) ?>" maxlength="500" placeholder="https://drive.google.com/…"></label>
       <label class="largo">Endereço <input type="text" name="endereco" value="<?= e((string) $c['endereco']) ?>" maxlength="300" placeholder="Rua, número, bairro"></label>
       <label class="largo">Horário de atendimento <input type="text" name="horario" value="<?= e((string) $c['horario']) ?>" maxlength="200" placeholder="Seg a sex 8h às 18h · sáb 8h às 12h"></label>

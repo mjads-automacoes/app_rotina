@@ -420,6 +420,7 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     // ---- Integracoes
     await ir('/integracoes');
     assert.ok((await texto('main')).includes('Integrações') && (await texto('main')).includes('ClickUp'), 'tela de integracoes');
+    assert.equal(await ev("['clickup', 'meta', 'google', 'openclaw'].every(id => !!document.getElementById(id)) && !!document.querySelector('#google a[href=\"/integracoes/google/autorizar\"], #google input[name=client_id]')"), true, 'blocos ClickUp, Meta, Google Ads e OpenClaw');
     await shot('11-importar-escuro.png');
 
     // ---- Tema: escolha fica salva (parte do escuro: o navegador pode abrir claro, conforme o sistema)

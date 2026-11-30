@@ -496,7 +496,7 @@ final class Clientes
 
     /** Dados da ficha usados pelos formularios dos agentes (aba Agentes, 27/11/2026). */
     public const CAMPOS_AGENTES = [
-        'meta_conta_id' => 40, 'meta_paginas' => 300, 'google_ads_id' => 20, 'whatsapp_comercial' => 30,
+        'meta_conta_id' => 40, 'meta_paginas' => 1000, 'google_ads_id' => 20, 'whatsapp_comercial' => 30,
         'dominio' => 120, 'cores' => 200, 'logo' => 500, 'endereco' => 300, 'horario' => 200,
     ];
 

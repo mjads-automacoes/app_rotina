@@ -334,6 +334,7 @@ final class App
                 'hoje' => $this->agora()->format('Y-m-d'),
                 'entregaveis' => $this->n->clientes->entregaveis(),
                 'situacoes' => $this->n->clientes->situacoes(),
+                'contasPlataformas' => $this->n->plataformas->contas(),
             ]);
         }
 
@@ -410,9 +411,99 @@ final class App
         return $this->erro($r, 404, 'Página não encontrada', 'Esse endereço não existe.', $u);
     }
 
+    /** Endereco publico do sistema (atras do proxy do Easypanel vem em https). */
+    private function base(Request $r): string
+    {
+        $host = $r->header('host');
+
+        return ($r->header('x-forwarded-proto') ?: (preg_match('/^(localhost|127\.)/', $host) ? 'http' : 'https')) . '://' . $host;
+    }
+
+    /** Meta e Google Ads (pedido do dono 30/11/2026): segredos, autorizacao do Google, MCCs e "Atualizar contas". So admin. */
+    private function plataformas(Request $r, string $caminho, array $u): ?Response
+    {
+        $pl = $this->n->plataformas;
+        $retorno = $this->base($r) . '/integracoes/google/retorno';
+        $voltar = static fn (string $ancora): Response => Response::redirect('/integracoes#' . $ancora);
+
+        if ($r->metodo === 'GET' && $caminho === '/integracoes/google/retorno') {
+            $estado = (string) ($r->sessao->d['google_estado'] ?? '');
+            unset($r->sessao->d['google_estado']);
+
+            if (isset($r->query['error'])) {
+                $this->flash($r, 'erro', 'A autorização no Google foi cancelada.');
+            } elseif ($estado === '' || !hash_equals($estado, (string) ($r->query['state'] ?? ''))) {
+                $this->flash($r, 'erro', 'Autorização expirada. Clique em "Autorizar no Google" de novo.');
+            } else {
+                $pl->concluirAutorizacao($u, (string) ($r->query['code'] ?? ''), $retorno);
+                $this->flash($r, 'ok', 'Google Ads autorizado. Agora adicione a MCC com o developer token.');
+            }
+
+            return $voltar('google');
+        }
+
+        // link comum (GET): a CSP form-action bloquearia o redirecionamento de um formulario para o Google
+        if ($r->metodo === 'GET' && $caminho === '/integracoes/google/autorizar') {
+            $r->sessao->d['google_estado'] = bin2hex(random_bytes(16));
+
+            return Response::redirect($pl->urlAutorizacao($u, $retorno, $r->sessao->d['google_estado']));
+        }
+
+        if ($r->metodo !== 'POST') {
+            return null;
+        }
+
+        $p = $r->post;
+
+        switch ($caminho) {
+            case '/integracoes/meta/token':
+                $e = $pl->salvarMeta($u, (string) ($p['token'] ?? ''));
+                $this->flash($r, $e['erros'] === [] ? 'ok' : 'erro', $e['erros'] === [] ? 'Meta conectado: ' . $e['meta']['contas'] . ' conta(s) e ' . $e['meta']['paginas'] . ' página(s).' : implode(' ', $e['erros']));
+
+                return $voltar('meta');
+            case '/integracoes/meta/remover':
+                $pl->removerMeta($u);
+                $this->flash($r, 'ok', 'Meta desconectado.');
+
+                return $voltar('meta');
+            case '/integracoes/google/app':
+                $pl->salvarGoogleApp($u, (string) ($p['client_id'] ?? ''), (string) ($p['client_secret'] ?? ''));
+                $this->flash($r, 'ok', 'App do Google salvo. Agora clique em "Autorizar no Google".');
+
+                return $voltar('google');
+            case '/integracoes/google/mcc':
+                $pl->salvarMcc($u, (string) ($p['mcc'] ?? ''), (string) ($p['dev_token'] ?? ''), (string) ($p['nome'] ?? ''));
+                $e = $pl->atualizar($u);
+                $this->flash($r, $e['erros'] === [] ? 'ok' : 'erro', $e['erros'] === [] ? 'MCC salva: ' . $e['google']['contas'] . ' conta(s) do Google Ads.' : implode(' ', $e['erros']));
+
+                return $voltar('google');
+            case '/integracoes/google/mcc/remover':
+                $pl->removerMcc($u, (string) ($p['mcc'] ?? ''));
+                $this->flash($r, 'ok', 'MCC removida.');
+
+                return $voltar('google');
+            case '/integracoes/google/remover':
+                $pl->removerGoogle($u);
+                $this->flash($r, 'ok', 'Google Ads desconectado.');
+
+                return $voltar('google');
+            case '/integracoes/plataformas/atualizar':
+                $e = $pl->atualizar($u);
+                $this->flash($r, $e['erros'] === [] ? 'ok' : 'erro', $e['erros'] === [] ? 'Contas atualizadas.' : implode(' ', $e['erros']));
+
+                return Response::redirect('/integracoes');
+        }
+
+        return null;
+    }
+
     private function importar(Request $r, string $caminho, array $u): Response
     {
         $imp = $this->n->importacao;
+
+        if (preg_match('#^/integracoes/(meta|google|plataformas)/#', $caminho) && ($resp = $this->plataformas($r, $caminho, $u)) !== null) {
+            return $resp;
+        }
 
         if ($r->metodo === 'POST') {
             if ($caminho === '/integracoes/token' || $caminho === '/integracoes/remover') {
@@ -476,7 +567,7 @@ final class App
         }
 
         return $this->tela($r, $u, 'integracoes', ['conectado' => $imp->temToken(), 'listas' => $listas, 'erro' => $erro, 'gestores' => $u['papel'] === 'admin' ? $this->gestores() : [],
-            'importou' => $imp->jaImportou(), 'deTeste' => $u['papel'] === 'admin' && $imp->jaImportou() ? $imp->clientesForaDoClickup() : [], 'agentesMcp' => $u['papel'] === 'admin' ? $this->n->mcp->chaves() : [], 'chaveNova' => $chaveNova, 'personagens' => Pedidos::PERSONAGENS]);
+            'importou' => $imp->jaImportou(), 'plataformas' => $u['papel'] === 'admin' ? $this->n->plataformas->estado() : null, 'retornoGoogle' => $this->base($r) . '/integracoes/google/retorno', 'deTeste' => $u['papel'] === 'admin' && $imp->jaImportou() ? $imp->clientesForaDoClickup() : [], 'agentesMcp' => $u['papel'] === 'admin' ? $this->n->mcp->chaves() : [], 'chaveNova' => $chaveNova, 'personagens' => Pedidos::PERSONAGENS]);
     }
 
     private function equipe(Request $r, string $caminho, array $u): Response

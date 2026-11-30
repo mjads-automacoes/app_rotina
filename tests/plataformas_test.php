@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+// Integracoes Meta (System User Token) e Google Ads (app + OAuth + MCC): segredos cifrados, so admin, contas puxadas.
+
+function cenario_plataformas(array $respostas = []): array
+{
+    [$n, $admin, $ana] = nucleo_teste();
+    $chamadas = new ArrayObject();
+    $http = static function (string $metodo, string $url, array $cab, ?string $corpo) use ($chamadas, $respostas): array {
+        $chamadas[] = [$metodo, $url, $cab, $corpo];
+        foreach ($respostas as $trecho => $resp) {
+            if (str_contains($url, $trecho) || ($corpo !== null && str_contains($corpo, $trecho))) {
+                return is_callable($resp) ? $resp($url, $corpo) : $resp;
+            }
+        }
+
+        return ['status' => 404, 'json' => null];
+    };
+    $imp = new Importacao($n->pdo, $n->clientes, null, 'chave-de-teste-123');
+
+    return [new Plataformas($n->pdo, $imp, $http), $n, $admin, $ana, $chamadas];
+}
+
+t('meta: token so do admin, conferido antes de guardar, cifrado; puxa contas e paginas com Instagram (com paginacao)', function (): void {
+    $pg2 = 'https://graph.facebook.com/v27.0/me/adaccounts?after=X';
+    [$pl, $n, $admin, $ana, $chamadas] = cenario_plataformas([
+        '/me?fields=id,name' => ['status' => 200, 'json' => ['id' => '1', 'name' => 'Sistema']],
+        'after=X' => ['status' => 200, 'json' => ['data' => [['account_id' => '222', 'name' => 'Bill Borracha']]]],
+        '/me/adaccounts' => ['status' => 200, 'json' => ['data' => [['account_id' => '111', 'name' => 'Oficina']], 'paging' => ['next' => $pg2]]],
+        '/me/accounts' => ['status' => 200, 'json' => ['data' => [['id' => '9', 'name' => 'Oficina Page', 'instagram_business_account' => ['id' => '77', 'username' => 'oficina']], ['id' => '8', 'name' => 'Sem IG']]]],
+    ]);
+    lanca(fn () => $pl->salvarMeta($ana, 'EAAx'), 'administrador');
+    $e = $pl->salvarMeta($admin, 'EAA_segredo');
+    eq([true, 2, 2], [$e['meta']['conectado'], $e['meta']['contas'], $e['meta']['paginas']]);
+    $bruto = (string) $n->pdo->query("SELECT valor FROM configuracoes WHERE chave = 'meta_token'")->fetchColumn();
+    ok($bruto !== '' && !str_contains($bruto, 'EAA_segredo'), 'token cifrado');
+    $c = $pl->contas();
+    eq([['id' => 'act_222', 'nome' => 'Bill Borracha'], ['id' => 'act_111', 'nome' => 'Oficina']], $c['meta_contas'], 'em ordem de nome');
+    eq(['Oficina Page', 'oficina', '77'], [$c['meta_paginas'][0]['nome'], $c['meta_paginas'][0]['ig'], $c['meta_paginas'][0]['ig_id']]);
+    ok(!str_contains(json_encode($c), 'EAA_segredo') && !str_contains(json_encode($pl->estado()), 'EAA_segredo'), 'o token nunca volta para a tela');
+    ok(str_contains($chamadas[0][1], 'graph.facebook.com/v27.0/'), 'Graph API v27.0');
+    $pl->removerMeta($admin);
+    eq([false, []], [$pl->estado()['meta']['conectado'], $pl->contas()['meta_contas']]);
+});
+
+t('meta: token recusado nao e guardado', function (): void {
+    [$pl, , $admin] = cenario_plataformas(['/me?fields' => ['status' => 400, 'json' => ['error' => ['message' => 'Invalid OAuth access token']]]]);
+    lanca(fn () => $pl->salvarMeta($admin, 'EAA_ruim'), 'Invalid OAuth');
+    eq(false, $pl->estado()['meta']['conectado']);
+});
+
+t('google: app + autorizacao (refresh token) + MCC com developer token; lista as contas de cada MCC', function (): void {
+    [$pl, , $admin, $ana, $chamadas] = cenario_plataformas([
+        'grant_type=authorization_code' => ['status' => 200, 'json' => ['access_token' => 'a', 'refresh_token' => 'R1']],
+        'grant_type=refresh_token' => ['status' => 200, 'json' => ['access_token' => 'TOKEN_ACESSO']],
+        'googleAds:search' => static fn (string $url, ?string $corpo): array => str_contains((string) $corpo, 'pageToken')
+            ? ['status' => 200, 'json' => ['results' => [['customerClient' => ['id' => '3333333333', 'descriptiveName' => 'Auto Center']]]]]
+            : ['status' => 200, 'json' => ['results' => [['customerClient' => ['id' => '1112223333', 'descriptiveName' => 'Bill Borracha']]], 'nextPageToken' => 'p2']],
+    ]);
+    lanca(fn () => $pl->salvarGoogleApp($admin, 'nao-e-id', 'x'), 'ID do cliente');
+    lanca(fn () => $pl->salvarGoogleApp($ana, '1-abc.apps.googleusercontent.com', 'GOCSPX-x'), 'administrador');
+    $pl->salvarGoogleApp($admin, '123-abc.apps.googleusercontent.com', 'GOCSPX-segredo');
+    $url = $pl->urlAutorizacao($admin, 'https://rotina.test/integracoes/google/retorno', 'EST');
+    ok(str_contains($url, 'accounts.google.com') && str_contains($url, rawurlencode(Plataformas::ESCOPO_GOOGLE)) && str_contains($url, 'access_type=offline') && str_contains($url, 'state=EST'), 'url de autorizacao');
+    $pl->concluirAutorizacao($admin, 'CODIGO', 'https://rotina.test/integracoes/google/retorno');
+    eq(true, $pl->estado()['google']['conectado']);
+    lanca(fn () => $pl->salvarMcc($admin, '123', 'devtoken12345'), '10 números');
+    $pl->salvarMcc($admin, '999-888-7777', 'DEV_TOKEN_abc123', 'MCC principal');
+    $e = $pl->atualizar($admin);
+    eq([[], 2], [$e['erros'], $e['google']['contas']]);
+    eq(['Auto Center', 'Bill Borracha'], array_column($pl->contas()['google_contas'], 'nome'));
+    eq('111-222-3333', $pl->contas()['google_contas'][1]['id'], 'id no formato 123-456-7890');
+    $busca = array_values(array_filter((array) $chamadas->getArrayCopy(), static fn (array $c): bool => str_contains($c[1], 'googleAds:search')))[0];
+    ok(str_contains($busca[1], '/v26/customers/9998887777/googleAds:search'), 'Google Ads API v26, consulta na MCC');
+    ok(in_array('developer-token: DEV_TOKEN_abc123', $busca[2], true) && in_array('login-customer-id: 9998887777', $busca[2], true) && in_array('Authorization: Bearer TOKEN_ACESSO', $busca[2], true), 'cabecalhos do Google Ads');
+    ok(!str_contains(json_encode($pl->estado()), 'DEV_TOKEN') && !str_contains(json_encode($pl->estado()), 'GOCSPX'), 'segredos nao voltam para a tela');
+    $pl->removerMcc($admin, '999-888-7777');
+    eq([], $pl->contas()['google_contas']);
+});
+
+t('ficha: as contas vinculadas e as cores clicaveis sao salvas; paginas aceitam varias', function (): void {
+    [, $n, , $ana] = cenario_plataformas();
+    $id = $n->clientes->criar($ana, ['nome' => 'OFICINA']);
+    $paginas = 'Oficina Page (9) · @oficina (77); Outra Página (8)';
+    $n->clientes->atualizar($ana, $id, ['nome' => 'OFICINA', 'meta_conta_id' => 'act_1234567', 'google_ads_id' => '111-222-3333', 'meta_paginas' => $paginas, 'cores' => '#000000, #b4c62e']);
+    $c = $n->clientes->buscar($ana, $id);
+    eq(['act_1234567', '111-222-3333', $paginas, '#000000, #b4c62e'], [$c['meta_conta_id'], $c['google_ads_id'], $c['meta_paginas'], $c['cores']]);
+});
