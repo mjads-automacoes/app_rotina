@@ -10,6 +10,12 @@ declare(strict_types=1);
 final class Importacao
 {
     private const BASE = 'https://api.clickup.com/api/v2';
+    /**
+     * Opcoes do campo "Entregaveis" da lista Clientes Equipe, na ordem do ClickUp (lidas em 30/11/2026). Fichas importadas
+     * antes de os nomes das listas suspensas serem guardados tem so o numero da opcao; esta lista traduz o numero.
+     */
+    private const ENTREGAVEIS_ORDEM_CLICKUP = ['Completo', 'Tráfego', 'Tráfego, LP e CRM', 'Tráfego e Social Media', 'Tráfego, Social Media e LP',
+        'Tráfego, Social Media e CRM', 'Tráfego e CRM', 'Tráfego, Rebranding e CRM', 'Completo + Video Maker', 'Tráfego + LP', 'Tráfego + Videomaker + Social Media', 'Bot-Disparos'];
 
     /** @var callable(string,string,string,?array):array{status:int,json:?array} (url, token, metodo, corpo) */
     private $transporte;
@@ -629,9 +635,23 @@ final class Importacao
             $r['contato_telefone'] = $tel;
         }
 
+        // CNPJ completo (14 numeros); sem ele, o CPF do mesmo formulario (pedido do dono 30/11/2026). CNPJ incompleto nao entra.
         $cnpj = (string) preg_replace('/\D/', '', $rotulo($dados, ['cnpj']));
+        $cpf = (string) preg_replace('/\D/', '', $rotulo($dados, ['cpf']));
+        // campos proprios do ClickUp ("CNPJ CLIENTE", "Qual seu CPF?") quando o formulario nao tiver
+        foreach ($cf as $nomeCampo => $valor) {
+            $n = (string) preg_replace('/\D/', '', $valor);
+            if (strlen($cnpj) !== 14 && str_contains($nomeCampo, 'cnpj') && strlen($n) === 14) {
+                $cnpj = $n;
+            }
+            if (strlen($cpf) !== 11 && str_contains($nomeCampo, 'cpf') && strlen($n) === 11) {
+                $cpf = $n;
+            }
+        }
         if (strlen($cnpj) === 14) {
-            $r['cnpj'] = substr($cnpj, 0, 2) . '.' . substr($cnpj, 2, 3) . '.' . substr($cnpj, 5, 3) . '/' . substr($cnpj, 8, 4) . '-' . substr($cnpj, 12, 2);
+            $r['cnpj'] = (string) Clientes::formatarDocumento($cnpj);
+        } elseif (strlen($cpf) === 11) {
+            $r['cnpj'] = (string) Clientes::formatarDocumento($cpf);
         }
 
         foreach ([$rotulo($dados, ['e-mail da empresa', 'email da empresa']), $rotulo($dados, ['e-mail', 'email']), $tudo] as $fonte) {
@@ -673,7 +693,8 @@ final class Importacao
         // orcamento: campo "Investimento" do ClickUp; senao a resposta do onboarding (ex.: R$ 250,00 por semana)
         foreach ($cf as $nomeCampo => $valor) {
             if (str_starts_with($nomeCampo, 'investimento') && $valor !== '') {
-                $r['orcamento'] = mb_substr($valor, 0, 60);
+                // importado antes: so o numero (ex.: 600) -> R$ 600,00
+                $r['orcamento'] = mb_substr(is_numeric($valor) ? 'R$ ' . number_format((float) $valor, 2, ',', '.') : $valor, 0, 60);
             }
         }
         if (!isset($r['orcamento']) && preg_match('/R\$\s?[\d.]+(?:,\d{2})?(?:\s*(?:por|\/|ao|a)\s*(?:semana|m[eê]s|dia))?/iu', $resposta($onb, 'investimento'), $m)) {
@@ -693,6 +714,10 @@ final class Importacao
         // entregavel: o nome do campo "Entregaveis" do ClickUp igual a uma etiqueta da lista da Rotina
         foreach ($cf as $nomeCampo => $valor) {
             if (str_starts_with($nomeCampo, 'entregave') && $valor !== '') {
+                if (ctype_digit($valor)) {
+                    $valor = self::ENTREGAVEIS_ORDEM_CLICKUP[(int) $valor] ?? '';
+                }
+
                 foreach ($this->clientes->entregaveis() as $e) {
                     if (self::semAcento($e['nome']) === self::semAcento($valor)) {
                         $r['entregaveis'] = $e['id'];
@@ -798,7 +823,7 @@ final class Importacao
         $limpoStatus = $sem($status);
         // kanban de clientes (24/11/2026): ativo, novo, churn (cancelado/perdido/inativo) e o resto em alerta
         $situacao = preg_match('/alerta/', $limpoStatus) ? 'alerta' : (preg_match('/\bativos?\b/', $limpoStatus) ? 'ativo' : (preg_match('/\bnov[oa]s?\b/', $limpoStatus) ? 'novo'
-            : (preg_match('/churn|cancel|perdid|inativ|encerrad/', $limpoStatus) ? 'churn' : 'alerta')));
+            : (preg_match('/inativ|desligad/', $limpoStatus) ? 'inativo' : (preg_match('/churn|cancel|perdid|encerrad/', $limpoStatus) ? 'churn' : 'alerta'))));
 
         return [
             'nome' => mb_substr(trim((string) $t['name']), 0, 120),

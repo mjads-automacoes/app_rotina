@@ -240,6 +240,11 @@
     const c = ev.target;
     if (!c.matches || !c.matches("input[data-cnpj]")) return;
     const n = c.value.replace(/\D/g, "").slice(0, 14);
+    // ate 11 numeros: CPF (000.000.000-00); 12 a 14: CNPJ (00.000.000/0000-00), pedido do dono 30/11/2026
+    if (n.length <= 11) {
+      c.value = n.replace(/^(\d{3})(\d)/, "$1.$2").replace(/^(\d{3})\.(\d{3})(\d)/, "$1.$2.$3").replace(/^(\d{3})\.(\d{3})\.(\d{3})(\d)/, "$1.$2.$3-$4");
+      return;
+    }
     const partes = [n.slice(0, 2), n.slice(2, 5), n.slice(5, 8), n.slice(8, 12), n.slice(12, 14)];
     let v = partes[0];
     if (n.length > 2) v += "." + partes[1];

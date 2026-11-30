@@ -310,3 +310,21 @@ t('ficha: telefone sem pontuacao, cidade e UF em linhas do endereco, CNPJ incomp
     ok($imp->preencherGuardados() >= 6);
     eq('Ana Exemplo', $n->clientes->buscar($admin, $id)['contato_nome']);
 });
+
+t('CNPJ / CPF: CNPJ completo; sem ele, o CPF do formulario ou dos campos do ClickUp; entregavel guardado como numero vira a etiqueta', function (): void {
+    [$imp, $n, $admin] = cenario_import();
+    $semCnpj = "CNPJ:66.603/0001-26\n\nCPF: 123.456.789-09\n";
+    eq('123.456.789-09', $imp->extrairFicha([['nome' => 'DADOS', 'valor' => $semCnpj]])['cnpj'], 'CNPJ incompleto: usa o CPF');
+    eq('11.222.333/0001-81', $imp->extrairFicha([['nome' => 'DADOS', 'valor' => "CNPJ: 11222333000181\nCPF: 12345678909\n"]])['cnpj'], 'com CNPJ completo, o CNPJ');
+    eq('98.765.432/0001-10', $imp->extrairFicha([['nome' => 'DADOS', 'valor' => 'CNPJ: (não informado)'], ['nome' => 'CNPJ CLIENTE', 'valor' => '98765432000110']])['cnpj'], 'campo CNPJ CLIENTE');
+    eq('987.654.321-00', $imp->extrairFicha([['nome' => 'Qual seu CPF?', 'valor' => '98765432100']])['cnpj'], 'campo Qual seu CPF?');
+    ok(!isset($imp->extrairFicha([['nome' => 'DADOS', 'valor' => $semCnpj . "\n"], ['nome' => 'x', 'valor' => 'y']])['nada']));
+    // numeros antigos (posicao da opcao no ClickUp) viram a etiqueta da Rotina
+    eq('trafego_social', $imp->extrairFicha([['nome' => 'Entregáveis', 'valor' => '3']])['entregaveis']);
+    eq('completo_video', $imp->extrairFicha([['nome' => 'Entregáveis', 'valor' => '8']])['entregaveis']);
+    eq('R$ 600,00', $imp->extrairFicha([['nome' => 'Investimento Anúncio Mensal', 'valor' => '600']])['orcamento']);
+    // a ficha aceita CPF no campo e recusa tamanho errado
+    $id = $n->clientes->criar($admin, ['nome' => 'X', 'cnpj' => '12345678909']);
+    eq('123.456.789-09', $n->clientes->buscar($admin, $id)['cnpj']);
+    lanca(fn () => $n->clientes->atualizar($admin, $id, ['nome' => 'X', 'cnpj' => '6660300012']), 'CPF');
+});

@@ -472,13 +472,11 @@ final class Clientes
         }
 
         // CNPJ com 14 numeros, guardado ja formatado (00.000.000/0000-00); cidade livre; estado da lista
-        $cnpj = preg_replace('/\D/', '', (string) ($d['cnpj'] ?? ''));
+        $cnpj = self::formatarDocumento((string) ($d['cnpj'] ?? ''));
 
-        if ($cnpj !== '' && strlen($cnpj) !== 14) {
-            throw new InvalidArgumentException('O CNPJ precisa ter 14 números.');
+        if ($cnpj === null) {
+            throw new InvalidArgumentException('Informe o CNPJ (14 números) ou o CPF (11 números).');
         }
-
-        $cnpj = $cnpj === '' ? '' : substr($cnpj, 0, 2) . '.' . substr($cnpj, 2, 3) . '.' . substr($cnpj, 5, 3) . '/' . substr($cnpj, 8, 4) . '-' . substr($cnpj, 12, 2);
         $cidade = trim((string) ($d['cidade'] ?? ''));
 
         if (mb_strlen($cidade) > 80) {
@@ -492,6 +490,19 @@ final class Clientes
         }
 
         return $this->validarExtras($d) + ['entregaveis' => $entregaveis, 'cnpj' => $cnpj, 'cidade' => $cidade, 'estado' => $estado, 'nome' => $nome, 'link' => $link, 'dias' => $dias, 'turno' => $turno, 'status' => $status, 'contato_email' => $email, 'plataformas' => $plataformas, 'observacoes' => $observacoes] + $curtos;
+    }
+
+    /** Campo "CNPJ / CPF" (pedido do dono 30/11/2026): 14 numeros = CNPJ, 11 = CPF, vazio = ''. Outro tamanho = null (invalido). */
+    public static function formatarDocumento(string $valor): ?string
+    {
+        $n = (string) preg_replace('/\D/', '', $valor);
+
+        return match (strlen($n)) {
+            0 => '',
+            14 => substr($n, 0, 2) . '.' . substr($n, 2, 3) . '.' . substr($n, 5, 3) . '/' . substr($n, 8, 4) . '-' . substr($n, 12, 2),
+            11 => substr($n, 0, 3) . '.' . substr($n, 3, 3) . '.' . substr($n, 6, 3) . '-' . substr($n, 9, 2),
+            default => null,
+        };
     }
 
     /** Dados da ficha usados pelos formularios dos agentes (aba Agentes, 27/11/2026). */
