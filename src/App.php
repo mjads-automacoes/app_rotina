@@ -589,17 +589,36 @@ final class App
     private function equipe(Request $r, string $caminho, array $u): Response
     {
         if ($caminho === '/equipe' && $r->metodo === 'POST') {
-            $this->n->auth->criar((string) ($r->post['nome'] ?? ''), (string) ($r->post['email'] ?? ''), (string) ($r->post['senha'] ?? ''), 'gestor');
-            $this->flash($r, 'ok', 'Gestor criado.');
+            $papel = ($r->post['papel'] ?? 'gestor') === 'admin' ? 'admin' : 'gestor';
+            $this->n->auth->criar((string) ($r->post['nome'] ?? ''), (string) ($r->post['email'] ?? ''), (string) ($r->post['senha'] ?? ''), $papel);
+            $this->flash($r, 'ok', 'Pessoa adicionada: a rotina dela já aparece no menu da Rotina.');
 
             return Response::redirect('/equipe');
         }
 
-        if (preg_match('#^/equipe/(\d+)/(ativo|senha)$#', $caminho, $m) && $r->metodo === 'POST') {
+        if (preg_match('#^/equipe/(\d+)/(ativo|senha|editar)$#', $caminho, $m) && $r->metodo === 'POST') {
             $id = (int) $m[1];
 
             if ($this->n->auth->buscar($id) === null) {
                 throw new RuntimeException('Usuário não encontrado.');
+            }
+
+            if ($m[2] === 'editar') {
+                // nome e login; a senha so muda se vier preenchida
+                $this->n->auth->editar($id, (string) ($r->post['nome'] ?? ''), (string) ($r->post['email'] ?? ''));
+
+                // nivel de acesso: o admin nao tira o proprio (evita ficar trancado para fora da Equipe)
+                if (isset($r->post['papel']) && $id !== (int) $u['id']) {
+                    $this->n->auth->definirPapel($id, (string) $r->post['papel']);
+                }
+
+                if ((string) ($r->post['senha'] ?? '') !== '') {
+                    $this->n->auth->trocarSenha($id, (string) $r->post['senha']);
+                }
+
+                $this->flash($r, 'ok', 'Dados atualizados.');
+
+                return Response::redirect('/equipe');
             }
 
             if ($m[2] === 'ativo') {
@@ -618,7 +637,11 @@ final class App
         }
 
         if ($caminho === '/equipe' && $r->metodo === 'GET') {
-            return $this->tela($r, $u, 'equipe', ['usuarios' => $this->n->auth->listar()]);
+            // numeros de cada pessoa nos cartoes (pedido do dono 30/11/2026)
+            $clientes = $this->n->pdo->query('SELECT gestor_id, COUNT(*) FROM clientes GROUP BY gestor_id')->fetchAll(PDO::FETCH_KEY_PAIR);
+            $abertas = $this->n->pdo->query("SELECT t.responsavel_id, COUNT(*) FROM tarefas t JOIN status s ON s.id = t.status_id WHERE s.tipo != 'fechado' AND t.responsavel_id IS NOT NULL GROUP BY t.responsavel_id")->fetchAll(PDO::FETCH_KEY_PAIR);
+
+            return $this->tela($r, $u, 'equipe', ['usuarios' => $this->n->auth->listar(), 'qtdClientes' => $clientes, 'qtdAbertas' => $abertas]);
         }
 
         return $this->erro($r, 404, 'Página não encontrada', 'Esse endereço não existe.', $u);

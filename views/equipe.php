@@ -1,47 +1,89 @@
-<?php /** @var Request $r @var array $usuario @var array $usuarios */ $csrf = (string) $r->sessao->d['csrf']; $senhaMin = (int) rotina_config('senha_min'); ?>
-<h1>Equipe</h1>
+<?php
+/** @var Request $r @var array $usuario @var array $usuarios @var array $qtdClientes @var array $qtdAbertas */
+// Equipe em cartoes, uma pessoa por cartao (pedido do dono 30/11/2026): cada pessoa ativa tem a propria rotina.
+$csrf = (string) $r->sessao->d['csrf'];
+$senhaMin = (int) rotina_config('senha_min');
+$cores = ['#ec4899', '#3b82f6', '#14b8a6', '#f59e0b', '#8b5cf6', '#ef4444', '#22c55e', '#06b6d4'];
+$ativos = count(array_filter($usuarios, static fn (array $x): bool => (int) $x['ativo'] === 1));
+usort($usuarios, static fn (array $a, array $b): int => [(int) $b['ativo'], $a['papel'] !== 'admin', mb_strtolower((string) $a['nome'])] <=> [(int) $a['ativo'], $b['papel'] !== 'admin', mb_strtolower((string) $b['nome'])]);
+?>
+<header class="pagina-topo equipe-topo">
+  <div>
+    <h1>Equipe</h1>
+    <p class="muted"><?= count($usuarios) ?> pessoa(s) · <?= $ativos ?> com rotina ativa</p>
+  </div>
+</header>
 
-<details class="cartao novo-cliente" <?= count($usuarios) <= 1 ? 'open' : '' ?>>
-  <summary>+ Novo gestor</summary>
-  <form method="post" action="/equipe" class="grade-form">
-    <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
-    <label>Nome <input type="text" name="nome" maxlength="120" required></label>
-    <label>Login (ou e-mail) <input type="text" name="email" maxlength="120" autocapitalize="none" spellcheck="false" autocomplete="off" required></label>
-    <label>Senha inicial<?= $senhaMin > 1 ? ' (mínimo ' . $senhaMin . ')' : '' ?> <input type="password" name="senha" minlength="<?= $senhaMin ?>" autocomplete="new-password" required></label>
-    <button class="btn btn-primario" type="submit">Criar gestor</button>
-  </form>
-</details>
+<section class="equipe-grade" aria-label="Pessoas da equipe">
+  <?php foreach ($usuarios as $x):
+      $id = (int) $x['id'];
+      $ativo = (int) $x['ativo'] === 1;
+      $eu = $id === (int) $usuario['id'];
+      $nome = (string) $x['nome'];
+      $partes = preg_split('/\s+/', trim((string) preg_replace('/[^\p{L}\s]/u', '', $nome))) ?: [$nome];
+      $partes = array_values(array_filter($partes)) ?: ['?'];
+      $iniciais = mb_strtoupper(mb_substr($partes[0], 0, 1) . (count($partes) > 1 ? mb_substr((string) end($partes), 0, 1) : mb_substr($partes[0], 1, 1)));
+  ?>
+    <article class="membro<?= $ativo ? '' : ' is-inativo' ?>" data-agente-cor="<?= e($cores[$id % count($cores)]) ?>">
+      <div class="membro-topo">
+        <span class="membro-avatar" aria-hidden="true"><?= e($iniciais) ?></span>
+        <div class="membro-id">
+          <strong class="membro-nome"><?= e($nome) ?></strong>
+          <span class="membro-login">@<?= e((string) $x['email']) ?></span>
+        </div>
+        <span class="membro-papel <?= $x['papel'] === 'admin' ? 'is-admin' : '' ?>"><?= $x['papel'] === 'admin' ? 'Admin' : 'Gestor' ?></span>
+      </div>
 
-<div class="tabela-rolagem">
-  <table class="tabela">
-    <thead><tr><th>Nome</th><th>Login</th><th>Papel</th><th>Acesso</th><th>Nova senha</th></tr></thead>
-    <tbody>
-      <?php foreach ($usuarios as $x): ?>
-        <tr>
-          <td><?= e((string) $x['nome']) ?></td>
-          <td><?= e((string) $x['email']) ?></td>
-          <td><?= $x['papel'] === 'admin' ? 'Administrador' : 'Gestor' ?></td>
-          <td>
-            <?php if ((int) $x['id'] === (int) $usuario['id']): ?>
-              <span class="muted">Você</span>
-            <?php else: ?>
-              <form method="post" action="/equipe/<?= (int) $x['id'] ?>/ativo" class="linha-form">
-                <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
-                <input type="hidden" name="ativo" value="<?= (int) $x['ativo'] === 1 ? '0' : '1' ?>">
-                <span class="selo selo-<?= (int) $x['ativo'] === 1 ? 'ativo' : 'pausado' ?>"><?= (int) $x['ativo'] === 1 ? 'Ativo' : 'Desativado' ?></span>
-                <button class="btn btn-contorno" type="submit"><?= (int) $x['ativo'] === 1 ? 'Desativar' : 'Reativar' ?></button>
-              </form>
+      <div class="membro-status">
+        <?php if ($eu): ?><span class="membro-estado is-voce">● Você</span>
+        <?php elseif ($ativo): ?><span class="membro-estado">● Ativo</span>
+        <?php else: ?><span class="membro-estado is-off">● Desativado</span><?php endif; ?>
+      </div>
+
+      <dl class="membro-numeros">
+        <div><dt>Clientes</dt><dd><?= (int) ($qtdClientes[$id] ?? 0) ?></dd></div>
+        <div><dt>Pendentes</dt><dd><?= (int) ($qtdAbertas[$id] ?? 0) ?></dd></div>
+      </dl>
+
+      <div class="membro-acoes">
+        <?php if ($ativo): ?><a class="btn btn-primario btn-mini" href="/?gestor=<?= $id ?>">Ver rotina</a><?php endif; ?>
+        <details class="membro-editar">
+          <summary class="btn btn-contorno btn-mini"><span class="so-fechado">Editar</span><span class="so-aberto">Fechar</span></summary>
+          <form method="post" action="/equipe/<?= $id ?>/editar" class="membro-editar-form">
+            <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+            <label>Nome <input type="text" name="nome" value="<?= e($nome) ?>" maxlength="120" required></label>
+            <label>Login (ou e-mail) <input type="text" name="email" value="<?= e((string) $x['email']) ?>" maxlength="120" autocapitalize="none" spellcheck="false" autocomplete="off" data-sem-emoji required></label>
+            <?php if (!$eu): ?>
+            <label>Nível de acesso
+              <select name="papel"><option value="gestor"<?= $x['papel'] === 'gestor' ? ' selected' : '' ?>>Gestor</option><option value="admin"<?= $x['papel'] === 'admin' ? ' selected' : '' ?>>Administrador</option></select>
+            </label>
             <?php endif; ?>
-          </td>
-          <td>
-            <form method="post" action="/equipe/<?= (int) $x['id'] ?>/senha" class="linha-form">
-              <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
-              <input type="password" name="senha" minlength="<?= $senhaMin ?>" placeholder="<?= $senhaMin > 1 ? 'mín. ' . $senhaMin : 'nova senha' ?>" autocomplete="new-password" required aria-label="Nova senha de <?= e((string) $x['nome']) ?>">
-              <button class="btn btn-contorno" type="submit">Redefinir</button>
-            </form>
-          </td>
-        </tr>
-      <?php endforeach; ?>
-    </tbody>
-  </table>
-</div>
+            <label>Nova senha <small>(deixe em branco para manter)</small> <input type="password" name="senha" minlength="<?= $senhaMin ?>" autocomplete="new-password" data-sem-emoji></label>
+            <button class="btn btn-primario btn-mini" type="submit">Salvar</button>
+          </form>
+        </details>
+        <?php if (!$eu): ?>
+          <form method="post" action="/equipe/<?= $id ?>/ativo" class="membro-ativo">
+            <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+            <input type="hidden" name="ativo" value="<?= $ativo ? '0' : '1' ?>">
+            <button class="btn btn-mini <?= $ativo ? 'btn-perigo' : 'btn-contorno' ?>" type="submit" <?= $ativo ? 'data-confirmar="Desativar ' . e($nome) . '? A pessoa perde o acesso e a rotina dela para; os clientes ficam guardados."' : '' ?>><?= $ativo ? 'Desativar' : 'Reativar' ?></button>
+          </form>
+        <?php endif; ?>
+      </div>
+    </article>
+  <?php endforeach; ?>
+
+  <details class="membro membro-novo" <?= count($usuarios) <= 1 ? 'open' : '' ?>>
+    <summary class="membro-novo-botao"><span class="membro-novo-mais" aria-hidden="true">+</span><span>Adicionar pessoa</span><small>Cada pessoa ganha a própria rotina</small></summary>
+    <form method="post" action="/equipe" class="membro-novo-form">
+      <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+      <label>Nome <input type="text" name="nome" maxlength="120" required></label>
+      <label>Login (ou e-mail) <input type="text" name="email" maxlength="120" autocapitalize="none" spellcheck="false" autocomplete="off" data-sem-emoji required></label>
+      <label>Nível de acesso
+        <select name="papel"><option value="gestor" selected>Gestor</option><option value="admin">Administrador</option></select>
+      </label>
+      <label>Senha inicial<?= $senhaMin > 1 ? ' (mínimo ' . $senhaMin . ')' : '' ?> <input type="password" name="senha" minlength="<?= $senhaMin ?>" autocomplete="new-password" data-sem-emoji required></label>
+      <button class="btn btn-primario" type="submit">Adicionar</button>
+    </form>
+  </details>
+</section>

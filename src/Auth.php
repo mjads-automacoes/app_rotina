@@ -66,6 +66,49 @@ final class Auth
         $this->pdo->prepare('UPDATE usuarios SET ativo = ? WHERE id = ?')->execute([$ativo ? 1 : 0, $id]);
     }
 
+    /** Muda nome e login de quem ja existe (pedido do dono 30/11/2026). O login continua unico. */
+    public function editar(int $id, string $nome, string $email): void
+    {
+        $nome = trim($nome);
+        $email = strtolower(trim($email));
+
+        if ($nome === '' || mb_strlen($nome) > 120) {
+            throw new InvalidArgumentException('Informe o nome (até 120 caracteres).');
+        }
+
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false && !preg_match('/^[a-z0-9][a-z0-9._-]{2,59}$/', $email)) {
+            throw new InvalidArgumentException('Informe um login (3 a 60 letras, números, ponto, traço ou sublinhado) ou um e-mail válido.');
+        }
+
+        $existe = $this->pdo->prepare('SELECT 1 FROM usuarios WHERE email = ? AND id != ?');
+        $existe->execute([$email, $id]);
+
+        if ($existe->fetchColumn()) {
+            throw new InvalidArgumentException('Esse login já é de outra pessoa.');
+        }
+
+        $this->pdo->prepare('UPDATE usuarios SET nome = ?, email = ? WHERE id = ?')->execute([$nome, $email, $id]);
+    }
+
+    /** Nivel de acesso (admin ou gestor). Nunca deixa o sistema sem um administrador ativo. */
+    public function definirPapel(int $id, string $papel): void
+    {
+        if (!in_array($papel, ['admin', 'gestor'], true)) {
+            throw new InvalidArgumentException('Nível de acesso inválido.');
+        }
+
+        if ($papel === 'gestor') {
+            $outros = $this->pdo->prepare("SELECT COUNT(*) FROM usuarios WHERE papel = 'admin' AND ativo = 1 AND id != ?");
+            $outros->execute([$id]);
+
+            if ((int) $outros->fetchColumn() === 0) {
+                throw new InvalidArgumentException('Precisa ficar pelo menos um administrador ativo.');
+            }
+        }
+
+        $this->pdo->prepare('UPDATE usuarios SET papel = ? WHERE id = ?')->execute([$papel, $id]);
+    }
+
     public function trocarSenha(int $id, string $nova): void
     {
         $this->validarSenha($nova);

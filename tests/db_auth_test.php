@@ -120,3 +120,19 @@ t('migracao v4: kanban de clientes (pausado vira alerta) sem apagar notas nem ta
     $pdo->exec('DELETE FROM clientes');
     eq(0, (int) $pdo->query('SELECT COUNT(*) FROM cliente_notas')->fetchColumn(), 'cascata continua valendo');
 });
+
+t('equipe: editar nome e login (unico) e escolher o nivel de acesso, sem ficar sem administrador', function (): void {
+    $auth = new Auth(banco_teste());
+    $adm = $auth->criar('Dono', 'admin', 'senhaforte1', 'admin');
+    $ana = $auth->criar('Ana', 'ana', 'senhaforte1', 'gestor');
+    $auth->editar($ana, ' Ana Souza ', 'Ana.Souza');
+    eq(['Ana Souza', 'ana.souza'], [$auth->buscar($ana)['nome'], $auth->buscar($ana)['email']]);
+    lanca(fn () => $auth->editar($ana, 'Ana', 'admin'), 'outra pessoa');
+    lanca(fn () => $auth->editar($ana, '', 'ana2'), 'nome');
+    lanca(fn () => $auth->definirPapel($adm, 'gestor'), 'pelo menos um administrador');
+    $auth->definirPapel($ana, 'admin');
+    eq('admin', $auth->buscar($ana)['papel']);
+    $auth->definirPapel($adm, 'gestor');
+    eq('gestor', $auth->buscar($adm)['papel'], 'com outro admin ativo, pode virar gestor');
+    lanca(fn () => $auth->definirPapel($ana, 'chefe'), 'inválido');
+});

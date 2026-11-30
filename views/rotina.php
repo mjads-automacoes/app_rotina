@@ -8,7 +8,7 @@
         <label class="sr-only" for="rotinaGestor">Gestor</label>
         <select id="rotinaGestor" class="campo-curto">
           <?php foreach ($gestores as $g): ?>
-            <option value="<?= (int) $g['id'] ?>" <?= (int) $g['id'] === (int) $usuario['id'] ? 'selected' : '' ?>><?= e((string) $g['nome']) ?></option>
+            <option value="<?= (int) $g['id'] ?>" <?= (int) $g['id'] === (int) ($r->query['gestor'] ?? $usuario['id']) ? 'selected' : '' ?>><?= e((string) $g['nome']) ?></option>
           <?php endforeach; ?>
         </select>
       <?php endif; ?>
