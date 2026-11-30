@@ -68,7 +68,7 @@
       sujo = false;
       mostrar("Salvando…", "is-salvando");
       try {
-        const r = await chamar("POST", form.dataset.autosalvar, dados());
+        const r = await chamar("POST", form.dataset.autosalvar, dados(), { silencioso: true });
         mostrar("✓ Salvo", "is-salvo");
         avisarRotina();
         const nome = r.cliente && r.cliente.nome;
@@ -307,15 +307,61 @@
   });
 
   // JSON em ambos os sentidos; devolve o corpo ou lanca Error com a mensagem do servidor
-  async function chamar(metodo, url, corpo) {
+  // opcoes.silencioso: sem a engrenagem (atualizacao automatica da Rotina, salvamento automatico da ficha)
+  async function chamar(metodo, url, corpo, extra) {
     const opcoes = { method: metodo, headers: { Accept: "application/json", "X-CSRF-Token": csrf }, credentials: "same-origin" };
     if (corpo !== undefined) { opcoes.headers["Content-Type"] = "application/json"; opcoes.body = JSON.stringify(corpo); }
-    const resposta = await fetch(url, opcoes);
-    if (resposta.status === 401) { window.location.href = "/login"; throw new Error("Sessão expirada."); }
-    const json = await resposta.json().catch(() => null);
-    if (!json || json.ok !== true) throw new Error((json && json.message) || "Não foi possível concluir.");
-    return json;
+    const fim = extra && extra.silencioso ? () => {} : carregando();
+    try {
+      const resposta = await fetch(url, opcoes);
+      if (resposta.status === 401) { window.location.href = "/login"; throw new Error("Sessão expirada."); }
+      const json = await resposta.json().catch(() => null);
+      if (!json || json.ok !== true) throw new Error((json && json.message) || "Não foi possível concluir.");
+      return json;
+    } finally {
+      fim();
+    }
   }
+
+  // ---- engrenagem girando enquanto algo carrega (pedido do dono 30/11/2026)
+  // aparece so se demorar mais que um instante (sem piscar em acao rapida); varias acoes juntas = uma engrenagem
+  let pendentesCarga = 0;
+  let esperaCarga = null;
+  let telaCarga = null;
+  function mostrarCarga(sim) {
+    if (sim && !telaCarga) {
+      telaCarga = el("div", { class: "carregando", role: "status", "aria-live": "polite" }, [el("span", { class: "carregando-caixa" })]);
+      telaCarga.firstChild.innerHTML = '<svg class="engrenagem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="carregando-texto">Carregando…</span>';
+      document.body.append(telaCarga);
+    }
+    if (telaCarga) telaCarga.classList.toggle("is-visivel", sim);
+  }
+  function carregando(atraso) {
+    pendentesCarga++;
+    if (pendentesCarga === 1) { clearTimeout(esperaCarga); esperaCarga = setTimeout(() => mostrarCarga(true), atraso == null ? 300 : atraso); }
+    let feito = false;
+    return () => {
+      if (feito) return;
+      feito = true;
+      pendentesCarga = Math.max(0, pendentesCarga - 1);
+      if (pendentesCarga === 0) { clearTimeout(esperaCarga); mostrarCarga(false); }
+    };
+  }
+  // formulario que recarrega a pagina (Conectar, Importar, Gerar chave...) e link para outra tela: engrenagem ate a proxima abrir
+  document.addEventListener("submit", (ev) => {
+    const f = ev.target;
+    if (ev.defaultPrevented || f.hasAttribute("data-autosalvar") || f.method.toLowerCase() === "dialog" || f.target === "_blank") return;
+    setTimeout(() => { if (!ev.defaultPrevented) carregando(150); }, 0);
+  });
+  document.addEventListener("click", (ev) => {
+    const a = ev.target.closest("a[href]");
+    if (!a || ev.defaultPrevented || ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey || a.target === "_blank" || a.hasAttribute("download")) return;
+    const url = new URL(a.href, location.href);
+    if (url.origin !== location.origin && !a.href.includes("/integracoes/google/autorizar")) return;
+    if (url.pathname === location.pathname && url.search === location.search && url.hash) return; // so ancora
+    setTimeout(() => { if (!ev.defaultPrevented) carregando(400); }, 0);
+  });
+  window.addEventListener("pageshow", () => { pendentesCarga = 0; clearTimeout(esperaCarga); mostrarCarga(false); }); // voltar do historico
 
   const dataBR = (iso) => (iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) : "");
   const iniciais = (nome) => (nome || "?").trim().slice(0, 2).toUpperCase();
@@ -620,5 +666,5 @@
     }
   });
 
-  window.Rotina = { el, toast, chamar, dataBR, iniciais, confirmar, selecao };
+  window.Rotina = { el, toast, chamar, dataBR, iniciais, confirmar, selecao, carregando };
 })();

@@ -83,7 +83,7 @@
     // uma acao feita enquanto a rotina carregava torna a resposta velha: descarta para nao desfazer o clique
     const versao = state.versao;
     try {
-      const dados = await chamar("GET", "/api/rotina?data=" + encodeURIComponent(raiz.dataset.hoje) + gestor);
+      const dados = await chamar("GET", "/api/rotina?data=" + encodeURIComponent(raiz.dataset.hoje) + gestor, undefined, { silencioso: silencioso });
       if (state.pendentes > 0 || versao !== state.versao) return;
       const primeira = state.dados === null;
       state.dados = dados;
