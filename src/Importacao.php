@@ -68,6 +68,34 @@ final class Importacao
         return $token;
     }
 
+    /** Cifra um segredo com a chave do servidor (AES-256-GCM); tambem usado nas chaves dos agentes (Mcp). */
+    public function cifrar(string $texto): string
+    {
+        $iv = random_bytes(12);
+        $tag = '';
+        $cifrado = openssl_encrypt($texto, 'aes-256-gcm', $this->chaveBinaria(), OPENSSL_RAW_DATA, $iv, $tag);
+
+        if ($cifrado === false) {
+            throw new RuntimeException('Não foi possível proteger o segredo.');
+        }
+
+        return base64_encode($iv . $tag . $cifrado);
+    }
+
+    /** O contrario de cifrar(); null se nao der para ler (outra chave do servidor, dado corrompido). */
+    public function decifrar(string $guardado): ?string
+    {
+        $b = base64_decode($guardado, true);
+
+        if ($b === false || strlen($b) < 29) {
+            return null;
+        }
+
+        $texto = openssl_decrypt(substr($b, 28), 'aes-256-gcm', $this->chaveBinaria(), OPENSSL_RAW_DATA, substr($b, 0, 12), substr($b, 12, 16));
+
+        return $texto === false ? null : $texto;
+    }
+
     private function chaveBinaria(): string
     {
         if ($this->chave === null || $this->chave === '') {

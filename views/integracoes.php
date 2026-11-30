@@ -98,8 +98,8 @@ $admin = $usuario['papel'] === 'admin';
     <?php endif; ?>
 
     <ul class="mcp-agentes">
-      <?php foreach ($agentesMcp as $a): $pers = $personagens[$a['agente']] ?? ['avatar' => '🤖', 'cor' => '#8f99a3']; ?>
-        <li class="mcp-agente" data-agente-cor="<?= e($pers['cor']) ?>">
+      <?php foreach ($agentesMcp as $a): $pers = $personagens[$a['agente']] ?? ($a['agente'] === Mcp::ESCRITORIO ? ['avatar' => '🏢', 'cor' => '#ff8a3d'] : ['avatar' => '🤖', 'cor' => '#8f99a3']); ?>
+        <li class="mcp-agente<?= $a['agente'] === Mcp::ESCRITORIO ? ' mcp-geral' : '' ?>" data-agente-cor="<?= e($pers['cor']) ?>">
           <span class="mcp-avatar" aria-hidden="true"><?= e($pers['avatar']) ?></span>
           <span class="mcp-info">
             <strong><?= e($a['nome']) ?></strong>
@@ -108,6 +108,7 @@ $admin = $usuario['papel'] === 'admin';
             <?php else: ?>
               <small class="muted">Sem chave</small>
             <?php endif; ?>
+            <?php if ($a['agente'] === Mcp::ESCRITORIO): ?><small class="muted">Vê os pedidos de todos os agentes e cuida das chaves deles.</small><?php endif; ?>
           </span>
           <span class="selo <?= $a['ativa'] && $a['ultimo_uso'] ? 'selo-ativo' : '' ?>"><?= $a['ativa'] ? ($a['ultimo_uso'] ? 'Conectado' : 'Aguardando') : 'Desligado' ?></span>
           <form method="post" action="/integracoes/agentes/<?= e($a['agente']) ?>/chave">

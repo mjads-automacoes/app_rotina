@@ -1337,3 +1337,5 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .mcp-info { display: grid; flex: 1 1 auto; min-width: 0; }
 .mcp-info small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 700px) { .mcp-agente { flex-wrap: wrap; } .mcp-info { flex-basis: calc(100% - 50px); } }
+.mcp-agente.mcp-geral { background: color-mix(in srgb, var(--cor) 8%, var(--panel)); }
+.mcp-agente.mcp-geral .mcp-info { gap: 1px; }

@@ -8,13 +8,28 @@ declare(strict_types=1);
  * admin em Integracoes; a Rotina guarda so o hash. O agente so ve e mexe nos pedidos feitos a ele.
  * Regras do dono que valem aqui: nada vai ao ar sem humano (a entrega vai para "Para aprovacao"),
  * nunca inventar dado do cliente, tokens de plataformas ficam no OpenClaw/servidor, nunca na Rotina.
+ * Chave geral do Escritorio (pedido do dono 30/11/2026): ve e mexe nos pedidos de todos os agentes e, pelo MCP,
+ * lista, le, gera, troca e revoga as chaves dos agentes. Por isso a chave tambem fica guardada cifrada.
  */
 final class Mcp
 {
     public const VERSOES = ['2025-06-18', '2025-03-26', '2024-11-05'];
+    public const ESCRITORIO = 'escritorio';
 
-    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes)
+    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre)
     {
+    }
+
+    /** Quem pode ter chave: a chave geral do Escritorio e cada agente da especificacao. */
+    private function donos(): array
+    {
+        $r = [self::ESCRITORIO => 'Escritório (chave geral)'];
+
+        foreach ($this->pedidos->esquema()['agents'] as $id => $a) {
+            $r[$id] = (string) ($a['label'] ?? $id);
+        }
+
+        return $r;
     }
 
     // ---------- chaves dos agentes ----------
@@ -24,8 +39,8 @@ final class Mcp
     {
         $r = [];
 
-        foreach ($this->pedidos->esquema()['agents'] as $id => $a) {
-            $r[$id] = ['agente' => $id, 'nome' => (string) ($a['label'] ?? $id), 'ativa' => false, 'prefixo' => '', 'criada_em' => null, 'ultimo_uso' => null];
+        foreach ($this->donos() as $id => $nome) {
+            $r[$id] = ['agente' => $id, 'nome' => $nome, 'ativa' => false, 'prefixo' => '', 'criada_em' => null, 'ultimo_uso' => null];
         }
 
         foreach ($this->pdo->query('SELECT * FROM agente_chaves WHERE revogada_em IS NULL')->fetchAll() as $c) {
@@ -48,8 +63,8 @@ final class Mcp
 
         try {
             $this->pdo->prepare('UPDATE agente_chaves SET revogada_em = ? WHERE agente = ? AND revogada_em IS NULL')->execute([$agora, $agente]);
-            $this->pdo->prepare('INSERT INTO agente_chaves (agente, prefixo, hash, criado_por, criado_em) VALUES (?, ?, ?, ?, ?)')
-                ->execute([$agente, substr($chave, 0, 8) . '…' . substr($chave, -4), hash('sha256', $chave), $actor['id'] ?? null, $agora]);
+            $this->pdo->prepare('INSERT INTO agente_chaves (agente, prefixo, hash, cifrada, criado_por, criado_em) VALUES (?, ?, ?, ?, ?, ?)')
+                ->execute([$agente, substr($chave, 0, 8) . '…' . substr($chave, -4), hash('sha256', $chave), $this->cofre->cifrar($chave), $actor['id'] ?? null, $agora]);
             $this->pdo->commit();
         } catch (Throwable $e) {
             $this->pdo->rollBack();
@@ -64,6 +79,16 @@ final class Mcp
         $this->exigirAdmin($actor);
         $this->exigirAgente($agente);
         $this->pdo->prepare('UPDATE agente_chaves SET revogada_em = ? WHERE agente = ? AND revogada_em IS NULL')->execute([date(DATE_ATOM), $agente]);
+    }
+
+    /** A chave ativa do agente, por extenso (so para a chave geral do Escritorio); null se nao houver ou for de antes da v14. */
+    public function lerChave(string $agente): ?string
+    {
+        $st = $this->pdo->prepare('SELECT cifrada FROM agente_chaves WHERE agente = ? AND revogada_em IS NULL ORDER BY id DESC LIMIT 1');
+        $st->execute([$agente]);
+        $cifrada = (string) ($st->fetchColumn() ?: '');
+
+        return $cifrada === '' ? null : $this->cofre->decifrar($cifrada);
     }
 
     /** Agente dono da chave do cabecalho "Authorization: Bearer ...", ou null. */
@@ -103,7 +128,7 @@ final class Mcp
             $resultado = match ($msg['method']) {
                 'initialize' => $this->inicializar($params, $agente),
                 'ping' => new stdClass(),
-                'tools/list' => ['tools' => $this->ferramentas()],
+                'tools/list' => ['tools' => $this->ferramentas($agente)],
                 'tools/call' => $this->chamar($params, $agente),
                 default => str_starts_with($msg['method'], 'notifications/') ? null : throw new BadMethodCallException('Método não suportado: ' . $msg['method']),
             };
@@ -126,13 +151,16 @@ final class Mcp
     private function inicializar(array $params, string $agente): array
     {
         $pedida = (string) ($params['protocolVersion'] ?? '');
-        $nome = $this->pedidos->esquema()['agents'][$agente]['label'] ?? $agente;
+        $nome = $this->donos()[$agente] ?? $agente;
+        $geral = $agente === self::ESCRITORIO
+            ? 'Esta é a chave geral do Escritório: você vê e mexe nos pedidos de todos os agentes (use o campo "agente" em listar_pedidos para filtrar) e cuida das chaves deles com listar_chaves, gerar_chave e revogar_chave. Nunca mostre as chaves fora da configuração dos agentes. '
+            : '';
 
         return [
             'protocolVersion' => in_array($pedida, self::VERSOES, true) ? $pedida : self::VERSOES[0],
             'capabilities' => ['tools' => ['listChanged' => false]],
             'serverInfo' => ['name' => 'rotina', 'title' => 'Rotina (pedidos aos agentes)', 'version' => '1.0.0'],
-            'instructions' => "Você é o agente \"{$nome}\" da Rotina. Use listar_pedidos para ver a sua fila e ler_pedido antes de trabalhar. "
+            'instructions' => "Você é o agente \"{$nome}\" da Rotina. {$geral}Use listar_pedidos para ver a sua fila e ler_pedido antes de trabalhar. "
                 . 'Marque comecar_pedido ao iniciar. Se faltar algum dado, use perguntar (nunca invente dado do cliente). '
                 . 'Ao terminar, use entregar: a entrega vai para aprovação da equipe; nada vai ao ar sem um humano aprovar '
                 . '(campanhas sempre em rascunho ou pausadas). Nunca imite fachada, equipe ou trabalho real do cliente com IA. '
@@ -140,13 +168,31 @@ final class Mcp
         ];
     }
 
-    private function ferramentas(): array
+    private function ferramentas(string $agente): array
     {
         $idPedido = ['pedido' => ['type' => 'string', 'description' => 'Código do pedido (ex.: PED-000123) ou o número.']];
+        $geral = $agente === self::ESCRITORIO;
+        $agentes = array_values(array_diff(array_keys($this->donos()), [self::ESCRITORIO]));
+        $soAgente = ['type' => 'object', 'properties' => ['agente' => ['type' => 'string', 'enum' => $agentes]], 'required' => ['agente']];
+        $extras = $geral ? [
+            ['name' => 'listar_chaves', 'title' => 'Listar chaves dos agentes', 'description' => 'Situação e a chave por extenso de cada agente (para configurar o agente no OpenClaw).',
+                'inputSchema' => ['type' => 'object', 'properties' => new stdClass()], 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'gerar_chave', 'title' => 'Gerar ou trocar chave', 'description' => 'Cria uma chave nova para o agente. A anterior para de funcionar na hora.',
+                'inputSchema' => $soAgente],
+            ['name' => 'revogar_chave', 'title' => 'Revogar chave', 'description' => 'Corta o acesso do agente (fica sem chave).',
+                'inputSchema' => $soAgente, 'annotations' => ['destructiveHint' => true]],
+        ] : [];
+
+        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), ...$extras];
+    }
+
+    private function ferramentasPedidos(array $idPedido, bool $geral, array $agentes): array
+    {
+        $filtroAgente = $geral ? ['agente' => ['type' => 'string', 'enum' => $agentes, 'description' => 'Só os pedidos deste agente.']] : [];
 
         return [
-            ['name' => 'listar_pedidos', 'title' => 'Listar meus pedidos', 'description' => 'Lista os pedidos feitos a este agente. Por padrão só os abertos (a fazer, fazendo, falta informação, ajuste, para aprovação).',
-                'inputSchema' => ['type' => 'object', 'properties' => [
+            ['name' => 'listar_pedidos', 'title' => 'Listar meus pedidos', 'description' => ($geral ? 'Lista os pedidos de todos os agentes.' : 'Lista os pedidos feitos a este agente.') . ' Por padrão só os abertos (a fazer, fazendo, falta informação, ajuste, para aprovação).',
+                'inputSchema' => ['type' => 'object', 'properties' => $filtroAgente + [
                     'status' => ['type' => 'string', 'enum' => array_keys(Pedidos::STATUS), 'description' => 'Filtra por um status.'],
                     'incluir_encerrados' => ['type' => 'boolean', 'description' => 'Inclui concluídos e cancelados.'],
                 ]], 'annotations' => ['readOnlyHint' => true]],
@@ -170,15 +216,28 @@ final class Mcp
     private function chamar(array $params, string $agente): array
     {
         $args = is_array($params['arguments'] ?? null) ? $params['arguments'] : [];
-        $nome = $this->pedidos->esquema()['agents'][$agente]['label'] ?? $agente;
+        $geral = $agente === self::ESCRITORIO;
+        $ferramenta = (string) ($params['name'] ?? '');
+
+        if (!$geral && in_array($ferramenta, ['listar_chaves', 'gerar_chave', 'revogar_chave'], true)) {
+            $ferramenta = '?';
+        }
 
         try {
-            $dados = match ((string) ($params['name'] ?? '')) {
+            $dados = match ($ferramenta) {
                 'listar_pedidos' => $this->listar($agente, $args),
                 'ler_pedido' => $this->ler($agente, $args),
-                'comecar_pedido' => $this->acao($agente, $args, fn (int $id) => $this->pedidos->agenteStatus($id, 'fazendo', $nome, (string) ($args['mensagem'] ?? ''))),
-                'perguntar' => $this->acao($agente, $args, fn (int $id) => $this->pedidos->agentePerguntar($id, (string) ($args['pergunta'] ?? ''), $nome)),
-                'entregar' => $this->acao($agente, $args, fn (int $id) => ['versao' => $this->pedidos->agenteEntregar($id, $args, $nome)]),
+                'comecar_pedido' => $this->acao($agente, $args, fn (int $id, string $nome) => $this->pedidos->agenteStatus($id, 'fazendo', $nome, (string) ($args['mensagem'] ?? ''))),
+                'perguntar' => $this->acao($agente, $args, fn (int $id, string $nome) => $this->pedidos->agentePerguntar($id, (string) ($args['pergunta'] ?? ''), $nome)),
+                'entregar' => $this->acao($agente, $args, fn (int $id, string $nome) => ['versao' => $this->pedidos->agenteEntregar($id, $args, $nome)]),
+                'listar_chaves' => ['chaves' => array_map(fn (array $c): array => $c + ['chave' => $c['ativa'] ? $this->lerChave($c['agente']) : null],
+                    array_values(array_filter($this->chaves(), static fn (array $c): bool => $c['agente'] !== self::ESCRITORIO)))],
+                'gerar_chave' => ['agente' => $this->agenteDosArgs($args), 'chave' => $this->gerarChave(Nucleo::sistema(), $this->agenteDosArgs($args))],
+                'revogar_chave' => (function () use ($args): array {
+                    $this->revogar(Nucleo::sistema(), $this->agenteDosArgs($args));
+
+                    return ['ok' => true, 'agente' => $this->agenteDosArgs($args), 'ativa' => false];
+                })(),
                 default => throw new InvalidArgumentException('Ferramenta desconhecida: ' . (string) ($params['name'] ?? '')),
             };
         } catch (InvalidArgumentException | RuntimeException $e) {
@@ -190,9 +249,9 @@ final class Mcp
 
     private function listar(string $agente, array $args): array
     {
-        $f = ['agente' => $agente, 'status' => (string) ($args['status'] ?? ''), 'abertos' => empty($args['incluir_encerrados']) && ($args['status'] ?? '') === ''];
+        $f = ['agente' => $agente === self::ESCRITORIO ? (string) ($args['agente'] ?? '') : $agente, 'status' => (string) ($args['status'] ?? ''), 'abertos' => empty($args['incluir_encerrados']) && ($args['status'] ?? '') === ''];
         $lista = array_map(static fn (array $p): array => [
-            'pedido' => $p['codigo'], 'tipo' => $p['tipo_nome'], 'cliente' => $p['cliente_nome'], 'status' => $p['status'], 'status_nome' => $p['status_nome'],
+            'pedido' => $p['codigo'], 'agente' => $p['agente'], 'tipo' => $p['tipo_nome'], 'cliente' => $p['cliente_nome'], 'status' => $p['status'], 'status_nome' => $p['status_nome'],
             'prioridade' => $p['prioridade'], 'prazo' => $p['prazo'], 'versao' => (int) $p['versao'], 'atualizado_em' => $p['atualizado_em'],
         ], $this->pedidos->listar(Nucleo::sistema(), $f));
 
@@ -222,7 +281,12 @@ final class Mcp
     private function acao(string $agente, array $args, callable $fazer): array
     {
         $id = $this->idDoAgente($agente, $args);
-        $extra = $fazer($id);
+        $st = $this->pdo->prepare('SELECT agente FROM pedidos WHERE id = ?');
+        $st->execute([$id]);
+        $dono = (string) $st->fetchColumn();
+        // quem aparece na linha do tempo: o agente do pedido (e "pelo Escritorio" quando foi a chave geral)
+        $nome = ($this->donos()[$dono] ?? $dono) . ($agente === self::ESCRITORIO ? ' (pelo Escritório)' : '');
+        $extra = $fazer($id, $nome);
         $p = $this->pedidos->obter(Nucleo::sistema(), $id);
 
         return ['ok' => true, 'pedido' => $p['codigo'], 'status' => $p['status'], 'status_nome' => $p['status_nome']] + (is_array($extra) ? $extra : []);
@@ -236,7 +300,9 @@ final class Mcp
         $st = $this->pdo->prepare('SELECT agente FROM pedidos WHERE id = ?');
         $st->execute([$id]);
 
-        if ($id === 0 || $st->fetchColumn() !== $agente) {
+        $dono = $st->fetchColumn();
+
+        if ($id === 0 || $dono === false || ($agente !== self::ESCRITORIO && $dono !== $agente)) {
             throw new RuntimeException('Pedido não encontrado: ' . ($ref !== '' ? $ref : '(vazio)') . '.');
         }
 
@@ -250,9 +316,21 @@ final class Mcp
         }
     }
 
+    /** Agente alvo das ferramentas de chave do Escritorio (nunca a propria chave geral: essa so o admin, na tela). */
+    private function agenteDosArgs(array $args): string
+    {
+        $a = (string) ($args['agente'] ?? '');
+
+        if ($a === self::ESCRITORIO || !isset($this->pedidos->esquema()['agents'][$a])) {
+            throw new InvalidArgumentException('Agente inválido. Use: ' . implode(', ', array_keys($this->pedidos->esquema()['agents'])) . '.');
+        }
+
+        return $a;
+    }
+
     private function exigirAgente(string $agente): void
     {
-        if (!isset($this->pedidos->esquema()['agents'][$agente])) {
+        if (!isset($this->donos()[$agente])) {
             throw new InvalidArgumentException('Agente inválido.');
         }
     }

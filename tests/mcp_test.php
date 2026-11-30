@@ -67,3 +67,32 @@ t('mcp: o agente so ve os proprios pedidos; comeca, pergunta e entrega para apro
     $entrega = end($p['eventos']);
     eq(['Criativos', 'entrega', [['nome' => 'Arte', 'url' => 'https://drive.google.com/x']], []], [$entrega['autor'], $entrega['tipo'], $entrega['dados']['arquivos'], $entrega['dados']['links']]);
 });
+
+t('mcp: chave geral do Escritorio ve os pedidos de todos e le, gera, troca e revoga as chaves dos agentes', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $cli = $n->clientes->criar($ana, ['nome' => 'OFICINA']);
+    $arte = pedido_de_teste($n, $ana, 'criativos', 'imagem', $cli);
+    $post = pedido_de_teste($n, $ana, 'social_media', 'outro', $cli);
+    $geral = $n->mcp->gerarChave($admin, Mcp::ESCRITORIO);
+    eq(Mcp::ESCRITORIO, $n->mcp->autenticar('Bearer ' . $geral));
+    eq(Mcp::ESCRITORIO, $n->mcp->chaves()[0]['agente'], 'Escritorio aparece primeiro na tela');
+    $nomes = array_column($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], Mcp::ESCRITORIO)['result']['tools'], 'name');
+    ok(in_array('listar_chaves', $nomes, true) && in_array('gerar_chave', $nomes, true) && in_array('revogar_chave', $nomes, true), 'ferramentas de chave');
+    ok(!in_array('listar_chaves', array_column($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], 'criativos')['result']['tools'], 'name'), true), 'agente comum nao ve as de chave');
+    ok(mcp_chamar($n, 'criativos', 'listar_chaves')['isError'] ?? false, 'agente comum nao lista chaves');
+
+    eq(2, mcp_chamar($n, Mcp::ESCRITORIO, 'listar_pedidos')['structuredContent']['total'], 've os pedidos de todos');
+    eq([Pedidos::codigo($post)], array_column(mcp_chamar($n, Mcp::ESCRITORIO, 'listar_pedidos', ['agente' => 'social_media'])['structuredContent']['pedidos'], 'pedido'));
+    mcp_chamar($n, Mcp::ESCRITORIO, 'comecar_pedido', ['pedido' => Pedidos::codigo($arte)]);
+    $p = $n->pedidos->obter($ana, $arte);
+    eq(['fazendo', 'Criativos (pelo Escritório)'], [$p['status'], end($p['eventos'])['autor']]);
+
+    $nova = mcp_chamar($n, Mcp::ESCRITORIO, 'gerar_chave', ['agente' => 'dev_sites'])['structuredContent']['chave'];
+    eq('dev_sites', $n->mcp->autenticar('Bearer ' . $nova));
+    $lista = array_column(mcp_chamar($n, Mcp::ESCRITORIO, 'listar_chaves')['structuredContent']['chaves'], null, 'agente');
+    eq([$nova, null], [$lista['dev_sites']['chave'], $lista['criativos']['chave']], 'le a chave ativa por extenso');
+    ok(!isset($lista[Mcp::ESCRITORIO]), 'a chave geral nao aparece na lista');
+    ok(mcp_chamar($n, Mcp::ESCRITORIO, 'gerar_chave', ['agente' => Mcp::ESCRITORIO])['isError'] ?? false, 'nao troca a propria chave geral pelo MCP');
+    mcp_chamar($n, Mcp::ESCRITORIO, 'revogar_chave', ['agente' => 'dev_sites']);
+    eq(null, $n->mcp->autenticar('Bearer ' . $nova), 'revogada pelo Escritorio');
+});

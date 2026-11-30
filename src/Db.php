@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 13;
+    public const VERSAO = 14;
 
     public static function open(string $caminho): PDO
     {
@@ -103,6 +103,10 @@ final class Db
                 self::v13($pdo);
             }
 
+            if ($atual < 14) {
+                self::v14($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -112,6 +116,14 @@ final class Db
         }
 
         $pdo->exec('PRAGMA foreign_keys = ON');
+    }
+
+    /** v14 (30/11/2026): chave do agente tambem guardada cifrada, para a chave geral do Escritorio conseguir ler as dos agentes. */
+    private static function v14(PDO $pdo): void
+    {
+        if (!in_array('cifrada', array_column($pdo->query('PRAGMA table_info(agente_chaves)')->fetchAll(), 'name'), true)) {
+            $pdo->exec("ALTER TABLE agente_chaves ADD COLUMN cifrada TEXT NOT NULL DEFAULT ''");
+        }
     }
 
     /** v13 (30/11/2026): chaves dos agentes do OpenClaw para o MCP (/mcp). Guarda so o hash; uma chave ativa por agente. */

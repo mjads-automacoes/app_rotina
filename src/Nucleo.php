@@ -26,7 +26,7 @@ final class Nucleo
         $this->rotina = new Rotina($pdo, $this->tarefas, $this->automacoes);
         $this->importacao = new Importacao($pdo, $this->clientes);
         $this->pedidos = new Pedidos($pdo, $this->clientes);
-        $this->mcp = new Mcp($pdo, $this->pedidos, $this->clientes);
+        $this->mcp = new Mcp($pdo, $this->pedidos, $this->clientes, $this->importacao);
     }
 
     public static function montar(PDO $pdo): self
