@@ -433,6 +433,13 @@ final class App
                 return Response::redirect('/integracoes');
             }
 
+            if ($caminho === '/integracoes/limpar-teste') {
+                $total = $imp->limparClientesDeTeste($u, $this->n);
+                $this->flash($r, 'ok', $total . ' cliente(s) de teste removido(s). Ficaram só os do ClickUp.');
+
+                return Response::redirect('/integracoes');
+            }
+
             if ($caminho === '/integracoes/executar') {
                 $res = $imp->importar($u, (string) ($r->post['lista_id'] ?? ''), ['gestor_id' => $r->post['gestor_id'] ?? null]);
                 $this->flash($r, 'ok', 'Importação concluída: ' . $res['criados'] . ' cliente(s) novo(s), ' . $res['atualizados'] . ' atualizado(s) e ' . $res['notas'] . ' nota(s).' . ($u['papel'] === 'admin' && $res['criados'] > 0 ? ' Designe o gestor de cada cliente na ficha dele.' : ''));
@@ -469,7 +476,7 @@ final class App
         }
 
         return $this->tela($r, $u, 'integracoes', ['conectado' => $imp->temToken(), 'listas' => $listas, 'erro' => $erro, 'gestores' => $u['papel'] === 'admin' ? $this->gestores() : [],
-            'importou' => $imp->jaImportou(), 'agentesMcp' => $u['papel'] === 'admin' ? $this->n->mcp->chaves() : [], 'chaveNova' => $chaveNova, 'personagens' => Pedidos::PERSONAGENS]);
+            'importou' => $imp->jaImportou(), 'deTeste' => $u['papel'] === 'admin' && $imp->jaImportou() ? $imp->clientesForaDoClickup() : [], 'agentesMcp' => $u['papel'] === 'admin' ? $this->n->mcp->chaves() : [], 'chaveNova' => $chaveNova, 'personagens' => Pedidos::PERSONAGENS]);
     }
 
     private function equipe(Request $r, string $caminho, array $u): Response

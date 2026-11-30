@@ -32,6 +32,38 @@ final class Importacao
         return (bool) $this->pdo->query("SELECT 1 FROM clientes WHERE clickup_id IS NOT NULL AND clickup_id != '' LIMIT 1")->fetchColumn();
     }
 
+    /** Clientes que nao vieram do ClickUp (os de teste), para a limpeza em Integracoes. */
+    public function clientesForaDoClickup(): array
+    {
+        return $this->pdo->query("SELECT id, nome FROM clientes WHERE clickup_id IS NULL OR clickup_id = '' ORDER BY nome COLLATE NOCASE")->fetchAll();
+    }
+
+    /**
+     * Deixa so os clientes importados do ClickUp (pedido do dono 30/11/2026): apaga os dados de exemplo inteiros
+     * (clientes, tarefas e automacao de exemplo) e os demais clientes sem ClickUp (tarefas abertas vao junto,
+     * concluidas ficam no historico). O exemplo nao e recarregado depois. So admin, e so depois de ter importado.
+     */
+    public function limparClientesDeTeste(array $actor, Nucleo $n): int
+    {
+        if ($actor['papel'] !== 'admin') {
+            throw new AcessoNegado('Só o administrador remove clientes de teste.');
+        }
+
+        if (!$this->jaImportou()) {
+            throw new InvalidArgumentException('Importe os clientes do ClickUp antes de limpar os de teste.');
+        }
+
+        $total = Demo::apagar($n, true);
+        $this->pdo->exec("INSERT OR REPLACE INTO meta (chave, valor) VALUES ('demo_desligado', '1')");
+
+        foreach ($this->clientesForaDoClickup() as $c) {
+            $this->clientes->excluir($actor, (int) $c['id']);
+            $total++;
+        }
+
+        return $total;
+    }
+
     public function salvarToken(string $token): void
     {
         $token = trim($token);

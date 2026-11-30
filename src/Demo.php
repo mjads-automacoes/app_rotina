@@ -25,7 +25,8 @@ final class Demo
      */
     public static function carregar(Nucleo $n, array $dono, ?array $outro = null): bool
     {
-        if (self::carregado($n->pdo)) {
+        // o dono limpou os clientes de teste (Integracoes > ClickUp): o exemplo nao volta sozinho na partida do servidor
+        if (self::carregado($n->pdo) || (bool) $n->pdo->query("SELECT 1 FROM meta WHERE chave = 'demo_desligado'")->fetchColumn()) {
             return false;
         }
 
@@ -144,7 +145,7 @@ final class Demo
      * Apaga so o que carregar() criou: os clientes ficticios, as tarefas deles (inclusive as que a rotina gerou depois),
      * as tarefas criadas durante a carga e a automacao de exemplo. Retorna quantos clientes apagou (0 se nao havia demo).
      */
-    public static function apagar(Nucleo $n): int
+    public static function apagar(Nucleo $n, bool $manterClickup = false): int
     {
         $pdo = $n->pdo;
         $st = $pdo->prepare('SELECT valor FROM meta WHERE chave = ?');
@@ -157,6 +158,13 @@ final class Demo
 
         $r = json_decode((string) $json, true);
         $clientes = array_map('intval', $r['clientes'] ?? []);
+
+        // limpeza pela tela de Integracoes: cliente ligado ao ClickUp nunca e apagado, mesmo que tenha nascido no exemplo
+        if ($manterClickup && $clientes !== []) {
+            $st = $pdo->prepare('SELECT id FROM clientes WHERE id IN (' . implode(',', array_fill(0, count($clientes), '?')) . ") AND (clickup_id IS NULL OR clickup_id = '')");
+            $st->execute($clientes);
+            $clientes = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+        }
         [$de, $ate] = array_map('intval', $r['tarefas'] ?? [0, -1]);
         $pdo->beginTransaction();
 

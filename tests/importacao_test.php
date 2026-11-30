@@ -208,3 +208,20 @@ t('comentarios do ClickUp chegam com a formatacao (titulo, negrito, lista) e no 
     $imp->sincronizarSeNecessario($n->clientes->buscar($ana, $n->clientes->criar($ana, ['nome' => 'Solto'])));
     eq(1, count($log), 'cliente sem ClickUp nao sincroniza');
 });
+
+t('limpar clientes de teste: so admin, so depois de importar; apaga o exemplo e os sem ClickUp, e o exemplo nao volta', function (): void {
+    [$imp, $n, $admin, $ana] = cenario_import();
+    Demo::carregar($n, $admin);
+    $manual = $n->clientes->criar($ana, ['nome' => 'CLIENTE DE TESTE']);
+    $imp->salvarToken('pk_x');
+    lanca(fn () => $imp->limparClientesDeTeste($admin, $n), 'Importe');
+    $n->pdo->exec("UPDATE clientes SET clickup_id = 'velho' WHERE nome = 'BILL BORRACHA' AND clickup_id IS NULL"); // um do exemplo ligado ao ClickUp
+    $imp->importar($ana, '559');
+    lanca(fn () => $imp->limparClientesDeTeste($ana, $n), 'administrador');
+    ok(count($imp->clientesForaDoClickup()) > 1 && in_array('CLIENTE DE TESTE', array_column($imp->clientesForaDoClickup(), 'nome'), true));
+    ok($imp->limparClientesDeTeste($admin, $n) > 1);
+    eq([], $imp->clientesForaDoClickup());
+    eq(4, count($n->clientes->listar($admin)), 'ficaram so os do ClickUp (3 importados + 1 do exemplo ligado ao ClickUp)');
+    eq(false, Demo::carregar($n, $admin), 'o exemplo nao e recarregado');
+    eq(4, count($n->clientes->listar($admin)));
+});

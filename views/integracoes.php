@@ -1,5 +1,5 @@
 <?php
-/** @var Request $r @var array $usuario @var bool $conectado @var array $listas @var string $erro @var array $gestores @var array $agentesMcp @var ?array $chaveNova @var array $personagens @var bool $importou */
+/** @var Request $r @var array $usuario @var bool $conectado @var array $listas @var string $erro @var array $gestores @var array $agentesMcp @var ?array $chaveNova @var array $personagens @var bool $importou @var array $deTeste */
 $csrf = (string) $r->sessao->d['csrf'];
 $admin = $usuario['papel'] === 'admin';
 ?>
@@ -23,7 +23,7 @@ $admin = $usuario['papel'] === 'admin';
 <?php
 // blocos expansiveis (pedido do dono 30/11/2026): ficam abertos ate a configuracao estar completa
 // ClickUp: conectado e com clientes ja importados; OpenClaw: chave geral gerada (e a chave nova ja vista)
-$abrirClickup = $erro !== '' || $listas !== [] || !$conectado || !$importou;
+$abrirClickup = $erro !== '' || $listas !== [] || !$conectado || !$importou || $deTeste !== [];
 $abrirOpenclaw = is_array($chaveNova) || !($agentesMcp[0]['ativa'] ?? false);
 $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['ativa']));
 ?>
@@ -75,6 +75,19 @@ $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['a
       </form>
     <?php endif; ?>
     </div>
+    <?php if ($deTeste !== []): ?>
+      <div class="integ-passo">
+        <h3><span class="integ-num">3</span> Limpar clientes de teste</h3>
+        <details class="integ-teste">
+          <summary><?= count($deTeste) ?> cliente(s) não vieram do ClickUp</summary>
+          <ul><?php foreach ($deTeste as $c): ?><li><?= e((string) $c['nome']) ?></li><?php endforeach; ?></ul>
+        </details>
+        <form method="post" action="/integracoes/limpar-teste">
+          <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+          <button class="btn btn-perigo" type="submit" data-confirmar="Remover <?= count($deTeste) ?> cliente(s) que não vieram do ClickUp? As tarefas em aberto deles vão junto. Não dá para desfazer.">Remover e deixar só os do ClickUp</button>
+        </form>
+      </div>
+    <?php endif; ?>
   </details>
 
 <?php if ($admin): ?>

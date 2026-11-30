@@ -1419,3 +1419,5 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .integ-lista summary.integ-cab { border-radius: 17px; }
 .integ-lista .integ-bloco[open] > summary.integ-cab { border-radius: 17px 17px 0 0; }
 .integ-campos { grid-template-columns: minmax(0, 1fr) auto; }
+.integ-teste summary { cursor: pointer; color: var(--muted); font-size: 0.88rem; }
+.integ-teste ul { margin: 8px 0 0; padding: 10px 12px 10px 28px; max-height: 160px; overflow-y: auto; border: 1px solid var(--borda); border-radius: 10px; background: var(--panel-2); font-size: 0.85rem; scrollbar-width: none; }
