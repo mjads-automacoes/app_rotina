@@ -225,3 +225,27 @@ t('limpar clientes de teste: so admin, so depois de importar; apaga o exemplo e 
     eq(false, Demo::carregar($n, $admin), 'o exemplo nao e recarregado');
     eq(4, count($n->clientes->listar($admin)));
 });
+
+t('gestor pelo status do ClickUp: nome, login ou grafia parecida; previa, aplicar e importar ja distribui', function (): void {
+    [$imp, $n, $admin, $ana] = cenario_import();
+    $vic = $n->auth->criar('Victória Lima', 'victoria', 'senhaforte1', 'gestor');
+    $erick = $n->auth->criar('Erick Donadone', 'erik', 'senhaforte1', 'gestor');
+    $gaby = $n->auth->criar('Gabrielly', 'gaby', 'senhaforte1', 'gestor');
+    eq($vic, $imp->gestorDoStatus('VICTÓRIA'));
+    eq($vic, $imp->gestorDoStatus('VITORIA'), 'grafia parecida');
+    eq($erick, $imp->gestorDoStatus('ERIK'), 'pelo login');
+    eq($gaby, $imp->gestorDoStatus('GABRIELE'));
+    eq(null, $imp->gestorDoStatus('ATIVO'));
+    eq(null, $imp->gestorDoStatus('CHURN'));
+    $imp->salvarToken('pk_x');
+    $imp->importar($admin, '559');
+    $id = array_column($n->clientes->listar($admin), 'id', 'nome')['BILL BORRACHA'];
+    $n->pdo->prepare("UPDATE clientes SET clickup_dados = json_set(clickup_dados, '$.status', 'VICTÓRIA') WHERE id = ?")->execute([$id]);
+    $p = $imp->previaDistribuicao();
+    eq([1, 'Victória Lima'], [$p['mudam'], $p['gestores'][$vic]['nome']]);
+    ok(isset($p['sem_gestor']['CLIENTES ATIVOS']), 'status sem gestor aparece na previa');
+    lanca(fn () => $imp->distribuirPorStatus($ana), 'administrador');
+    eq(1, $imp->distribuirPorStatus($admin));
+    eq($vic, (int) $n->clientes->buscar($admin, $id)['gestor_id']);
+    eq(0, $imp->previaDistribuicao()['mudam']);
+});

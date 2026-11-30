@@ -540,6 +540,17 @@ final class App
                 return Response::redirect('/integracoes');
             }
 
+            if ($caminho === '/integracoes/distribuir') {
+                if ($u['papel'] !== 'admin') {
+                    throw new AcessoNegado('Só o administrador distribui os clientes.');
+                }
+
+                $mudaram = $imp->distribuirPorStatus($u);
+                $this->flash($r, 'ok', $mudaram . ' cliente(s) passaram para o gestor do status no ClickUp.');
+
+                return Response::redirect('/integracoes#clickup');
+            }
+
             if ($caminho === '/integracoes/limpar-teste') {
                 $total = $imp->limparClientesDeTeste($u, $this->n);
                 $this->flash($r, 'ok', $total . ' cliente(s) de teste removido(s). Ficaram só os do ClickUp.');
@@ -583,7 +594,8 @@ final class App
         }
 
         return $this->tela($r, $u, 'integracoes', ['conectado' => $imp->temToken(), 'listas' => $listas, 'erro' => $erro, 'gestores' => $u['papel'] === 'admin' ? $this->gestores() : [],
-            'importou' => $imp->jaImportou(), 'plataformas' => $u['papel'] === 'admin' ? $this->n->plataformas->estado() : null, 'retornoGoogle' => $this->base($r) . '/integracoes/google/retorno', 'deTeste' => $u['papel'] === 'admin' && $imp->jaImportou() ? $imp->clientesForaDoClickup() : [], 'agentesMcp' => $u['papel'] === 'admin' ? $this->n->mcp->chaves() : [], 'chaveNova' => $chaveNova, 'personagens' => Pedidos::PERSONAGENS]);
+            'importou' => $imp->jaImportou(), 'plataformas' => $u['papel'] === 'admin' ? $this->n->plataformas->estado() : null, 'retornoGoogle' => $this->base($r) . '/integracoes/google/retorno', 'deTeste' => $u['papel'] === 'admin' && $imp->jaImportou() ? $imp->clientesForaDoClickup() : [],
+            'divisao' => $u['papel'] === 'admin' && $imp->jaImportou() ? $imp->previaDistribuicao() : null, 'agentesMcp' => $u['papel'] === 'admin' ? $this->n->mcp->chaves() : [], 'chaveNova' => $chaveNova, 'personagens' => Pedidos::PERSONAGENS]);
     }
 
     private function equipe(Request $r, string $caminho, array $u): Response

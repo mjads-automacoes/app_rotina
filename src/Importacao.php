@@ -32,6 +32,90 @@ final class Importacao
         return (bool) $this->pdo->query("SELECT 1 FROM clientes WHERE clickup_id IS NOT NULL AND clickup_id != '' LIMIT 1")->fetchColumn();
     }
 
+    // ---------- gestor pelo status do ClickUp (pedido do dono 30/11/2026) ----------
+    // Na lista "Clientes Equipe" cada status e o nome de um gestor (VICTÓRIA, LUIZ, YASMIM...). O status que bate com
+    // alguem ativo da Equipe (primeiro nome, nome inteiro ou login, sem acento) vira o responsavel do cliente.
+
+    private static function semAcento(string $s): string
+    {
+        $s = mb_strtolower(trim($s));
+        $s = strtr($s, ['á' => 'a', 'à' => 'a', 'ã' => 'a', 'â' => 'a', 'é' => 'e', 'ê' => 'e', 'í' => 'i', 'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ú' => 'u', 'ü' => 'u', 'ç' => 'c']);
+
+        return (string) preg_replace('/[^a-z0-9 ]/', '', $s);
+    }
+
+    /** Id da pessoa ativa da Equipe cujo nome bate com o status, ou null. */
+    public function gestorDoStatus(string $status): ?int
+    {
+        $st = self::semAcento($status);
+
+        if (strlen($st) < 3) {
+            return null;
+        }
+
+        $achados = [];
+
+        foreach ($this->pdo->query('SELECT id, nome, email FROM usuarios WHERE ativo = 1')->fetchAll() as $u) {
+            $nome = self::semAcento((string) $u['nome']);
+            $primeiro = explode(' ', $nome)[0];
+            $login = self::semAcento((string) preg_replace('/@.*/', '', (string) $u['email']));
+            // grafia parecida com o primeiro nome (ERIK ~ Erick, VITORIA ~ Victoria, GABRIELE ~ Gabrielly)
+            $parecido = strlen($st) >= 4 && strlen($primeiro) >= 4 && levenshtein($st, $primeiro) <= (min(strlen($st), strlen($primeiro)) >= 6 ? 2 : 1);
+
+            if ($st === $nome || $st === $primeiro || $st === $login || $parecido) {
+                $achados[(int) $u['id']] = true;
+            }
+        }
+
+        return count($achados) === 1 ? (int) array_key_first($achados) : null; // ambiguo: nao arrisca
+    }
+
+    /** Como ficaria a divisao: por gestor (quantos clientes) e os status que nao batem com ninguem. */
+    public function previaDistribuicao(): array
+    {
+        $nomes = $this->pdo->query('SELECT id, nome FROM usuarios')->fetchAll(PDO::FETCH_KEY_PAIR);
+        $r = ['gestores' => [], 'sem_gestor' => [], 'mudam' => 0];
+
+        foreach ($this->pdo->query("SELECT id, gestor_id, clickup_dados FROM clientes WHERE clickup_id IS NOT NULL AND clickup_id != ''")->fetchAll() as $c) {
+            $status = (string) (json_decode((string) $c['clickup_dados'], true)['status'] ?? '');
+            $g = $this->gestorDoStatus($status);
+
+            if ($g === null) {
+                $chave = $status !== '' ? mb_strtoupper($status) : '(sem status)';
+                $r['sem_gestor'][$chave] = ($r['sem_gestor'][$chave] ?? 0) + 1;
+                continue;
+            }
+
+            $r['gestores'][$g] ??= ['nome' => (string) ($nomes[$g] ?? ''), 'status' => mb_strtoupper($status), 'qtd' => 0];
+            $r['gestores'][$g]['qtd']++;
+            $r['mudam'] += (int) $c['gestor_id'] !== $g ? 1 : 0;
+        }
+
+        return $r;
+    }
+
+    /** Aplica a divisao: cada cliente vai para o gestor do status dele no ClickUp. Devolve quantos mudaram. */
+    public function distribuirPorStatus(array $actor): int
+    {
+        if ($actor['papel'] !== 'admin') {
+            throw new AcessoNegado('Só o administrador distribui os clientes.');
+        }
+
+        $mudaram = 0;
+        $up = $this->pdo->prepare('UPDATE clientes SET gestor_id = ?, atualizado_em = ? WHERE id = ?');
+
+        foreach ($this->pdo->query("SELECT id, gestor_id, clickup_dados FROM clientes WHERE clickup_id IS NOT NULL AND clickup_id != ''")->fetchAll() as $c) {
+            $g = $this->gestorDoStatus((string) (json_decode((string) $c['clickup_dados'], true)['status'] ?? ''));
+
+            if ($g !== null && $g !== (int) $c['gestor_id']) {
+                $up->execute([$g, date(DATE_ATOM), (int) $c['id']]);
+                $mudaram++;
+            }
+        }
+
+        return $mudaram;
+    }
+
     /** Clientes que nao vieram do ClickUp (os de teste), para a limpeza em Integracoes. */
     public function clientesForaDoClickup(): array
     {
@@ -203,14 +287,20 @@ final class Importacao
             foreach ($resp['tasks'] ?? [] as $t) {
                 $dados = $this->mapear($t);
                 $existente = $this->clientes->buscarPorClickup($actor['papel'] === 'admin' ? null : $gestorId, (string) $t['id']);
+                // admin: o status do ClickUp com o nome de um gestor da Equipe define o responsavel (pedido do dono 30/11/2026)
+                $doStatus = $actor['papel'] === 'admin' ? $this->gestorDoStatus((string) ($t['status']['status'] ?? '')) : null;
 
                 if ($existente === null) {
-                    $clienteId = $this->clientes->criar($actor, $dados + ['gestor_id' => $gestorId, 'clickup_id' => (string) $t['id']]);
+                    $clienteId = $this->clientes->criar($actor, $dados + ['gestor_id' => $doStatus ?? $gestorId, 'clickup_id' => (string) $t['id']]);
                     $r['criados']++;
                 } else {
                     $clienteId = $existente['id'];
                     $this->clientes->atualizar($actor, $clienteId, $dados);
                     $r['atualizados']++;
+
+                    if ($doStatus !== null && $doStatus !== (int) $existente['gestor_id']) {
+                        $this->pdo->prepare('UPDATE clientes SET gestor_id = ? WHERE id = ?')->execute([$doStatus, $clienteId]);
+                    }
                 }
 
                 $r['notas'] += $this->sincronizarComentarios($clienteId, (string) $t['id']);

@@ -1543,3 +1543,8 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .membro-novo[open] .membro-novo-mais { width: 30px; height: 30px; margin: 0; font-size: 1.1rem; }
 .membro-novo[open] .membro-novo-botao small { display: none; }
 .membro-novo-form { display: grid; gap: 10px; padding: 14px 18px 18px; }
+.integ-divisao { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.integ-divisao li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border: 1px solid var(--borda); border-radius: 10px; background: var(--panel-2); font-size: 0.88rem; }
+.integ-divisao small { color: var(--muted); font-size: 0.74rem; }
+.integ-qtd { min-width: 28px; padding: 2px 9px; border-radius: 999px; background: var(--acento-fundo); color: var(--acento-texto); font-weight: 800; font-size: 0.8rem; text-align: center; }
+.integ-nota { margin: 0; color: var(--muted); font-size: 0.8rem; }

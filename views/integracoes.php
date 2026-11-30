@@ -1,5 +1,5 @@
 <?php
-/** @var Request $r @var array $usuario @var bool $conectado @var array $listas @var string $erro @var array $gestores @var array $agentesMcp @var ?array $chaveNova @var array $personagens @var bool $importou @var array $deTeste @var ?array $plataformas @var string $retornoGoogle */
+/** @var Request $r @var array $usuario @var bool $conectado @var array $listas @var string $erro @var array $gestores @var array $agentesMcp @var ?array $chaveNova @var array $personagens @var bool $importou @var array $deTeste @var ?array $divisao @var ?array $plataformas @var string $retornoGoogle */
 $csrf = (string) $r->sessao->d['csrf'];
 $admin = $usuario['papel'] === 'admin';
 ?>
@@ -23,7 +23,7 @@ $admin = $usuario['papel'] === 'admin';
 <?php
 // blocos expansiveis (pedido do dono 30/11/2026): ficam abertos ate a configuracao estar completa
 // ClickUp: conectado e com clientes ja importados; OpenClaw: chave geral gerada (e a chave nova ja vista)
-$abrirClickup = $erro !== '' || $listas !== [] || !$conectado || !$importou || $deTeste !== [];
+$abrirClickup = $erro !== '' || $listas !== [] || !$conectado || !$importou || $deTeste !== [] || ($divisao['mudam'] ?? 0) > 0;
 $abrirOpenclaw = is_array($chaveNova) || !($agentesMcp[0]['ativa'] ?? false);
 $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['ativa']));
 ?>
@@ -75,9 +75,30 @@ $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['a
       </form>
     <?php endif; ?>
     </div>
+    <?php if ($divisao !== null && $divisao['gestores'] !== []): ?>
+      <div class="integ-passo">
+        <h3><span class="integ-num">3</span> Gestores pelo status</h3>
+        <ul class="integ-divisao">
+          <?php foreach ($divisao['gestores'] as $g): ?>
+            <li><span><strong><?= e($g['nome']) ?></strong> <small>status <?= e($g['status']) ?></small></span><span class="integ-qtd"><?= (int) $g['qtd'] ?></span></li>
+          <?php endforeach; ?>
+        </ul>
+        <?php if ($divisao['sem_gestor'] !== []): ?>
+          <p class="integ-nota">Sem gestor com esse nome (ficam com o responsável atual): <?= e(implode(' · ', array_map(static fn (string $st, int $q): string => $st . ' ' . $q, array_keys($divisao['sem_gestor']), $divisao['sem_gestor']))) ?></p>
+        <?php endif; ?>
+        <?php if ($divisao['mudam'] > 0): ?>
+          <form method="post" action="/integracoes/distribuir">
+            <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+            <button class="btn btn-primario" type="submit" data-confirmar="Passar <?= (int) $divisao['mudam'] ?> cliente(s) para o gestor do status deles no ClickUp?">Aplicar divisão (<?= (int) $divisao['mudam'] ?> mudam)</button>
+          </form>
+        <?php else: ?>
+          <span class="integ-ok">Todos já estão com o gestor do status</span>
+        <?php endif; ?>
+      </div>
+    <?php endif; ?>
     <?php if ($deTeste !== []): ?>
       <div class="integ-passo">
-        <h3><span class="integ-num">3</span> Limpar clientes de teste</h3>
+        <h3><span class="integ-num"><?= $divisao !== null && $divisao['gestores'] !== [] ? 4 : 3 ?></span> Limpar clientes de teste</h3>
         <details class="integ-teste">
           <summary><?= count($deTeste) ?> cliente(s) não vieram do ClickUp</summary>
           <ul><?php foreach ($deTeste as $c): ?><li><?= e((string) $c['nome']) ?></li><?php endforeach; ?></ul>
