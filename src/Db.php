@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 16;
+    public const VERSAO = 17;
 
     public static function open(string $caminho): PDO
     {
@@ -115,6 +115,10 @@ final class Db
                 self::v16($pdo);
             }
 
+            if ($atual < 17) {
+                self::v17($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -124,6 +128,12 @@ final class Db
         }
 
         $pdo->exec('PRAGMA foreign_keys = ON');
+    }
+
+    /** v17 (30/11/2026): a tarefa da rotina por cliente passa a se chamar "Revisar Cliente - {cliente}", como no ClickUp. So troca o titulo original. */
+    private static function v17(PDO $pdo): void
+    {
+        $pdo->exec("UPDATE automacoes SET acoes = REPLACE(acoes, '\"titulo\":\"Analisar {cliente}\"', '\"titulo\":\"Revisar Cliente - {cliente}\"') WHERE acoes LIKE '%\"titulo\":\"Analisar {cliente}\"%'");
     }
 
     /** v16 (30/11/2026): pedido do dono, uma vez so: todos os clientes que ja existem ficam com Meta Ads marcado (Google Ads ele marca a mao). */

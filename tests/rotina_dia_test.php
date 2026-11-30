@@ -19,8 +19,8 @@ t('a rotina da semana separa checklist (sem cliente) e clientes por turno', func
     $seg = $d['semana']['2026-11-09'];
     eq('segunda', $seg['dia']);
     eq(['manha', 'tarde', 'fechamento'], array_keys($seg['turnos']));
-    eq(['Analisar BILL BORRACHA'], array_column($seg['turnos']['manha']['clientes'], 'titulo'));
-    eq(['Analisar LAVANDERIA'], array_column($seg['turnos']['tarde']['clientes'], 'titulo'));
+    eq(['Revisar Cliente - BILL BORRACHA'], array_column($seg['turnos']['manha']['clientes'], 'titulo'));
+    eq(['Revisar Cliente - LAVANDERIA'], array_column($seg['turnos']['tarde']['clientes'], 'titulo'));
     eq(4, count($seg['turnos']['manha']['checklist']));
     eq(2, count($seg['turnos']['fechamento']['checklist']));
     eq(2 + 9, $seg['total'], '2 clientes + 9 itens de checklist');
@@ -41,10 +41,10 @@ t('o item de cliente traz a descricao e o link do cadastro do cliente', function
 t('gestor so ve a propria rotina; admin escolhe o gestor', function (): void {
     [$n, $admin, $ana, $beto] = cenario_dia();
     $titulos = static fn (array $d): array => array_column($d['semana']['2026-11-09']['turnos']['manha']['clientes'], 'titulo');
-    eq(['Analisar BILL BORRACHA'], $titulos($n->rotina->dia($ana, '2026-11-09')));
+    eq(['Revisar Cliente - BILL BORRACHA'], $titulos($n->rotina->dia($ana, '2026-11-09')));
     eq([], $titulos($n->rotina->dia($beto, '2026-11-09')), 'Beto nao tem cliente na segunda');
-    eq(['Analisar BILL BORRACHA'], $titulos($n->rotina->dia($ana, '2026-11-09', $beto['id'])), 'gestor ignora o gestor pedido: continua vendo a propria');
-    eq(['Analisar BILL BORRACHA'], $titulos($n->rotina->dia($admin, '2026-11-09', $ana['id'])));
+    eq(['Revisar Cliente - BILL BORRACHA'], $titulos($n->rotina->dia($ana, '2026-11-09', $beto['id'])), 'gestor ignora o gestor pedido: continua vendo a propria');
+    eq(['Revisar Cliente - BILL BORRACHA'], $titulos($n->rotina->dia($admin, '2026-11-09', $ana['id'])));
 });
 
 t('iniciar e concluir andam o status, contam no progresso e a nota vira comentario', function (): void {
@@ -119,8 +119,8 @@ t('arrastar pelos 6 pontinhos muda a ordem e o periodo do cliente', function ():
     $n->rotina->ordenar($ana, 'tarde', [$bill, $lav]);
     $seg = $n->rotina->dia($ana, '2026-11-09')['semana']['2026-11-09']['turnos'];
     eq([], $seg['manha']['clientes']);
-    eq(['Analisar BILL BORRACHA', 'Analisar LAVANDERIA'], array_column($seg['tarde']['clientes'], 'titulo'));
+    eq(['Revisar Cliente - BILL BORRACHA', 'Revisar Cliente - LAVANDERIA'], array_column($seg['tarde']['clientes'], 'titulo'));
     $n->rotina->ordenar($ana, 'tarde', [$lav, $bill]);
-    eq(['Analisar LAVANDERIA', 'Analisar BILL BORRACHA'], array_column($n->rotina->dia($ana, '2026-11-09')['semana']['2026-11-09']['turnos']['tarde']['clientes'], 'titulo'));
+    eq(['Revisar Cliente - LAVANDERIA', 'Revisar Cliente - BILL BORRACHA'], array_column($n->rotina->dia($ana, '2026-11-09')['semana']['2026-11-09']['turnos']['tarde']['clientes'], 'titulo'));
     lanca(fn () => $n->rotina->ordenar($ana, 'madrugada', [$lav]));
 });

@@ -8,7 +8,7 @@ t('segunda 06h: a rotina diaria cria uma analise por cliente ativo agendado, com
     [$n, , $ana, $beto, $ids] = cenario_auto();
     $r = $n->automacoes->tick(new DateTimeImmutable(SEGUNDA_6H));
     $analises = tarefas_de_origem($n, "t.cliente_id IS NOT NULL");
-    eq(['Analisar BILL BORRACHA', 'Analisar LAVANDERIA'], array_column($analises, 'titulo'), 'so ativos agendados para segunda');
+    eq(['Revisar Cliente - BILL BORRACHA', 'Revisar Cliente - LAVANDERIA'], array_column($analises, 'titulo'), 'so ativos agendados para segunda');
     eq(['manha', 'tarde'], array_column($analises, 'turno'), 'turno vem do cliente');
     eq([$ana['id'], $ana['id']], array_map('intval', array_column($analises, 'responsavel_id')), 'responsavel = gestor do cliente');
     eq(['2026-11-09', '2026-11-09'], array_column($analises, 'prazo'));
@@ -23,8 +23,8 @@ t('rotina diaria: clientes em Alerta e Churn tambem entram; so Novo fica de fora
     $n->clientes->criar($ana, ['nome' => 'INATIVO', 'dias' => ['segunda'], 'status' => 'inativo']);
     $n->automacoes->tick(new DateTimeImmutable(SEGUNDA_6H));
     $titulos = array_column(tarefas_de_origem($n, 't.cliente_id IS NOT NULL'), 'titulo');
-    ok(in_array('Analisar EM ALERTA', $titulos, true) && in_array('Analisar EM CHURN', $titulos, true), 'alerta e churn entram');
-    ok(!in_array('Analisar PAUSADO', $titulos, true) && !in_array('Analisar NOVO', $titulos, true) && !in_array('Analisar INATIVO', $titulos, true), 'novo e inativo ficam de fora');
+    ok(in_array('Revisar Cliente - EM ALERTA', $titulos, true) && in_array('Revisar Cliente - EM CHURN', $titulos, true), 'alerta e churn entram');
+    ok(!in_array('Revisar Cliente - PAUSADO', $titulos, true) && !in_array('Revisar Cliente - NOVO', $titulos, true) && !in_array('Revisar Cliente - INATIVO', $titulos, true), 'novo e inativo ficam de fora');
 });
 
 t('o checklist do turno nasce para cada usuario ativo (admin e gestores), sem cliente', function (): void {
@@ -193,5 +193,5 @@ t('colunas do quadro: so o admin cria e reordena; cliente numa coluna nova entra
     $n->clientes->criar($ana, ['nome' => 'NA COLUNA NOVA', 'dias' => ['segunda'], 'status' => $nova['id']]);
     lanca(fn () => $n->clientes->criar($ana, ['nome' => 'X', 'status' => 'nao_existe']), 'status');
     $n->automacoes->tick(new DateTimeImmutable(SEGUNDA_6H));
-    ok(in_array('Analisar NA COLUNA NOVA', array_column(tarefas_de_origem($n, 't.cliente_id IS NOT NULL'), 'titulo'), true), 'coluna nova entra na rotina');
+    ok(in_array('Revisar Cliente - NA COLUNA NOVA', array_column(tarefas_de_origem($n, 't.cliente_id IS NOT NULL'), 'titulo'), true), 'coluna nova entra na rotina');
 });
