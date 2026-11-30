@@ -164,6 +164,11 @@ function icone(string $nome): string
 /** Logos coloridas das plataformas de anuncio (so Google e Meta). */
 function logo_plataforma(string $chave): string
 {
+    // logo do ClickUp (pedido do dono 30/11/2026): arco de baixo roxo-azul e a seta de cima rosa-amarelo
+    if ($chave === 'clickup') {
+        return '<svg class="logo-plat" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="cu-arco" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8930fd"/><stop offset="1" stop-color="#49ccf9"/></linearGradient><linearGradient id="cu-seta" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff02f0"/><stop offset="1" stop-color="#ffc800"/></linearGradient></defs><path fill="url(#cu-arco)" d="M2 18.4l3.7-2.8c2 2.6 4.1 3.8 6.3 3.8s4.2-1.2 6.1-3.7l3.8 2.7C19.1 22.1 15.8 24 12 24s-7.1-1.9-10-5.6z"/><path fill="url(#cu-seta)" d="M12 6.1 5.4 11.8 2.3 8.2 12 0l9.6 8.2-3.1 3.6z"/></svg>';
+    }
+
     if ($chave === 'google') {
         return '<svg class="logo-plat" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.700 15.100 19 12 24 12c3.100 0 5.800 1.200 8 3l5.700-5.700C34 6.100 29.300 4 24 4 16.300 4 9.700 8.300 6.300 14.700z"/><path fill="#4CAF50" d="M24 44c5.200 0 9.900-2 13.400-5.200l-6.200-5.200C29.200 35.100 26.700 36 24 36c-5.200 0-9.600-3.300-11.300-7.900l-6.500 5C9.500 39.600 16.200 44 24 44z"/><path fill="#1976D2" d="M43.600 20.100H42V20H24v8h11.300c-.8 2.200-2.200 4.200-4.100 5.600l6.200 5.200C37 39.200 44 34 44 24c0-1.300-.1-2.600-.4-3.900z"/></svg>';
     }

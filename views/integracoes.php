@@ -30,7 +30,7 @@ $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['a
 <div class="integ-lista">
   <details class="integ-bloco" id="clickup" <?= $abrirClickup ? 'open' : '' ?>>
     <summary class="integ-cab">
-      <span class="integracao-logo" aria-hidden="true">CU</span>
+      <span class="integracao-logo integracao-logo-plat" aria-hidden="true"><?= logo_plataforma('clickup') ?></span>
       <h2 class="grow">ClickUp</h2>
       <span class="selo <?= $conectado ? 'selo-ativo' : '' ?>"><?= $conectado ? 'Conectado' : 'Não conectado' ?></span>
       <span class="integ-seta" aria-hidden="true"></span>
