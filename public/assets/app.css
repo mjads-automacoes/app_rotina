@@ -1820,3 +1820,7 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .lista-grupo-seta { display: inline-block; width: 14px; margin-right: 6px; color: var(--muted); transition: transform 0.15s; }
 .lista-grupo.is-recolhido .lista-grupo-seta { transform: rotate(-90deg); }
 .lista-grupo.is-recolhido tr[data-id], .lista-grupo.is-recolhido tr.lista-vazio { display: none; }
+
+/* Integracoes › ClickUp: clientes ainda sem dia (pedido do dono 01/12/2026) */
+.dias-faltam { display: grid; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--borda); }
+.dias-faltam > h4 { margin: 0; font-size: 0.95rem; }

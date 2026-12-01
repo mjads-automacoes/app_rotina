@@ -163,3 +163,27 @@ t('colunas: admin edita nome e cor de coluna fixa ou criada; nome repetido e cor
     $id = $l[count($l) - 2]['id'];
     eq('Recuperação', array_column($c->editarSituacao($admin, $id, ['nome' => 'Recuperação']), 'nome', 'id')[$id]);
 });
+
+t('clientes sem dia vao para os dias mais vazios do gestor deles; sem responsavel e quem ja tem dia ficam como estao', function (): void {
+    [$c, $admin, $ana, $beto] = cenario_clientes();
+    $c->criar($ana, ['nome' => 'A1', 'dias' => ['segunda', 'terca']]);
+    $c->criar($ana, ['nome' => 'A2', 'dias' => ['segunda', 'quarta', 'quinta']]);
+    $x = $c->criar($ana, ['nome' => 'X sem dia']);
+    $y = $c->criar($ana, ['nome' => 'Y sem dia']);
+    $z = $c->criar($ana, ['nome' => 'Z sem dia']);
+    $novo = $c->criar($ana, ['nome' => 'Novo sem dia', 'status' => 'novo']);
+    $b = $c->criar($beto, ['nome' => 'B sem dia']);
+    $sem = $c->criar($admin, ['nome' => 'Sem resp']);
+    $c->atualizar($admin, $sem, ['gestor_id' => '']);
+    $p = $c->previaDiasQueFaltam();
+    eq(4, $p['total']);
+    eq(1, $p['sem_responsavel']);
+    eq(['X sem dia' => 'sexta', 'Y sem dia' => 'terca', 'Z sem dia' => 'quarta'], array_column($p['gestores'][(int) $ana['id']]['novos'], 'dia', 'nome'), 'o dia mais vazio primeiro');
+    lanca(fn () => $c->distribuirDiasQueFaltam($ana), 'administrador');
+    eq(4, $c->distribuirDiasQueFaltam($admin));
+    eq(['sexta'], $c->buscar($admin, $x)['dias']);
+    eq(['segunda'], $c->buscar($admin, $b)['dias']);
+    eq([], $c->buscar($admin, $novo)['dias'], 'Novo nao entra na rotina');
+    eq([], $c->buscar($admin, $sem)['dias']);
+    eq(0, $c->previaDiasQueFaltam()['total']);
+});

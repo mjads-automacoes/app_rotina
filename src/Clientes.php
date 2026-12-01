@@ -39,6 +39,82 @@ final class Clientes
         return array_values(array_map(static fn (array $s): string => $s['id'], array_filter(self::situacoesDe($pdo), static fn (array $s): bool => !empty($s['rotina']))));
     }
 
+    /**
+     * Dias para quem ficou "sem dia" (pedido do dono 01/12/2026): os clientes de cada gestor que entram na rotina e nao tem dia
+     * vao, um a um, para o dia da semana em que esse gestor tem menos clientes (empate: o mais cedo), seguindo a distribuicao
+     * que ja existe. Clientes sem responsavel ficam de fora (so contados).
+     */
+    public function previaDiasQueFaltam(): array
+    {
+        $naRotina = self::situacoesNaRotina($this->pdo) ?: ['-'];
+        $marcas = implode(',', array_fill(0, count($naRotina), '?'));
+        $st = $this->pdo->prepare("SELECT c.id, c.nome, c.gestor_id, c.dias, u.nome AS gestor FROM clientes c LEFT JOIN usuarios u ON u.id = c.gestor_id
+            WHERE c.status IN ($marcas) ORDER BY c.nome COLLATE NOCASE, c.id");
+        $st->execute($naRotina);
+        $r = ['gestores' => [], 'total' => 0, 'sem_responsavel' => 0];
+
+        foreach ($st->fetchAll() as $c) {
+            if ($c['gestor_id'] === null) {
+                $r['sem_responsavel'] += (string) $c['dias'] === '' ? 1 : 0;
+                continue;
+            }
+
+            $g = (int) $c['gestor_id'];
+            $r['gestores'][$g] ??= ['nome' => (string) $c['gestor'], 'antes' => array_fill_keys(Rotina::DIAS, 0), 'depois' => [], 'novos' => []];
+
+            foreach (array_filter(explode(',', (string) $c['dias'])) as $d) {
+                if (isset($r['gestores'][$g]['antes'][$d])) {
+                    $r['gestores'][$g]['antes'][$d]++;
+                }
+            }
+
+            if ((string) $c['dias'] === '') {
+                $r['gestores'][$g]['novos'][] = ['id' => (int) $c['id'], 'nome' => (string) $c['nome'], 'dia' => ''];
+            }
+        }
+
+        foreach ($r['gestores'] as $g => &$x) {
+            $conta = $x['antes'];
+
+            foreach ($x['novos'] as &$n) {
+                $dia = array_keys($conta, min($conta), true)[0];
+                $n['dia'] = $dia;
+                $conta[$dia]++;
+            }
+            unset($n);
+
+            $x['depois'] = $conta;
+            $r['total'] += count($x['novos']);
+
+            if ($x['novos'] === []) {
+                unset($r['gestores'][$g]);
+            }
+        }
+        unset($x);
+
+        return $r;
+    }
+
+    /** Aplica a previa acima (so admin). Devolve quantos clientes ganharam dia. */
+    public function distribuirDiasQueFaltam(array $actor): int
+    {
+        if ($actor['papel'] !== 'admin') {
+            throw new AcessoNegado('Só o administrador distribui os dias.');
+        }
+
+        $up = $this->pdo->prepare("UPDATE clientes SET dias = ?, atualizado_em = ? WHERE id = ? AND dias = ''");
+        $n = 0;
+
+        foreach ($this->previaDiasQueFaltam()['gestores'] as $x) {
+            foreach ($x['novos'] as $c) {
+                $up->execute([$c['dia'], date(DATE_ATOM), $c['id']]);
+                $n += $up->rowCount();
+            }
+        }
+
+        return $n;
+    }
+
     /** Ultima visualizacao da aba Clientes de cada pessoa (Quadro/Lista e colunas recolhidas), pedido do dono 30/11/2026. */
     public function visualizacao(array $actor): array
     {

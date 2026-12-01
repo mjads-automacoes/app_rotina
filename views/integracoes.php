@@ -168,6 +168,41 @@ $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['a
             <span class="integ-ok">Os dias e os gestores já estão iguais aos do ClickUp</span>
           <?php endif; ?>
         <?php endif; ?>
+        <?php // clientes que nao estao em nenhuma automacao do ClickUp: vao para os dias mais vazios do gestor (pedido do dono 01/12/2026) ?>
+        <?php if (($diasFaltam ?? null) !== null): ?>
+          <div class="dias-faltam" id="dias-faltam">
+            <h4>Clientes ainda sem dia</h4>
+            <?php if ($diasFaltam['total'] === 0): ?>
+              <span class="integ-ok">Todos os clientes com responsável já têm dia</span>
+            <?php else: ?>
+              <p class="integ-nota">Não estão em nenhuma automação das Rotinas do ClickUp. Cada um vai para o dia em que o gestor dele tem menos clientes, seguindo a distribuição que já existe.</p>
+              <?php foreach ($diasFaltam['gestores'] as $g): ?>
+                <details class="dias-lista">
+                  <summary>
+                    <strong><?= e($g['nome']) ?></strong>
+                    <small><?= count($g['novos']) ?> sem dia</small>
+                    <span class="dias-contagem"><?php foreach ($g['depois'] as $dia => $qtd): ?><span title="antes <?= (int) $g['antes'][$dia] ?>"><?= e($rotDia[$dia]) ?> <b><?= (int) $g['antes'][$dia] ?>→<?= (int) $qtd ?></b></span><?php endforeach; ?></span>
+                  </summary>
+                  <div class="dias-grade">
+                    <?php foreach (array_keys($g['depois']) as $dia): ?>
+                      <div><h4><?= e($rotDia[$dia]) ?></h4>
+                        <?php $deste = array_filter($g['novos'], static fn ($n) => $n['dia'] === $dia); foreach ($deste as $n): ?><span class="dias-cliente"><?= e($n['nome']) ?></span><?php endforeach; ?>
+                        <?php if ($deste === []): ?><span class="dias-cliente is-vazio">—</span><?php endif; ?>
+                      </div>
+                    <?php endforeach; ?>
+                  </div>
+                </details>
+              <?php endforeach; ?>
+              <form method="post" action="/integracoes/dias-faltam">
+                <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+                <button class="btn btn-primario" type="submit" data-confirmar="Dar dia para <?= (int) $diasFaltam['total'] ?> cliente(s) que estão sem dia, nos dias mais vazios de cada gestor?">Dar dia para <?= (int) $diasFaltam['total'] ?> cliente(s)</button>
+              </form>
+            <?php endif; ?>
+            <?php if ($diasFaltam['sem_responsavel'] > 0): ?>
+              <p class="integ-nota"><?= (int) $diasFaltam['sem_responsavel'] ?> cliente(s) sem responsável e sem dia ficam de fora: escolha o responsável deles primeiro (na Lista de Clientes, clicando em "Sem responsável").</p>
+            <?php endif; ?>
+          </div>
+        <?php endif; ?>
       </div>
     <?php endif; ?>
     <?php if ($deTeste !== []): ?>
