@@ -95,7 +95,10 @@ $cores = ['#ec4899', '#3b82f6', '#14b8a6', '#f59e0b', '#8b5cf6', '#ef4444', '#22
 
       <p class="vg-ultima muted">Última atividade: <?= e($quando($p['ultima'])) ?></p>
 
-      <?php if ($pend !== []): ?>
+      <?php // a secao aparece sempre, para os blocos ficarem iguais (pedido do dono 01/12/2026) ?>
+      <?php if ($pend === []): ?>
+        <p class="vg-pendencias vg-nada">Nada faltando</p>
+      <?php else: ?>
         <details class="vg-pendencias">
           <summary>O que está faltando (<?= count($pend) ?>)</summary>
           <ul>
@@ -110,7 +113,7 @@ $cores = ['#ec4899', '#3b82f6', '#14b8a6', '#f59e0b', '#8b5cf6', '#ef4444', '#22
         </details>
       <?php endif; ?>
 
-      <?php if ($souAdmin): ?><a class="btn btn-contorno btn-mini vg-ver" href="/?gestor=<?= (int) $p['id'] ?>">Ver rotina</a><?php endif; ?>
+      <?php if ($souAdmin): ?><a class="btn btn-contorno btn-mini vg-ver" href="/?gestor=<?= (int) $p['id'] ?>">Ver rotina</a><?php else: ?><span class="vg-ver" aria-hidden="true"></span><?php endif; ?>
     </article>
   <?php endforeach; ?>
 </section>

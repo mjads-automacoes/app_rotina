@@ -1828,3 +1828,17 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 /* Clientes: botao dos desligados da operacao (coluna oculta), pedido do dono 01/12/2026 */
 .clientes-ocultos[aria-pressed="true"] { border-color: var(--acento); color: var(--acento-texto); background: var(--acento-fundo); }
 .kanban-coluna[hidden], .lista-grupo[hidden] { display: none !important; }
+
+/* Visao geral: todos os blocos do mesmo tamanho (pedido do dono 01/12/2026). A lista "O que esta faltando" abre por cima,
+   sem esticar o bloco */
+.vg-grade { align-items: stretch; grid-auto-rows: 1fr; }
+.vg-pessoa { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.vg-pessoa-id small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vg-pendencias { position: relative; margin: 0; }
+.vg-pendencias summary { list-style: none; }
+.vg-pendencias summary::-webkit-details-marker { display: none; }
+.vg-pendencias summary::after { content: " ▾"; color: var(--muted); }
+.vg-pendencias[open] summary::after { content: " ▴"; }
+.vg-pendencias ul { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 6px); max-height: 260px; padding: 8px; border: 1px solid var(--borda-forte); border-radius: 12px; background: var(--panel); box-shadow: var(--sombra); }
+.vg-nada { font-size: 0.88rem; font-weight: 700; color: var(--verde); }
+.vg-ver { margin-top: auto; align-self: flex-start; min-height: 30px; }
