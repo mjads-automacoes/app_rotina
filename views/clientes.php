@@ -19,13 +19,17 @@ $admin = $usuario['papel'] === 'admin';
     <?php endif; ?>
     <?php if ($admin && $lista !== []):
         // filtro por gestor (pedido do dono 01/12/2026): so quem tem cliente
-        $porGestor = array_count_values(array_map(static fn (array $c): int => (int) $c['gestor_id'], $lista)); ?>
+        // desligados da operacao ficam fora da contagem (estao ocultos)
+        $porGestor = array_count_values(array_map(static fn (array $c): int => (int) $c['gestor_id'], array_filter($lista, static fn (array $c): bool => $c['status'] !== 'desligado'))); ?>
       <select id="clientesGestor" class="campo-curto" aria-label="Filtrar por gestor">
         <option value="">Todos os gestores</option>
         <?php foreach ($porGestor as $gid => $qtd): ?><option value="<?= (int) $gid ?>"><?= e($gid === 0 ? 'Sem responsável' : (string) ($nomes[$gid] ?? 'Sem nome')) ?> (<?= (int) $qtd ?>)</option><?php endforeach; ?>
       </select>
     <?php endif; ?>
     <label class="busca"><?= icone('busca') ?><input type="search" id="clientesBusca" placeholder="Buscar cliente" autocomplete="off"></label>
+    <?php // "Desligado da operacao" fica oculto (pedido do dono 01/12/2026); este botao mostra/esconde
+    $qtdDesligados = count(array_filter($lista, static fn (array $c): bool => $c['status'] === 'desligado')); ?>
+    <?php if ($lista !== []): ?><button type="button" class="btn btn-contorno btn-mini clientes-ocultos" data-ver-ocultas aria-pressed="false" title="Clientes desligados da operação: fora da rotina e das automações">Desligados (<?= $qtdDesligados ?>)</button><?php endif; ?>
 <details class="novo-cliente-mini" <?= $lista === [] ? 'open' : '' ?>>
     <summary class="btn btn-contorno btn-mini"><?= icone('mais') ?> Novo cliente</summary>
     <form method="post" action="/clientes" class="grade-form novo-cliente-form">
@@ -74,7 +78,7 @@ $admin = $usuario['papel'] === 'admin';
   <div id="clientesLista" data-csrf="<?= e($csrf) ?>" data-vista-salva="<?= e((string) json_encode($vistaSalva ?? ['vista' => 'quadro', 'recolhidas' => []])) ?>">
     <div class="kanban" id="clientesQuadro" data-vista="quadro" data-cores="<?= e(implode(',', array_unique([...Clientes::CORES_ENTREGAVEL, '#8f99a3', '#5f6670', '#f5a524', '#f0545a']))) ?>">
       <?php foreach ($situacoes as $s): $sit = $s['id']; ?>
-        <section class="kanban-coluna kanban-<?= e($sit) ?>" data-situacao="<?= e($sit) ?>" data-col-cor="<?= e($s['cor']) ?>" data-rotina="<?= empty($s['rotina']) ? '0' : '1' ?>" aria-label="<?= e($s['nome']) ?>">
+        <section class="kanban-coluna kanban-<?= e($sit) ?>" data-situacao="<?= e($sit) ?>" data-col-cor="<?= e($s['cor']) ?>" data-rotina="<?= empty($s['rotina']) ? '0' : '1' ?>" aria-label="<?= e($s['nome']) ?>"<?= empty($s['oculta']) ? '' : ' data-oculta hidden' ?>>
           <header class="kanban-topo"><?php if ($admin): ?><span class="kanban-alca" title="Arraste para mudar a ordem das colunas" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><?php endif; ?><span class="kanban-ponto"></span><strong><?= e($s['nome']) ?></strong><span class="kanban-qtd" data-qtd><?= count($porSituacao[$sit]) ?></span><?php if ($admin): ?><button class="kanban-menu-btn" type="button" data-coluna-menu title="Editar nome e cor" aria-label="Editar nome e cor da coluna"><i></i><i></i><i></i></button><?php endif; ?></header>
           <div class="kanban-cartoes" data-soltar>
             <?php foreach ($porSituacao[$sit] as $c): ?>
@@ -107,7 +111,7 @@ $admin = $usuario['papel'] === 'admin';
       <table class="tabela tabela-clientes">
         <thead><tr><th>Cliente</th><th>Contato</th><th>Situação</th><th>Dias</th><th>Turno</th><th>Responsável</th><th>Plataformas</th></tr></thead>
         <?php foreach ($situacoes as $s): $sit = $s['id']; ?>
-          <tbody class="lista-grupo lista-<?= e($sit) ?>" data-situacao="<?= e($sit) ?>" data-col-cor="<?= e($s['cor']) ?>">
+          <tbody class="lista-grupo lista-<?= e($sit) ?>" data-situacao="<?= e($sit) ?>" data-col-cor="<?= e($s['cor']) ?>"<?= empty($s['oculta']) ? '' : ' data-oculta hidden' ?>>
             <tr class="lista-grupo-topo" tabindex="0" role="button" aria-expanded="true" title="Clique para recolher ou abrir o grupo"><th colspan="7"><span class="lista-grupo-seta" aria-hidden="true">▾</span><span class="lista-grupo-pilula"><span class="lista-grupo-icone" aria-hidden="true"></span><?= e($s['nome']) ?></span><span class="lista-grupo-qtd" data-qtd><?= count($porSituacao[$sit]) ?></span></th></tr>
             <?php foreach ($porSituacao[$sit] as $c): ?>
               <tr data-id="<?= (int) $c['id'] ?>" data-gestor="<?= (int) $c['gestor_id'] ?>" data-nome="<?= e(mb_strtolower($c['nome'] . ' ' . $c['empresa'] . ' ' . $c['contato_nome'])) ?>">

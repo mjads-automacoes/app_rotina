@@ -38,7 +38,7 @@ final class Rotina
         }
 
         $tarefas = $this->tarefas->listar($actor, ['responsavel_id' => $alvo, 'de' => array_key_first($semana), 'ate' => array_key_last($semana)], 2000);
-        $clientes = $this->pdo->query('SELECT id, nome, descricao, link FROM clientes')->fetchAll(PDO::FETCH_UNIQUE);
+        $clientes = $this->pdo->query('SELECT id, nome, descricao, link, status FROM clientes')->fetchAll(PDO::FETCH_UNIQUE);
         // ordem: a escolhida arrastando pelos 6 pontinhos; sem ordem, alfabetica no fim
         usort($tarefas, static fn (array $a, array $b): int => [$a['ordem_rotina'] ?? PHP_INT_MAX, $a['cliente_nome'] ?? '', $a['id']] <=> [$b['ordem_rotina'] ?? PHP_INT_MAX, $b['cliente_nome'] ?? '', $b['id']]);
 
@@ -62,7 +62,8 @@ final class Rotina
         }
 
         foreach ($tarefas as $t) {
-            if ($t['turno'] === null || !isset($dias[$t['prazo']])) {
+            // cliente desligado da operacao sai de qualquer rotina (pedido do dono 01/12/2026)
+            if ($t['turno'] === null || !isset($dias[$t['prazo']]) || ($t['cliente_id'] !== null && ($clientes[$t['cliente_id']]['status'] ?? '') === 'desligado')) {
                 continue;
             }
 
@@ -229,7 +230,7 @@ final class Rotina
                 'atrasadas' => 0, 'semana' => 0, 'ultima' => null, 'pendencias' => []];
         }
 
-        $st = $this->pdo->query("SELECT gestor_id, COUNT(*) FROM clientes WHERE gestor_id IS NOT NULL AND status != 'inativo' GROUP BY gestor_id");
+        $st = $this->pdo->query("SELECT gestor_id, COUNT(*) FROM clientes WHERE gestor_id IS NOT NULL AND status NOT IN ('inativo', 'desligado') GROUP BY gestor_id");
         foreach ($st->fetchAll(PDO::FETCH_NUM) as [$g, $n]) {
             if (isset($pessoas[(int) $g])) {
                 $pessoas[(int) $g]['carteira'] = (int) $n;
@@ -239,7 +240,7 @@ final class Rotina
         // tarefas de hoje (com turno) e atrasadas, com o nome do cliente
         $st = $this->pdo->prepare("SELECT t.id, t.responsavel_id, t.titulo, t.prazo, t.turno, t.cliente_id, c.nome AS cliente_nome, s.tipo
             FROM tarefas t JOIN status s ON s.id = t.status_id LEFT JOIN clientes c ON c.id = t.cliente_id
-            WHERE t.responsavel_id IS NOT NULL AND ((t.prazo = ? AND t.turno IS NOT NULL) OR (t.prazo < ? AND s.tipo != 'fechado'))
+            WHERE t.responsavel_id IS NOT NULL AND (c.status IS NULL OR c.status != 'desligado') AND ((t.prazo = ? AND t.turno IS NOT NULL) OR (t.prazo < ? AND s.tipo != 'fechado'))
             ORDER BY t.prazo, t.turno, c.nome, t.id");
         $st->execute([$hoje, $hoje]);
 

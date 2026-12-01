@@ -16,7 +16,13 @@ final class Clientes
         ['id' => 'alerta', 'nome' => 'Alerta', 'cor' => '#f5a524', 'rotina' => true],
         ['id' => 'churn', 'nome' => 'Churn', 'cor' => '#f0545a', 'rotina' => true],
         ['id' => 'inativo', 'nome' => 'Inativo', 'cor' => '#5f6670', 'rotina' => false],
+        self::DESLIGADO,
     ];
+    /**
+     * Desligado da operacao (pedido do dono 01/12/2026): coluna oculta. Cliente aqui some do Quadro e da Lista (aparece so em
+     * "Ver desligados"), nao entra em rotina nem em automacao nenhuma e a importacao do ClickUp nao o tira daqui.
+     */
+    public const DESLIGADO = ['id' => 'desligado', 'nome' => 'Desligado da operação', 'cor' => '#4b5260', 'rotina' => false, 'oculta' => true];
 
     /** Colunas do quadro de clientes, na ordem escolhida (arrastar pelos 6 pontinhos; o admin cria novas). Pedido do dono, 30/11/2026. */
     public function situacoes(): array
@@ -30,7 +36,16 @@ final class Clientes
         $st->execute(['situacoes']);
         $salvo = json_decode((string) ($st->fetchColumn() ?: ''), true);
 
-        return is_array($salvo) && $salvo !== [] ? $salvo : self::SITUACOES_PADRAO;
+        $lista = is_array($salvo) && $salvo !== [] ? $salvo : self::SITUACOES_PADRAO;
+
+        // a coluna oculta sempre existe (fica no fim, mesmo quando a lista foi salva antes dela)
+        if (!in_array('desligado', array_column($lista, 'id'), true)) {
+            $lista[] = self::DESLIGADO;
+        }
+
+        $lista = array_map(static fn (array $s): array => $s['id'] === 'desligado' ? ['rotina' => false, 'oculta' => true] + $s : $s, $lista);
+
+        return [...array_values(array_filter($lista, static fn (array $s): bool => empty($s['oculta']))), ...array_values(array_filter($lista, static fn (array $s): bool => !empty($s['oculta'])))];
     }
 
     /** Ids das situacoes cujos clientes entram na rotina automatica. */
@@ -163,6 +178,12 @@ final class Clientes
         $chaves = array_keys($atuais);
         sort($chaves);
 
+        // colunas ocultas nao aparecem no quadro: ficam no fim
+        $ocultas = array_keys(array_filter($atuais, static fn (array $s): bool => !empty($s['oculta']) && !in_array($s['id'], $ids, true)));
+        $ids = [...$ids, ...$ocultas];
+        $ordenados = $ids;
+        sort($ordenados);
+
         if ($ordenados !== $chaves) {
             throw new InvalidArgumentException('A lista de colunas mudou. Atualize a página.');
         }
@@ -249,7 +270,7 @@ final class Clientes
     {
         $this->pdo->prepare('INSERT OR REPLACE INTO meta (chave, valor) VALUES (?, ?)')->execute(['situacoes', json_encode($lista, JSON_UNESCAPED_UNICODE)]);
 
-        return $lista;
+        return self::situacoesDe($this->pdo);
     }
     /**
      * Entregavel do cliente: uma etiqueta colorida escolhida numa lista que o dono edita (nome, cor, ordem), como no ClickUp.

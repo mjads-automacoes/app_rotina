@@ -146,3 +146,32 @@ t('visao geral: por pessoa, clientes do dia feitos/em andamento/nao comecados, c
     eq('atrasado', $vg['pessoas'][0]['situacao'], 'quem precisa de atencao vem primeiro');
     eq(11, $vg['resumo']['atrasadas'] - array_sum(array_column(array_filter($vg['pessoas'], static fn ($p) => $p['nome'] !== 'Ana'), 'atrasadas')));
 });
+
+t('cliente "Desligado da operacao": coluna oculta, sai da rotina e das automacoes; a importacao nao o tira de la', function (): void {
+    [$n, $admin, $ana, , $ids] = cenario_dia();
+    ok(!empty(array_column($n->clientes->situacoes(), null, 'id')['desligado']['oculta']), 'existe e e oculta');
+    ok(!in_array('desligado', Clientes::situacoesNaRotina($n->pdo), true));
+    $antes = array_column($n->rotina->dia($ana, '2026-11-09')['semana']['2026-11-09']['turnos']['manha']['clientes'], 'cliente_nome');
+    ok(in_array('BILL BORRACHA', $antes, true));
+    $n->clientes->atualizar($admin, $ids['bill'], ['status' => 'desligado']);
+    $depois = array_column($n->rotina->dia($ana, '2026-11-09')['semana']['2026-11-09']['turnos']['manha']['clientes'], 'cliente_nome');
+    ok(!in_array('BILL BORRACHA', $depois, true), 'some da rotina na hora');
+    $vg = array_column($n->rotina->visaoGeral(new DateTimeImmutable('2026-11-09T10:00:00-03:00'))['pessoas'], null, 'nome')['Ana'];
+    eq(1, $vg['clientes']['total'], 'nem na visao geral');
+    // gatilho de evento nao age em tarefa de cliente desligado
+    $n->automacoes->criar($admin, ['dono_id' => 0, 'nome' => 'Comenta', 'gatilho' => 'tarefa_criada', 'acoes' => [['tipo' => 'comentar', 'texto' => 'Oi']]]);
+    $t = $n->tarefas->criar($admin, ['titulo' => 'x', 'cliente_id' => $ids['bill'], 'responsavel_id' => $ana['id']]);
+    eq([], array_column(array_filter($n->tarefas->obter($admin, $t)['atividades'], fn ($a) => $a['tipo'] === 'comentario'), 'texto'));
+});
+
+t('migracao v22: clientes sem responsavel vao para "Desligado da operacao"', function (): void {
+    $pdo = Db::open(':memory:');
+    Db::migrate($pdo);
+    $agora = date(DATE_ATOM);
+    $pdo->prepare("INSERT INTO usuarios (nome, email, senha_hash, papel, ativo, criado_em) VALUES ('A', 'a@x.com', 'x', 'admin', 1, ?)")->execute([$agora]);
+    $pdo->prepare("INSERT INTO clientes (gestor_id, nome, status, criado_em, atualizado_em) VALUES (1, 'Com', 'ativo', ?, ?), (NULL, 'Sem', 'ativo', ?, ?)")->execute([$agora, $agora, $agora, $agora]);
+    $m = new ReflectionMethod(Db::class, 'v22');
+    $m->setAccessible(true);
+    $m->invoke(null, $pdo);
+    eq(['ativo', 'desligado'], $pdo->query('SELECT status FROM clientes ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+});

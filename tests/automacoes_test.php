@@ -183,12 +183,12 @@ t('colunas do quadro: so o admin cria e reordena; cliente numa coluna nova entra
     lanca(fn () => $n->clientes->criarSituacao($ana, 'Onboarding'));
     lanca(fn () => $n->clientes->ordenarSituacoes($ana, ['ativo']));
     $lista = $n->clientes->criarSituacao($admin, ' Onboarding ');
-    $nova = end($lista);
+    $nova = $lista[count($lista) - 2];
     eq('Onboarding', $nova['nome']);
-    eq(['novo', 'ativo', 'alerta', 'churn', 'inativo', $nova['id']], array_column($lista, 'id'));
+    eq(['novo', 'ativo', 'alerta', 'churn', 'inativo', $nova['id'], 'desligado'], array_column($lista, 'id'), 'a oculta "desligado" fica sempre no fim');
     lanca(fn () => $n->clientes->criarSituacao($admin, 'onboarding'), 'Já existe');
     $ordem = [$nova['id'], 'ativo', 'novo', 'alerta', 'churn', 'inativo'];
-    eq($ordem, array_column($n->clientes->ordenarSituacoes($admin, $ordem), 'id'));
+    eq([...$ordem, 'desligado'], array_column($n->clientes->ordenarSituacoes($admin, $ordem), 'id'));
     lanca(fn () => $n->clientes->ordenarSituacoes($admin, ['ativo', 'novo']), 'mudou');
     $n->clientes->criar($ana, ['nome' => 'NA COLUNA NOVA', 'dias' => ['segunda'], 'status' => $nova['id']]);
     lanca(fn () => $n->clientes->criar($ana, ['nome' => 'X', 'status' => 'nao_existe']), 'status');

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 21;
+    public const VERSAO = 22;
 
     public static function open(string $caminho): PDO
     {
@@ -135,6 +135,10 @@ final class Db
                 self::v21($pdo);
             }
 
+            if ($atual < 22) {
+                self::v22($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -147,6 +151,12 @@ final class Db
     }
 
     /** v20 (01/12/2026): pedido do dono, uma vez so: todos os clientes em Alerta passam para Ativo. */
+    /** v22 (01/12/2026, pedido do dono): clientes sem responsavel vao para a situacao oculta "Desligado da operacao". */
+    private static function v22(PDO $pdo): void
+    {
+        $pdo->exec("UPDATE clientes SET status = 'desligado' WHERE gestor_id IS NULL");
+    }
+
     /**
      * v21 (01/12/2026, pedido do dono): cada conta tem as proprias automacoes (automacoes.dono_id). As que ja existiam viram
      * uma copia por pessoa ativa (com o historico, para nada rodar de novo hoje); a que cria tarefa para uma pessoa fixa

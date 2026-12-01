@@ -120,6 +120,8 @@
       g.querySelector("[data-qtd]").textContent = n;
       g.querySelector(".lista-vazio").hidden = n > 0;
     });
+    const ocultos = document.querySelector("[data-ver-ocultas]");
+    if (ocultos) ocultos.textContent = (ocultos.getAttribute("aria-pressed") === "true" ? "Esconder desligados (" : "Desligados (") + quadro.querySelectorAll(".kanban-coluna[data-oculta] .cliente-card").length + ")";
   };
   document.addEventListener("clientes-filtrados", contar);
   contar();
@@ -275,6 +277,19 @@
     ev.preventDefault();
     quadroRolagem.scrollLeft += passo * (ev.deltaMode === 1 ? 40 : 1);
   }, { passive: false });
+  // ---- "Desligado da operacao": coluna/grupo oculto; o botao "Desligados (N)" mostra e esconde (pedido do dono 01/12/2026)
+  const botaoOcultas = document.querySelector("[data-ver-ocultas]");
+  if (botaoOcultas) {
+    const qtdOcultos = () => raiz.querySelectorAll('.kanban-coluna[data-oculta] .cliente-card').length;
+    botaoOcultas.addEventListener("click", () => {
+      const ver = botaoOcultas.getAttribute("aria-pressed") !== "true";
+      botaoOcultas.setAttribute("aria-pressed", ver ? "true" : "false");
+      raiz.querySelectorAll("[data-oculta]").forEach((n) => { n.hidden = !ver; });
+      botaoOcultas.textContent = (ver ? "Esconder desligados (" : "Desligados (") + qtdOcultos() + ")";
+    });
+
+  }
+
   // ---- Lista: grupos recolhidos ao clicar no titulo (salvo na conta) e 6 pontinhos para arrastar o cliente
   // para outro grupo, mudando a situacao (pedido do dono 01/12/2026)
   if (tabela) {

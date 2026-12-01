@@ -454,9 +454,21 @@ final class Automacoes
         $this->pdo->prepare('INSERT OR IGNORE INTO automacao_execucoes (automacao_id, chave, resumo, criado_em) VALUES (?, ?, ?, ?)')->execute([$automacaoId, $chave, $resumo, date(DATE_ATOM)]);
     }
 
-    /** Automacao de uma conta so age nas tarefas dessa conta (responsavel = dono). */
+    /**
+     * Automacao de uma conta so age nas tarefas dessa conta (responsavel = dono). Tarefa de cliente desligado da operacao
+     * fica fora de qualquer automacao (pedido do dono 01/12/2026).
+     */
     private function eDoDono(array $a, ?array $tarefa): bool
     {
+        if ($tarefa !== null && !empty($tarefa['cliente_id'])) {
+            $st = $this->pdo->prepare('SELECT status FROM clientes WHERE id = ?');
+            $st->execute([(int) $tarefa['cliente_id']]);
+
+            if ($st->fetchColumn() === 'desligado') {
+                return false;
+            }
+        }
+
         return $a['dono_id'] === null || ($tarefa !== null && (int) ($tarefa['responsavel_id'] ?? 0) === $a['dono_id']);
     }
 

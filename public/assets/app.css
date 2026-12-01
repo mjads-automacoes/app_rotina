@@ -1824,3 +1824,7 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 /* Integracoes › ClickUp: clientes ainda sem dia (pedido do dono 01/12/2026) */
 .dias-faltam { display: grid; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--borda); }
 .dias-faltam > h4 { margin: 0; font-size: 0.95rem; }
+
+/* Clientes: botao dos desligados da operacao (coluna oculta), pedido do dono 01/12/2026 */
+.clientes-ocultos[aria-pressed="true"] { border-color: var(--acento); color: var(--acento-texto); background: var(--acento-fundo); }
+.kanban-coluna[hidden], .lista-grupo[hidden] { display: none !important; }

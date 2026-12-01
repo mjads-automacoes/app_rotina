@@ -437,6 +437,10 @@ final class Importacao
                     $r['criados']++;
                 } else {
                     $clienteId = $existente['id'];
+                    // desligado da operacao continua desligado (so o dono tira de la)
+                    if (($existente['status'] ?? '') === 'desligado') {
+                        unset($dados['status']);
+                    }
                     $this->clientes->atualizar($actor, $clienteId, $dados);
                     $r['atualizados']++;
 
