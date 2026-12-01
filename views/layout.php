@@ -16,7 +16,7 @@ $menu = [
     ],
 ];
 
-// Integracoes e Equipe: so administrador (Auth::ABAS_SO_ADMIN) e, desde 01/12/2026, tambem escondiveis por pessoa
+// Integracoes e Equipe: aparecem para quem tem a aba (gestor so se o admin liberar)
 $menu['Sistema']['integracoes'] = ['/integracoes', 'Integrações', 'elo'];
 $menu['Sistema']['equipe'] = ['/equipe', 'Equipe', 'equipe'];
 

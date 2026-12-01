@@ -435,7 +435,7 @@ t('abas por pessoa: aba escondida sai do menu e o endereco fica bloqueado; admin
     eq(403, req($app, $ana, 'GET', '/clientes')->status, 'nenhuma aba: acesso restrito');
 });
 
-t('abas editaveis tambem para administradores e aba Visao geral (padrao: so admin)', function (): void {
+t('abas editaveis para todos (inclusive as proprias) e aba Visao geral (padrao: so admin)', function (): void {
     [$app, $pdo, $admin, $ana] = cenario_http();
     $idAna = (int) $pdo->query("SELECT id FROM usuarios WHERE email = 'ana@exemplo.com'")->fetchColumn();
     $csrf = (string) $admin->d['csrf'];
@@ -444,7 +444,11 @@ t('abas editaveis tambem para administradores e aba Visao geral (padrao: so admi
     eq(403, req($app, $ana, 'GET', '/visao-geral')->status);
     req($app, $admin, 'POST', '/equipe/' . $idAna . '/editar', ['csrf' => $csrf, 'nome' => 'Ana', 'email' => 'ana@exemplo.com', 'abas_enviado' => '1', 'abas' => ['visao_geral', 'rotina', 'equipe']]);
     eq(200, req($app, $ana, 'GET', '/visao-geral')->status, 'liberada pelo admin');
-    eq(403, req($app, $ana, 'GET', '/equipe')->status, 'Equipe continua so de administrador');
+    eq(200, req($app, $ana, 'GET', '/equipe')->status, 'qualquer aba pode ser liberada para gestor');
+    eq(403, req($app, $ana, 'GET', '/integracoes')->status, 'so a que foi marcada');
+    req($app, $admin, 'POST', '/equipe/' . $idAna . '/editar', ['csrf' => $csrf, 'nome' => 'Ana', 'email' => 'ana@exemplo.com', 'abas_enviado' => '1', 'abas' => ['integracoes']]);
+    ok(str_contains(req($app, $ana, 'GET', '/integracoes')->body, 'ClickUp'), 'gestor com Integracoes usa a aba inteira');
+    req($app, $admin, 'POST', '/equipe/' . $idAna . '/editar', ['csrf' => $csrf, 'nome' => 'Ana', 'email' => 'ana@exemplo.com', 'abas_enviado' => '1', 'abas' => ['visao_geral', 'rotina', 'equipe']]);
     // admin ve a Visao geral com o resumo de cada pessoa
     $vg = req($app, $admin, 'GET', '/visao-geral');
     eq(200, $vg->status);
@@ -460,7 +464,8 @@ t('abas editaveis tambem para administradores e aba Visao geral (padrao: so admi
     // as proprias abas nao mudam (evita se trancar para fora)
     $idAdmin = (int) $pdo->query("SELECT id FROM usuarios WHERE email = 'admin@exemplo.com'")->fetchColumn();
     req($app, $admin, 'POST', '/equipe/' . $idAdmin . '/editar', ['csrf' => $csrf, 'nome' => 'Admin', 'email' => 'admin@exemplo.com', 'abas_enviado' => '1', 'abas' => ['clientes']]);
-    eq(200, req($app, $admin, 'GET', '/equipe')->status, 'admin nao se tranca');
+    eq(200, req($app, $admin, 'GET', '/equipe')->status, 'nas proprias abas a Equipe fica sempre');
+    eq(403, req($app, $admin, 'GET', '/agentes')->status, 'as proprias abas mudam');
     // mudou o nivel: abas voltam ao padrao do novo nivel
     req($app, $admin, 'POST', '/equipe/' . $idBia . '/editar', ['csrf' => $csrf, 'nome' => 'Bia', 'email' => 'bia@exemplo.com', 'papel' => 'gestor']);
     eq(null, $pdo->query('SELECT abas FROM usuarios WHERE id = ' . $idBia)->fetchColumn() ?: null);

@@ -411,11 +411,8 @@ final class App
         }
 
         if (preg_match('#^/(?:integracoes|importar)(/.*)?$#', $caminho, $m)) {
-            if ($u['papel'] !== 'admin') {
-                throw new AcessoNegado('A aba Integrações é só do administrador.');
-            }
-
-            return $this->importar($r, '/integracoes' . ($m[1] ?? ''), $u);
+            // quem tem a aba (liberada na Equipe) usa a aba inteira, como administrador (pedido do dono 01/12/2026)
+            return $this->importar($r, '/integracoes' . ($m[1] ?? ''), ['papel' => 'admin'] + $u);
         }
 
         if ($caminho === '/conta') {
@@ -437,11 +434,8 @@ final class App
         }
 
         if ($caminho === '/equipe' || str_starts_with($caminho, '/equipe/')) {
-            if (!$admin) {
-                return $this->erro($r, 403, 'Acesso restrito', 'Só o administrador gerencia a equipe.', $u);
-            }
-
-            return $this->equipe($r, $caminho, $u);
+            // quem tem a aba (liberada na Equipe) gerencia a equipe como administrador (pedido do dono 01/12/2026)
+            return $this->equipe($r, $caminho, ['papel' => 'admin'] + $u);
         }
 
         return $this->erro($r, 404, 'Página não encontrada', 'Esse endereço não existe.', $u);
@@ -708,9 +702,10 @@ final class App
                 // nome e login; a senha so muda se vier preenchida
                 $this->n->auth->editar($id, (string) ($r->post['nome'] ?? ''), (string) ($r->post['email'] ?? ''));
 
-                // abas de outra pessoa (as proprias nao: evita se trancar para fora)
-                if (isset($r->post['abas_enviado']) && $id !== (int) $u['id']) {
-                    $this->n->auth->definirAbas($id, (array) ($r->post['abas'] ?? []));
+                // abas, tambem as proprias (pedido do dono 01/12/2026); nas proprias a Equipe fica sempre (evita se trancar para fora)
+                if (isset($r->post['abas_enviado'])) {
+                    $abas = (array) ($r->post['abas'] ?? []);
+                    $this->n->auth->definirAbas($id, $id === (int) $u['id'] ? [...$abas, 'equipe'] : $abas);
                 }
 
                 // nivel de acesso: o admin nao tira o proprio (evita ficar trancado para fora da Equipe)

@@ -67,22 +67,18 @@ final class Auth
      */
     public const ABAS = ['visao_geral' => ['Visão geral', '/visao-geral'], 'rotina' => ['Rotina', '/'], 'clientes' => ['Clientes', '/clientes'], 'agentes' => ['Agentes', '/agentes'],
         'automacoes' => ['Automações', '/automacoes'], 'integracoes' => ['Integrações', '/integracoes'], 'equipe' => ['Equipe', '/equipe']];
-    /** Abas que gestor nunca ve (so administrador). */
-    public const ABAS_SO_ADMIN = ['integracoes', 'equipe'];
     /** Abas que o gestor so ve se o admin liberar (fora do padrao dele). */
-    private const ABAS_FORA_DO_PADRAO_GESTOR = ['visao_geral'];
+    private const ABAS_FORA_DO_PADRAO_GESTOR = ['visao_geral', 'integracoes', 'equipe'];
 
-    /** Abas que podem ser marcadas para essa pessoa (pelo nivel de acesso). */
+    /** Abas que podem ser marcadas para essa pessoa: todas, para qualquer nivel (pedido do dono 01/12/2026). */
     public static function abasPossiveis(array $u): array
     {
-        $todas = array_keys(self::ABAS);
-
-        return ($u['papel'] ?? '') === 'admin' ? $todas : array_values(array_diff($todas, self::ABAS_SO_ADMIN));
+        return array_keys(self::ABAS);
     }
 
     /**
      * Abas que a pessoa ve (pedido do dono 01/12/2026: editaveis tambem para administradores). Sem escolha salva (NULL):
-     * administrador ve todas; gestor ve todas as dele menos a Visao geral.
+     * administrador ve todas; gestor ve todas menos Visao geral, Integracoes e Equipe.
      */
     public static function abasDe(array $u): array
     {

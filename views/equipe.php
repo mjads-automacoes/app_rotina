@@ -61,16 +61,15 @@ usort($usuarios, static fn (array $a, array $b): int => [(int) $b['ativo'], $a['
             </label>
             <?php endif; ?>
             <?php // abas que a pessoa ve (pedido do dono 01/12/2026), tambem para administradores; as proprias nao (evita se trancar para fora) ?>
-            <?php if (!$eu): ?>
             <fieldset class="membro-abas">
               <legend>Abas que pode ver</legend>
               <input type="hidden" name="abas_enviado" value="1">
               <?php $abasPessoa = Auth::abasDe($x); foreach (Auth::abasPossiveis($x) as $chaveAba): $rotuloAba = Auth::ABAS[$chaveAba][0]; ?>
-                <label class="check"><input type="checkbox" name="abas[]" value="<?= e($chaveAba) ?>" <?= in_array($chaveAba, $abasPessoa, true) ? 'checked' : '' ?>> <?= e($rotuloAba) ?></label>
+                <?php $travada = $eu && $chaveAba === 'equipe'; ?>
+                <label class="check"<?= $travada ? ' title="Fica sempre ligada no seu perfil, para você não perder o acesso"' : '' ?>><input type="checkbox" name="abas[]" value="<?= e($chaveAba) ?>" <?= in_array($chaveAba, $abasPessoa, true) || $travada ? 'checked' : '' ?><?= $travada ? ' disabled' : '' ?>> <?= e($rotuloAba) ?></label>
               <?php endforeach; ?>
-              <small class="muted"><?= $x['papel'] === 'admin' ? 'Se mudar o nível de acesso, as abas voltam ao padrão do novo nível.' : 'Integrações e Equipe são só de administrador.' ?></small>
+              <small class="muted"><?= $eu ? 'No seu perfil, Equipe fica sempre ligada.' : 'Se mudar o nível de acesso, as abas voltam ao padrão do novo nível.' ?></small>
             </fieldset>
-            <?php endif; ?>
             <label>Nova senha <small>(deixe em branco para manter)</small> <input type="password" name="senha" minlength="<?= $senhaMin ?>" autocomplete="new-password" data-sem-emoji></label>
             <button class="btn btn-primario btn-mini" type="submit">Salvar</button>
           </form>
