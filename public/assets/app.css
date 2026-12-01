@@ -1802,9 +1802,12 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .lista-esc.is-turno .lista-esc-ops { max-height: 320px; overflow: auto; }
 
 /* Clientes › Lista: linhas divisorias entre as colunas e entre os clientes (pedido do dono 01/12/2026) */
-.tabela-clientes tr[data-id] td { border-bottom: 1px solid color-mix(in srgb, var(--borda) 60%, transparent); }
-.tabela-clientes tr[data-id] td + td, .tabela-clientes thead th + th { border-left: 1px solid color-mix(in srgb, var(--borda) 45%, transparent); }
-.tabela-clientes tbody tr[data-id]:last-of-type td { border-bottom: 1px solid color-mix(in srgb, var(--borda) 60%, transparent); }
+/* linhas que nao se encontram nos cruzamentos (pedido do dono 01/12/2026): cada celula desenha a propria linha de baixo
+   com uma folga nas pontas, e a divisoria entre colunas e curta, no meio da altura */
+.tabela-clientes tr[data-id] td, .tabela-clientes tbody tr[data-id]:last-of-type td { position: relative; border-bottom: 0; }
+.tabela-clientes tr[data-id] td::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--borda) 75%, transparent) 18%, color-mix(in srgb, var(--borda) 75%, transparent) 82%, transparent); pointer-events: none; }
+.tabela-clientes tr[data-id] td + td::before, .tabela-clientes thead th + th::before { content: ""; position: absolute; left: 0; top: 30%; bottom: 30%; width: 1px; background: color-mix(in srgb, var(--borda) 70%, transparent); pointer-events: none; }
+.tabela-clientes thead th { position: relative; }
 
 /* Clientes › Lista: 6 pontinhos para arrastar entre grupos e grupos recolhiveis (pedido do dono 01/12/2026) */
 .lista-alca { display: inline-grid; grid-template-columns: repeat(2, 3px); gap: 3px; margin: 0 10px 0 -4px; padding: 3px; vertical-align: middle; border-radius: 5px; color: var(--muted); cursor: grab; opacity: 0.45; transition: opacity 0.15s; }
