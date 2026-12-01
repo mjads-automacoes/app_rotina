@@ -131,7 +131,7 @@ $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['a
         <h3><span class="integ-num">⟳</span> Dias pelas automações do ClickUp</h3>
         <?php if ($diasRotina === null): ?>
           <div class="integ-linha">
-            <span class="integ-nota">Lê as tarefas "Revisar Cliente" da última semana nas listas "Rotina …" e mostra os dias de cada cliente.</span>
+            <span class="integ-nota">Lê as tarefas "Revisar Cliente" da última semana nas listas "Rotina …" e mostra os dias de cada cliente. Ao aplicar, o cliente fica com esses dias e com o gestor daquela Rotina.</span>
             <a class="btn btn-contorno btn-mini" href="/integracoes?dias=1#dias-rotina">Ver dias</a>
           </div>
         <?php elseif ($diasRotina['listas'] === []): ?>
@@ -162,10 +162,10 @@ $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['a
           <?php if ($diasRotina['mudam'] > 0): ?>
             <form method="post" action="/integracoes/dias">
               <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
-              <button class="btn btn-primario" type="submit" data-confirmar="Trocar os dias de <?= (int) $diasRotina['mudam'] ?> cliente(s) pelos dias das automações do ClickUp?">Aplicar dias (<?= (int) $diasRotina['mudam'] ?> mudam)</button>
+              <button class="btn btn-primario" type="submit" data-confirmar="Trocar os dias e o responsável de <?= (int) $diasRotina['mudam'] ?> cliente(s) pelo que está nas Rotinas do ClickUp? Clientes que não aparecem lá ficam como estão.">Aplicar dias e gestores (<?= (int) $diasRotina['mudam'] ?> mudam)</button>
             </form>
           <?php else: ?>
-            <span class="integ-ok">Os dias já estão iguais aos do ClickUp</span>
+            <span class="integ-ok">Os dias e os gestores já estão iguais aos do ClickUp</span>
           <?php endif; ?>
         <?php endif; ?>
       </div>

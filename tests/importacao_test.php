@@ -330,7 +330,7 @@ t('CNPJ / CPF: CNPJ completo; sem ele, o CPF do formulario ou dos campos do Clic
 });
 
 t('dias da rotina: tarefas "Revisar Cliente - Nome" da ultima semana nas listas "Rotina X" viram os dias do cliente', function (): void {
-    [$n, $admin, $ana] = nucleo_teste();
+    [$n, $admin, $ana, $beto] = nucleo_teste();
     $seg = (new DateTimeImmutable('2026-11-23 10:00', new DateTimeZone('America/Sao_Paulo')))->getTimestamp() * 1000;
     $qui = $seg + 3 * 86400000;
     $tarefas = [
@@ -355,7 +355,8 @@ t('dias da rotina: tarefas "Revisar Cliente - Nome" da ultima semana nas listas 
     $imp = new Importacao($n->pdo, $n->clientes, $http, 'chave-de-teste-123');
     $imp->salvarToken('pk_x');
     $ze = $n->clientes->criar($ana, ['nome' => 'OFICINA DO ZE LTDA', 'dias' => ['sexta']]);
-    $bill = $n->clientes->criar($ana, ['nome' => 'BILL BORRACHA']);
+    $bill = $n->clientes->criar($beto, ['nome' => 'BILL BORRACHA', 'dias' => ['quinta']]);
+    $fora = $n->clientes->criar($beto, ['nome' => 'CENTRAL FRIOS', 'dias' => ['terca']]);
     $r = $imp->diasDasRotinas(new DateTimeImmutable('2026-11-30 09:00', new DateTimeZone('America/Sao_Paulo')));
     eq(['23/11', '29/11'], $r['periodo']);
     eq(1, count($r['listas']), 'so as listas "Rotina ..."');
@@ -367,6 +368,8 @@ t('dias da rotina: tarefas "Revisar Cliente - Nome" da ultima semana nas listas 
     lanca(fn () => $imp->aplicarDiasDasRotinas($ana, new DateTimeImmutable('2026-11-30')), 'administrador');
     eq(2, $imp->aplicarDiasDasRotinas($admin, new DateTimeImmutable('2026-11-30 09:00', new DateTimeZone('America/Sao_Paulo'))));
     eq(['segunda', 'quinta'], $n->clientes->buscar($admin, $ze)['dias']);
+    eq((int) $ana['id'], (int) $n->clientes->buscar($admin, $bill)['gestor_id'], 'mesmo dia, mas vai para o gestor da Rotina do ClickUp');
+    eq([(int) $beto['id'], ['terca']], [(int) $n->clientes->buscar($admin, $fora)['gestor_id'], $n->clientes->buscar($admin, $fora)['dias']], 'quem nao esta no ClickUp fica como esta');
 });
 
 t('vasculhar o ClickUp: le todas as listas em etapas, liga a tarefa ao cliente pelo nome e completa so os campos vazios', function (): void {

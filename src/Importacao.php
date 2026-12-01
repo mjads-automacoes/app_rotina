@@ -133,7 +133,7 @@ final class Importacao
         $ate = $agora->setTimezone($fuso)->setTime(0, 0);
         $de = $ate->modify('-7 days');
         $clientes = $this->pdo->query('SELECT id, nome, gestor_id, dias FROM clientes')->fetchAll();
-        $r = ['periodo' => [$de->format('d/m'), $ate->modify('-1 day')->format('d/m')], 'listas' => [], 'clientes' => [], 'sem_cliente' => [], 'mudam' => 0];
+        $r = ['periodo' => [$de->format('d/m'), $ate->modify('-1 day')->format('d/m')], 'listas' => [], 'clientes' => [], 'gestores' => [], 'sem_cliente' => [], 'mudam' => 0];
 
         foreach ($this->listas() as $l) {
             if (!preg_match('/^rotina\s+(.+)$/i', trim((string) $l['nome']), $m)) {
@@ -168,6 +168,10 @@ final class Importacao
                         $r['sem_cliente'][$nome] = (string) $l['nome'];
                     } else {
                         $r['clientes'][$id][$dia] = true;
+                        // o cliente fica com o gestor da Rotina onde ele esta no ClickUp (pedido do dono 01/12/2026)
+                        if ($gestor !== null) {
+                            $r['gestores'][$id] = $gestor;
+                        }
                     }
                 }
 
@@ -185,14 +189,15 @@ final class Importacao
             if (isset($r['clientes'][(int) $c['id']])) {
                 $novos = array_values(array_intersect(Rotina::DIAS, array_keys($r['clientes'][(int) $c['id']])));
                 $r['clientes'][(int) $c['id']] = $novos;
-                $r['mudam'] += implode(',', $novos) !== (string) $c['dias'] ? 1 : 0;
+                $outroGestor = isset($r['gestores'][(int) $c['id']]) && $r['gestores'][(int) $c['id']] !== (int) $c['gestor_id'];
+                $r['mudam'] += implode(',', $novos) !== (string) $c['dias'] || $outroGestor ? 1 : 0;
             }
         }
 
         return $r;
     }
 
-    /** Aplica os dias lidos do ClickUp nos clientes ligados (os outros ficam como estao). Devolve quantos mudaram. */
+    /** Aplica os dias (e o gestor da Rotina) lidos do ClickUp nos clientes ligados; os outros ficam como estao. Devolve quantos mudaram. */
     public function aplicarDiasDasRotinas(array $actor, DateTimeImmutable $agora): int
     {
         if ($actor['papel'] !== 'admin') {
@@ -200,10 +205,13 @@ final class Importacao
         }
 
         $mudaram = 0;
-        $up = $this->pdo->prepare('UPDATE clientes SET dias = ?, atualizado_em = ? WHERE id = ? AND dias != ?');
+        $up = $this->pdo->prepare('UPDATE clientes SET dias = ?, gestor_id = ?, atualizado_em = ? WHERE id = ? AND (dias != ? OR gestor_id IS NOT ?)');
+        $lido = $this->diasDasRotinas($agora);
 
-        foreach ($this->diasDasRotinas($agora)['clientes'] as $id => $dias) {
-            $up->execute([implode(',', $dias), date(DATE_ATOM), $id, implode(',', $dias)]);
+        foreach ($lido['clientes'] as $id => $dias) {
+            $gestor = $lido['gestores'][$id] ?? $this->pdo->query('SELECT gestor_id FROM clientes WHERE id = ' . (int) $id)->fetchColumn();
+            $gestor = $gestor === null || $gestor === false ? null : (int) $gestor;
+            $up->execute([implode(',', $dias), $gestor, date(DATE_ATOM), $id, implode(',', $dias), $gestor]);
             $mudaram += $up->rowCount();
         }
 

@@ -607,7 +607,7 @@ final class App
 
             if ($caminho === '/integracoes/dias') {
                 $mudaram = $imp->aplicarDiasDasRotinas($u, $this->agora());
-                $this->flash($r, 'ok', $mudaram . ' cliente(s) ficaram com os dias das automações do ClickUp.');
+                $this->flash($r, 'ok', $mudaram . ' cliente(s) ficaram com os dias e o gestor das Rotinas do ClickUp.');
 
                 return Response::redirect('/integracoes?dias=1#clickup');
             }
