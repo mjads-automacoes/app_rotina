@@ -102,7 +102,8 @@ $admin = $usuario['papel'] === 'admin';
       <?php endif; ?>
     </div>
 
-    <div class="tabela-clientes-caixa cartao" id="clientesTabela" data-vista="lista" hidden>
+    <div class="tabela-clientes-caixa cartao" id="clientesTabela" data-vista="lista" hidden<?php if ($admin): ?> data-gestores="<?= e((string) json_encode(array_map(static fn (array $g): array => ['id' => (int) $g['id'], 'nome' => (string) $g['nome']], $gestores), JSON_UNESCAPED_UNICODE)) ?>"<?php endif; ?>>
+      <template id="logosPlataformas"><span data-logo="google"><?= logo_plataforma('google') ?></span><span data-logo="meta"><?= logo_plataforma('meta') ?></span></template>
       <table class="tabela tabela-clientes">
         <thead><tr><th>Cliente</th><th>Contato</th><th>Situação</th><th>Dias</th><th>Turno</th><th>Responsável</th><th>Plataformas</th></tr></thead>
         <?php foreach ($situacoes as $s): $sit = $s['id']; ?>
@@ -112,11 +113,11 @@ $admin = $usuario['papel'] === 'admin';
               <tr data-id="<?= (int) $c['id'] ?>" data-gestor="<?= (int) $c['gestor_id'] ?>" data-nome="<?= e(mb_strtolower($c['nome'] . ' ' . $c['empresa'] . ' ' . $c['contato_nome'])) ?>">
                 <td class="lista-cliente-celula"><span class="lista-cliente-icone" aria-hidden="true"></span><a class="tabela-cliente" href="/clientes/<?= (int) $c['id'] ?>"><?= e((string) $c['nome']) ?></a></td>
                 <td class="muted"><?= e($c['contato_nome'] !== '' ? $c['contato_nome'] : '—') ?></td>
-                <td><span class="selo selo-<?= e((string) $c['status']) ?>" data-selo><?= e($nomeSit[$c['status']] ?? $c['status']) ?></span></td>
+                <td class="lista-editavel" data-campo="status" data-atual="<?= e((string) $c['status']) ?>"><span class="selo selo-<?= e((string) $c['status']) ?>" data-selo><?= e($nomeSit[$c['status']] ?? $c['status']) ?></span></td>
                 <td class="lista-editavel" data-campo="dias" data-atual="<?= e(implode(',', $c['dias'])) ?>" data-ordem="<?= $c['dias'] === [] ? 9 : (int) array_search($c['dias'][0], Rotina::DIAS, true) ?>" data-valores="<?= e($c['dias'] === [] ? 'sem dia' : implode('|', array_map(static fn ($d) => $rotuloDia[$d] ?? $d, $c['dias']))) ?>"><?= e($diasDe($c)) ?></td>
                 <td class="lista-editavel" data-campo="turno" data-atual="<?= e((string) $c['turno']) ?>" data-ordem="<?= (int) array_search($c['turno'], Rotina::TURNOS, true) ?>"><?= e($rotuloTurno[$c['turno']] ?? '') ?></td>
-                <td><?= e((string) ($nomes[$c['gestor_id']] ?? 'Sem responsável')) ?></td>
-                <td data-valor="<?= e(implode(' · ', array_map(static fn (string $p): string => ['google' => 'Google Ads', 'meta' => 'Meta Ads'][$p], array_values(array_intersect(['google', 'meta'], $c['plataformas'])))) ?: 'Nenhuma') ?>" data-valores="<?= e(implode('|', array_map(static fn (string $p): string => ['google' => 'Google Ads', 'meta' => 'Meta Ads'][$p], array_values(array_intersect(['google', 'meta'], $c['plataformas'])))) ?: 'Nenhuma') ?>"><span class="plats"><?= $plataformas($c) ?></span></td>
+                <td<?= $admin ? ' class="lista-editavel" data-campo="gestor" data-atual="' . (int) $c['gestor_id'] . '"' : '' ?>><?= e((string) ($nomes[$c['gestor_id']] ?? 'Sem responsável')) ?></td>
+                <td class="lista-editavel" data-campo="plataformas" data-atual="<?= e(implode(',', $c['plataformas'])) ?>" data-valor="<?= e(implode(' · ', array_map(static fn (string $p): string => ['google' => 'Google Ads', 'meta' => 'Meta Ads'][$p], array_values(array_intersect(['google', 'meta'], $c['plataformas'])))) ?: 'Nenhuma') ?>" data-valores="<?= e(implode('|', array_map(static fn (string $p): string => ['google' => 'Google Ads', 'meta' => 'Meta Ads'][$p], array_values(array_intersect(['google', 'meta'], $c['plataformas'])))) ?: 'Nenhuma') ?>"><span class="plats"><?= $plataformas($c) ?></span></td>
               </tr>
             <?php endforeach; ?>
             <tr class="lista-vazio"><td colspan="7" class="muted">Nenhum cliente</td></tr>

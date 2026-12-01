@@ -298,6 +298,37 @@
         if (card) card.children[1].textContent = td.textContent;
       }
     };
+    const PLATS = [["google", "Google Ads"], ["meta", "Meta Ads"]];
+    const gestores = JSON.parse(tabela.dataset.gestores || "[]");
+    const logos = document.getElementById("logosPlataformas");
+    const logo = (p) => { const n = logos && logos.content.querySelector('[data-logo="' + p + '"]'); return n ? n.firstElementChild.cloneNode(true) : null; };
+    const mostrarOutros = (td, valor) => {
+      const tr = td.closest("tr");
+      const card = quadro.querySelector('.cliente-card[data-id="' + tr.dataset.id + '"] .rodape-linha:nth-child(2)');
+      td.dataset.atual = valor;
+      if (td.dataset.campo === "gestor") {
+        const g = gestores.find((x) => String(x.id) === valor);
+        td.textContent = g ? g.nome : "Sem responsável";
+        tr.dataset.gestor = valor || "0";
+        const cartao = quadro.querySelector('.cliente-card[data-id="' + tr.dataset.id + '"]');
+        if (cartao) cartao.dataset.gestor = tr.dataset.gestor;
+        if (card) card.children[0].textContent = td.textContent;
+      } else {
+        const lista = valor.split(",").filter(Boolean);
+        const vistas = PLATS.filter(([p]) => lista.includes(p));
+        td.dataset.valor = vistas.map((x) => x[1]).join(" · ") || "Nenhuma";
+        td.dataset.valores = vistas.map((x) => x[1]).join("|") || "Nenhuma";
+        const plats = el("span", { class: "plats" }, vistas.map(([p]) => logo(p)));
+        td.replaceChildren(plats);
+        if (card && card.children[1]) card.children[1].replaceChildren(...vistas.map(([p]) => logo(p)));
+      }
+    };
+    const salvarOutro = async (td, dados, valor) => {
+      const antes = td.dataset.atual;
+      mostrarOutros(td, valor);
+      try { await chamar("POST", "/api/clientes/" + td.closest("tr").dataset.id, dados, { silencioso: true }); }
+      catch (e) { mostrarOutros(td, antes); toast(e.message, true); }
+    };
     const salvar = async (td, dados, valor) => {
       const antes = td.dataset.atual;
       mostrar(td, valor);
@@ -310,9 +341,26 @@
       ev.stopPropagation();
       if (caixa && caixa.dataset.de === td.closest("tr").dataset.id + td.dataset.campo) return fechar();
       fechar();
-      const ehDias = td.dataset.campo === "dias";
+      const campo = td.dataset.campo;
+      const ehDias = campo === "dias";
       const atuais = (td.dataset.atual || "").split(",").filter(Boolean);
-      const itens = ehDias
+      const opcao = (texto, sel, fn, extra) => { const b = el("button", { type: "button", class: "lista-esc-op lista-esc-turno" + (sel ? " is-sel" : ""), "aria-pressed": sel ? "true" : "false" }, [extra || null, el("span", { text: texto })]); b.addEventListener("click", fn); return b; };
+      const itens = campo === "status"
+        ? Object.keys(NOMES).map((sit) => opcao(NOMES[sit], td.dataset.atual === sit, () => { fechar(); if (td.dataset.atual !== sit) { td.dataset.atual = sit; window.Rotina.moverCliente(td.closest("tr").dataset.id, sit); } }, el("span", { class: "lista-esc-bola", cor: CORES[sit] })))
+        : campo === "gestor"
+        ? [...gestores.map((g) => opcao(g.nome, td.dataset.atual === String(g.id), () => { fechar(); salvarOutro(td, { gestor_id: g.id }, String(g.id)); })),
+            opcao("Sem responsável", td.dataset.atual === "0" || td.dataset.atual === "", () => { fechar(); salvarOutro(td, { gestor_id: "" }, "0"); })]
+        : campo === "plataformas"
+        ? PLATS.map(([p, nome]) => {
+            const b = opcao(nome, atuais.includes(p), () => {
+              const agora = (td.dataset.atual || "").split(",").filter(Boolean);
+              const novas = agora.includes(p) ? agora.filter((x) => x !== p) : [...agora, p];
+              b.classList.toggle("is-sel", novas.includes(p));
+              salvarOutro(td, novas.length ? { plataformas: novas } : { plataformas_enviado: "1" }, novas.join(","));
+            }, logo(p));
+            return b;
+          })
+        : ehDias
         ? DIAS.map(([v, t]) => {
             const b = el("button", { type: "button", class: "lista-esc-op" + (atuais.includes(v) ? " is-sel" : ""), "aria-pressed": atuais.includes(v) ? "true" : "false", text: t });
             b.addEventListener("click", () => {
@@ -329,8 +377,9 @@
             b.addEventListener("click", () => { salvar(td, { turno: v }, v); fechar(); });
             return b;
           });
-      caixa = el("div", { class: "lista-esc" + (ehDias ? "" : " is-turno"), "data-de": td.closest("tr").dataset.id + td.dataset.campo, role: "dialog", "aria-label": ehDias ? "Escolher os dias" : "Escolher o turno" },
-        [el("small", { class: "muted", text: ehDias ? "Dias da rotina (clique para marcar ou tirar)" : "Turno" }), el("div", { class: "lista-esc-ops" }, itens)]);
+      const titulo = { dias: "Dias da rotina (clique para marcar ou tirar)", turno: "Turno", status: "Situação", gestor: "Responsável", plataformas: "Plataformas (clique para marcar ou tirar)" }[campo];
+      caixa = el("div", { class: "lista-esc" + (ehDias ? "" : " is-turno"), "data-de": td.closest("tr").dataset.id + campo, role: "dialog", "aria-label": titulo },
+        [el("small", { class: "muted", text: titulo }), el("div", { class: "lista-esc-ops" }, itens)]);
       document.body.append(caixa);
       const r = td.getBoundingClientRect();
       caixa.style.top = Math.round(r.bottom + 4) + "px";

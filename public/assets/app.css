@@ -1796,3 +1796,7 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .lista-esc-op { min-width: 44px; padding: 7px 10px; border: 1px solid var(--borda-forte); border-radius: 8px; background: transparent; color: var(--texto); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; text-align: left; }
 .lista-esc-op:hover { border-color: var(--acento); }
 .lista-esc-op.is-sel { border-color: var(--acento); background: var(--acento-fundo); color: var(--acento-texto); }
+.lista-esc-turno { display: flex; align-items: center; gap: 8px; }
+.lista-esc-turno .logo-plat { width: 16px; height: 16px; }
+.lista-esc-bola { width: 10px; height: 10px; flex: none; border-radius: 50%; }
+.lista-esc.is-turno .lista-esc-ops { max-height: 320px; overflow: auto; }
