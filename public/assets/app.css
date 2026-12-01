@@ -1786,3 +1786,13 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .colf-op:hover { background: var(--panel-2); }
 .colf-op[hidden] { display: none; }
 .colf-op span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Clientes › Lista: Dias e Turno escolhidos direto na linha (pedido do dono 01/12/2026) */
+.lista-editavel { cursor: pointer; }
+.lista-editavel:hover { text-decoration: underline dotted; text-underline-offset: 4px; color: var(--acento-texto); }
+.lista-esc { position: fixed; z-index: 60; display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--borda-forte); border-radius: 12px; background: var(--panel); box-shadow: var(--sombra); }
+.lista-esc-ops { display: flex; gap: 6px; }
+.lista-esc.is-turno .lista-esc-ops { flex-direction: column; }
+.lista-esc-op { min-width: 44px; padding: 7px 10px; border: 1px solid var(--borda-forte); border-radius: 8px; background: transparent; color: var(--texto); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; text-align: left; }
+.lista-esc-op:hover { border-color: var(--acento); }
+.lista-esc-op.is-sel { border-color: var(--acento); background: var(--acento-fundo); color: var(--acento-texto); }

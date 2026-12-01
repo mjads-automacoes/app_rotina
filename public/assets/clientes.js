@@ -275,6 +275,72 @@
     ev.preventDefault();
     quadroRolagem.scrollLeft += passo * (ev.deltaMode === 1 ? 40 : 1);
   }, { passive: false });
+  // ---- Lista: clicar em Dias ou Turno escolhe direto ali (pedido do dono 01/12/2026); salva na hora
+  if (tabela) {
+    const DIAS = [["segunda", "Seg"], ["terca", "Ter"], ["quarta", "Qua"], ["quinta", "Qui"], ["sexta", "Sex"]];
+    const TURNOS = [["manha", "08h · Manhã"], ["tarde", "13h · Tarde"], ["fechamento", "17h · Fechamento"]];
+    let caixa = null;
+    const fechar = () => { if (caixa) { caixa.remove(); caixa = null; } };
+    const textoDias = (lista) => (lista.length ? lista.map((d) => DIAS.find((x) => x[0] === d)[1]).join(" · ") : "sem dia");
+    const mostrar = (td, valor) => {
+      const tr = td.closest("tr");
+      td.dataset.atual = valor;
+      const card = quadro.querySelector('.cliente-card[data-id="' + tr.dataset.id + '"] .rodape-linha');
+      if (td.dataset.campo === "dias") {
+        const lista = valor ? valor.split(",") : [];
+        td.textContent = textoDias(lista);
+        td.dataset.valores = lista.length ? lista.map((d) => DIAS.find((x) => x[0] === d)[1]).join("|") : "sem dia";
+        td.dataset.ordem = lista.length ? DIAS.findIndex((x) => x[0] === lista[0]) : 9;
+        if (card) card.children[0].textContent = td.textContent;
+      } else {
+        td.textContent = (TURNOS.find((x) => x[0] === valor) || [0, ""])[1];
+        td.dataset.ordem = Math.max(0, TURNOS.findIndex((x) => x[0] === valor));
+        if (card) card.children[1].textContent = td.textContent;
+      }
+    };
+    const salvar = async (td, dados, valor) => {
+      const antes = td.dataset.atual;
+      mostrar(td, valor);
+      try { await chamar("POST", "/api/clientes/" + td.closest("tr").dataset.id, dados, { silencioso: true }); }
+      catch (e) { mostrar(td, antes); toast(e.message, true); }
+    };
+    tabela.addEventListener("click", (ev) => {
+      const td = ev.target.closest("td.lista-editavel");
+      if (!td || (caixa && caixa.contains(ev.target))) return;
+      ev.stopPropagation();
+      if (caixa && caixa.dataset.de === td.closest("tr").dataset.id + td.dataset.campo) return fechar();
+      fechar();
+      const ehDias = td.dataset.campo === "dias";
+      const atuais = (td.dataset.atual || "").split(",").filter(Boolean);
+      const itens = ehDias
+        ? DIAS.map(([v, t]) => {
+            const b = el("button", { type: "button", class: "lista-esc-op" + (atuais.includes(v) ? " is-sel" : ""), "aria-pressed": atuais.includes(v) ? "true" : "false", text: t });
+            b.addEventListener("click", () => {
+              const marcados = (td.dataset.atual || "").split(",").filter(Boolean);
+              const novos = DIAS.map((d) => d[0]).filter((d) => (d === v ? !marcados.includes(d) : marcados.includes(d)));
+              b.classList.toggle("is-sel", novos.includes(v));
+              b.setAttribute("aria-pressed", novos.includes(v) ? "true" : "false");
+              salvar(td, novos.length ? { dias: novos } : { dias_enviado: "1" }, novos.join(","));
+            });
+            return b;
+          })
+        : TURNOS.map(([v, t]) => {
+            const b = el("button", { type: "button", class: "lista-esc-op lista-esc-turno" + (td.dataset.atual === v ? " is-sel" : ""), text: t });
+            b.addEventListener("click", () => { salvar(td, { turno: v }, v); fechar(); });
+            return b;
+          });
+      caixa = el("div", { class: "lista-esc" + (ehDias ? "" : " is-turno"), "data-de": td.closest("tr").dataset.id + td.dataset.campo, role: "dialog", "aria-label": ehDias ? "Escolher os dias" : "Escolher o turno" },
+        [el("small", { class: "muted", text: ehDias ? "Dias da rotina (clique para marcar ou tirar)" : "Turno" }), el("div", { class: "lista-esc-ops" }, itens)]);
+      document.body.append(caixa);
+      const r = td.getBoundingClientRect();
+      caixa.style.top = Math.round(r.bottom + 4) + "px";
+      caixa.style.left = Math.round(Math.min(r.left, window.innerWidth - caixa.offsetWidth - 12)) + "px";
+    });
+    document.addEventListener("click", (ev) => { if (caixa && !caixa.contains(ev.target)) fechar(); });
+    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") fechar(); });
+    document.addEventListener("scroll", (ev) => { if (caixa && !caixa.contains(ev.target)) fechar(); }, true);
+  }
+
   // ---- Lista: clicar no titulo da coluna abre um filtro rapido (ordenar e escolher valores), pedido do dono 01/12/2026.
   // A ordem e o filtro valem dentro de cada situacao: as linhas nunca saem do grupo delas.
   if (tabela) {
