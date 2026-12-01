@@ -455,7 +455,12 @@
             mais.innerHTML = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="6" x2="12" y2="18"/><line x1="6" y1="12" x2="18" y2="12"/></svg>';
             return el("li", { class: "rotina-tarefa" + (t.id === cliente.id ? " is-foco" : "") + (feita ? " is-feita" : "") }, [
               el("span", { class: "rotina-tarefa-texto" }, [
-                el("span", { class: "rotina-tarefa-titulo", text: t.titulo }),
+                (() => {
+                  // "Revisar Cliente - Nome": so a acao em caixa alta e negrito; o nome do cliente fica normal (pedido do dono 01/12/2026)
+                  const i = t.titulo.indexOf(" - ");
+                  return i > 0 ? el("span", {}, [el("span", { class: "rotina-tarefa-titulo", text: t.titulo.slice(0, i) }), el("span", { text: t.titulo.slice(i) })])
+                    : el("span", { class: "rotina-tarefa-titulo", text: t.titulo });
+                })(),
                 t.prazo ? el("small", { class: "muted", text: t.prazo.slice(8, 10) + "/" + t.prazo.slice(5, 7) }) : null,
                 t.descricao ? el("small", { class: "rotina-tarefa-detalhe", text: t.descricao }) : null,
               ].filter(Boolean)),
