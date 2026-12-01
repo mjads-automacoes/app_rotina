@@ -1640,3 +1640,17 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
   #painelRotina .rotina-checklist .rotina-itens > .rotina-item:nth-last-child(2):nth-child(odd) { border-bottom-color: transparent; }
   #painelRotina .rotina-checklist .rotina-itens:has(> .rotina-item:only-child) { background: none; }
 }
+
+/* Automacoes > Criar tarefa agendada: escolher onde aparece (pedido do dono 01/12/2026) */
+.destino-ops { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.destino-op { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--borda-forte); border-radius: 12px; background: var(--panel); color: var(--texto); font: inherit; text-align: left; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.destino-op strong { font-size: 0.9rem; }
+.destino-op small { color: var(--muted); font-size: 0.76rem; line-height: 1.35; }
+.destino-op:hover { border-color: var(--acento); }
+.destino-op.is-sel { border-color: var(--acento); background: var(--acento-fundo); box-shadow: 0 0 0 1px var(--acento); }
+.destino-op.is-sel strong { color: var(--acento-texto); }
+.campo-rotulo-auto { display: block; margin-bottom: 6px; color: var(--muted); font-size: 0.84rem; font-weight: 600; }
+.destino-mais > summary { cursor: pointer; color: var(--muted); font-size: 0.82rem; }
+.destino-mais[open] > summary { margin-bottom: 8px; }
+.destino-resumo { margin: 4px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border-left: 3px solid var(--acento); font-size: 0.85rem; }
+@media (max-width: 600px) { .destino-ops { grid-template-columns: minmax(0, 1fr); } }

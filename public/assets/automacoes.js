@@ -36,7 +36,12 @@
 
   function textoAcao(x) {
     switch (x.tipo) {
-      case "criar_tarefa": return "Criar “" + x.titulo + "”" + (x.por === "cliente_agendado" ? " por cliente" : x.por === "gestor" ? " por gestor" : "") + " em " + nomeLista(x.lista_id);
+      case "criar_tarefa": {
+        // onde cai na Rotina (pedido do dono 01/12/2026)
+        const turno = { cliente: "turno do cliente", manha: "Manhã", tarde: "Tarde", fechamento: "Fechamento" }[x.turno] || "";
+        const onde = !x.turno ? "só na aba Tarefas" : x.por === "cliente_agendado" ? "→ Clientes do dia (" + turno + ")" : "→ Checklist do dia (" + turno + (x.por === "gestor" ? ", todos" : x.responsavel ? ", " + nomeUsuario(x.responsavel) : "") + ")";
+        return "Criar “" + x.titulo + "” " + onde;
+      }
       case "mudar_status": return "Mudar status para " + (x.tipo_status ? TIPOS_STATUS.find((t) => t[0] === x.tipo_status)[1] : "#" + x.status_id);
       case "atribuir": return "Atribuir a " + (x.usuario_id === "gestor_do_cliente" ? "gestor do cliente" : nomeUsuario(x.usuario_id));
       case "definir_prioridade": return "Prioridade " + (state.meta.prioridades.find((p) => p.id === x.prioridade) || {}).nome;
@@ -117,6 +122,67 @@
   function editar(a) { editandoId = a.id; rascunho = JSON.parse(JSON.stringify(a)); construtor(); }
   function fechar() { ui.gaveta.hidden = true; ui.fundo.hidden = true; }
 
+  // ---------- "Criar tarefa" agendada: escolher primeiro ONDE ela aparece (pedido do dono 01/12/2026) ----------
+  // Clientes do dia = uma tarefa por cliente agendado (ligada ao cliente); Checklist do dia = sem cliente, num turno, para
+  // todos ou para uma pessoa; So na aba Tarefas = sem turno. Os campos tecnicos (por, turno, responsavel) sao ajustados sozinhos.
+  const TURNOS_CHECK = [["manha", "Manhã"], ["tarde", "Tarde"], ["fechamento", "Fechamento"]];
+  const destinoDe = (x) => (!x.turno ? "tarefas" : x.por === "cliente_agendado" ? "clientes" : "checklist");
+  function destinoCriarTarefa(x, texto, escolha) {
+    const destino = destinoDe(x);
+    const cartao = (valor, titulo, desc) => {
+      const b = el("button", { type: "button", class: "destino-op" + (destino === valor ? " is-sel" : ""), "aria-pressed": destino === valor ? "true" : "false" }, [el("strong", { text: titulo }), el("small", { text: desc })]);
+      b.addEventListener("click", () => {
+        if (valor === "clientes") Object.assign(x, { por: "cliente_agendado", turno: x.turno && x.turno !== "" ? (TURNOS_CHECK.some((t) => t[0] === x.turno) ? x.turno : "cliente") : "cliente", prazo: "hoje", responsavel: null });
+        if (valor === "checklist") Object.assign(x, { por: "gestor", turno: TURNOS_CHECK.some((t) => t[0] === x.turno) ? x.turno : "manha", prazo: "hoje", responsavel: null });
+        if (valor === "tarefas") Object.assign(x, { turno: "" });
+        if (valor !== "clientes" && /\{cliente\}/.test(x.titulo || "")) toast("O título usa {cliente}: fora de Clientes do dia ele fica vazio.");
+        construtor();
+      });
+      return b;
+    };
+    const itens = [el("div", { class: "campo" }, [el("span", { class: "campo-rotulo-auto", text: "Onde vai aparecer?" }), el("div", { class: "destino-ops" }, [
+      cartao("clientes", "Clientes do dia", "Uma tarefa para cada cliente do dia, ligada a ele"),
+      cartao("checklist", "Checklist do dia", "Um item no checklist de um turno"),
+      cartao("tarefas", "Só na aba Tarefas", "Não aparece na tela da Rotina"),
+    ])])];
+
+    if (destino === "clientes") {
+      itens.push(texto("Título (use {cliente} para o nome do cliente)", "titulo", "Ex.: Revisar Cliente - {cliente}"));
+      itens.push(escolha("Turno", "turno", [["cliente", "O turno da ficha do cliente"], ...TURNOS_CHECK], x.turno || "cliente"));
+    } else if (destino === "checklist") {
+      itens.push(texto("Item do checklist", "titulo", "Ex.: Atenção nos grupos"));
+      itens.push(escolha("Turno", "turno", TURNOS_CHECK, x.turno || "manha"));
+      const quem = opcoes(el("select"), [["todos", "Todas as pessoas da equipe"], ...state.meta.usuarios.map((u) => [String(u.id), u.nome])], x.por === "gestor" ? "todos" : String(x.responsavel || "todos"));
+      quem.addEventListener("change", () => { if (quem.value === "todos") Object.assign(x, { por: "gestor", responsavel: null }); else Object.assign(x, { por: "unica", responsavel: parseInt(quem.value, 10) }); resumo(); });
+      itens.push(campo("De quem", quem));
+    } else {
+      itens.push(escolha("Lista", "lista_id", state.meta.listas.map((l) => [l.id, l.nome]), x.lista_id));
+      itens.push(texto("Título (use {cliente}, {tarefa}, {data}, {gestor})", "titulo", "Ex.: Enviar relatório"));
+      itens.push(escolha("Para quem criar", "por", POR, x.por || "unica"));
+      itens.push(escolha("Prazo", "prazo", PRAZOS, x.prazo || ""));
+      itens.push(escolha("Responsável", "responsavel", [["", "Quem for o alvo (cliente/gestor)"], ["gestor_do_cliente", "Gestor do cliente"], ...state.meta.usuarios.map((u) => [u.id, u.nome])], x.responsavel || ""));
+    }
+
+    itens.push(escolha("Prioridade", "prioridade", state.meta.prioridades.map((p) => [p.id, p.nome]), x.prioridade || 3));
+    if (destino !== "tarefas") {
+      const mais = el("details", { class: "destino-mais" }, [el("summary", { text: "Mais opções" }), escolha("Lista onde a tarefa fica guardada", "lista_id", state.meta.listas.map((l) => [l.id, l.nome]), x.lista_id)]);
+      itens.push(mais);
+    }
+    // frase que resume onde vai cair, atualizada a cada mudanca
+    const frase = el("p", { class: "destino-resumo" });
+    const resumo = () => {
+      const d = destinoDe(x);
+      const turno = x.turno === "cliente" ? "no turno de cada cliente" : "na " + ((TURNOS_CHECK.find((t) => t[0] === x.turno) || [0, ""])[1]);
+      frase.textContent = d === "clientes" ? "Vai aparecer na Rotina em Clientes do dia, " + turno + ", para o responsável de cada cliente."
+        : d === "checklist" ? "Vai aparecer na Rotina no Checklist do dia, " + turno + ", " + (x.por === "gestor" ? "para todas as pessoas da equipe." : "só para " + nomeUsuario(x.responsavel) + ".")
+        : "Não aparece na tela da Rotina: fica só na aba Tarefas, na lista " + nomeLista(x.lista_id) + ".";
+    };
+    itens.forEach((n) => n.addEventListener && n.addEventListener("change", resumo));
+    resumo();
+    itens.push(frase);
+    return itens;
+  }
+
   function blocoAcao(x, i) {
     const tipo = opcoes(el("select"), ACOES, x.tipo);
     tipo.addEventListener("change", () => {
@@ -133,7 +199,9 @@
     const texto = (rot, chave, ph) => { const inp = el("input", { type: "text", value: x[chave] || "", placeholder: ph || "", maxlength: "200" }); inp.addEventListener("input", () => { x[chave] = inp.value; }); return campo(rot, inp); };
     const escolha = (rot, chave, itens, valor) => { const s = opcoes(el("select"), itens, valor); s.addEventListener("change", () => { x[chave] = s.value; }); return campo(rot, s); };
 
-    if (x.tipo === "criar_tarefa") {
+    if (x.tipo === "criar_tarefa" && rascunho.gatilho === "agenda") {
+      campos.push(...destinoCriarTarefa(x, texto, escolha));
+    } else if (x.tipo === "criar_tarefa") {
       campos.push(escolha("Lista", "lista_id", state.meta.listas.map((l) => [l.id, l.nome]), x.lista_id));
       campos.push(texto("Título (use {cliente}, {tarefa}, {data}, {gestor})", "titulo", "Ex.: Revisar Cliente - {cliente}"));
       if (rascunho.gatilho === "agenda") campos.push(escolha("Para quem criar", "por", POR, x.por || "unica"));

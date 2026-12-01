@@ -195,3 +195,13 @@ t('colunas do quadro: so o admin cria e reordena; cliente numa coluna nova entra
     $n->automacoes->tick(new DateTimeImmutable(SEGUNDA_6H));
     ok(in_array('Revisar Cliente - NA COLUNA NOVA', array_column(tarefas_de_origem($n, 't.cliente_id IS NOT NULL'), 'titulo'), true), 'coluna nova entra na rotina');
 });
+
+t('automacao agendada "Checklist do dia" so para uma pessoa: um item sem cliente, no turno escolhido, so na rotina dela', function (): void {
+    [$n, $admin, $ana, $beto] = cenario_auto();
+    $n->automacoes->criar($admin, ['nome' => 'Relatorio da Ana', 'gatilho' => 'agenda', 'gatilho_config' => ['dias' => ['segunda'], 'hora' => '05:00'],
+        'acoes' => [['tipo' => 'criar_tarefa', 'lista_id' => 1, 'titulo' => 'Enviar relatório semanal', 'por' => 'unica', 'turno' => 'fechamento', 'prazo' => 'hoje', 'prioridade' => 3, 'responsavel' => $ana['id']]]]);
+    $n->automacoes->tick(new DateTimeImmutable(SEGUNDA_6H));
+    $fech = fn (array $quem): array => array_column($n->rotina->dia($quem, '2026-11-09')['semana']['2026-11-09']['turnos']['fechamento']['checklist'], 'titulo');
+    ok(in_array('Enviar relatório semanal', $fech($ana), true), 'aparece no checklist de fechamento da Ana');
+    ok(!in_array('Enviar relatório semanal', $fech($beto), true), 'nao aparece para o Beto');
+});
