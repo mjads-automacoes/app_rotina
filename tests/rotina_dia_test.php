@@ -136,6 +136,7 @@ t('visao geral: por pessoa, clientes do dia feitos/em andamento/nao comecados, c
     eq(9, $a['checklist']['total']);
     eq(0, $a['atrasadas']);
     eq('andamento', $a['situacao']);
+    ok(!in_array('admin', array_column($vg['pessoas'], 'papel'), true), 'administradores ficam de fora');
     eq(['LAVANDERIA'], array_column($a['pendencias'], 'texto'), 'o cliente nao comecado aparece no que esta faltando');
     // no dia seguinte, o que ficou aberto vira atrasado
     $vg = $n->rotina->visaoGeral(new DateTimeImmutable('2026-11-10T10:00:00-03:00'));
