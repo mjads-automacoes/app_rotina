@@ -1749,3 +1749,7 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .vg-pendencias li.is-ruim { border-left-color: var(--vermelho); }
 .vg-pendencias li > small { flex: none; color: var(--muted); }
 .vg-ver { justify-self: start; }
+
+/* Rotina (pedido do dono 01/12/2026): nome dos clientes do dia em maiusculas; tarefas do cliente em caixa alta e negrito */
+.rotina-cliente-nome { text-transform: uppercase; }
+.rotina-tarefa-titulo { text-transform: uppercase; font-weight: 800; }
