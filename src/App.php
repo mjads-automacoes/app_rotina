@@ -92,6 +92,22 @@ final class App
             error_log('[rotina] tick falhou: ' . $e->getMessage());
         }
 
+        // abas liberadas na Equipe (pedido do dono 01/12/2026): aba escondida = fora do menu e endereco bloqueado
+        $aba = self::abaDoCaminho($caminho);
+        $minhas = Auth::abasDe($u);
+
+        // tarefas sao usadas pela Rotina e pela ficha do cliente: liberadas se uma das duas estiver
+        $bloqueada = $aba === 'tarefas' ? array_intersect(['rotina', 'clientes'], $minhas) === [] : ($aba !== null && !in_array($aba, $minhas, true));
+
+        if ($bloqueada) {
+            if (!$api && $caminho === '/' && $minhas !== []) {
+                return Response::redirect(Auth::ABAS[$minhas[0]][1]);
+            }
+
+            return $api ? Response::json(['ok' => false, 'message' => 'Você não tem acesso a esta aba.'], 403)
+                : $this->erro($r, 403, 'Acesso restrito', $minhas === [] ? 'Nenhuma aba liberada para você. Fale com o administrador.' : 'Esta aba não está liberada para você.', $u);
+        }
+
         try {
             return $api ? $this->api($r, $caminho, $u) : $this->paginas($r, $caminho, $u);
         } catch (InvalidArgumentException $e) {
@@ -426,6 +442,19 @@ final class App
         return $this->erro($r, 404, 'Página não encontrada', 'Esse endereço não existe.', $u);
     }
 
+    /** A aba de cada endereco (null = sempre liberado, como Conta, Integracoes e Equipe, que tem regra propria). */
+    private static function abaDoCaminho(string $c): ?string
+    {
+        return match (true) {
+            $c === '/' || $c === '/tarefas' || str_starts_with($c, '/api/rotina') => 'rotina',
+            str_starts_with($c, '/api/tarefas') || str_starts_with($c, '/api/itens') => 'tarefas',
+            str_starts_with($c, '/clientes') || str_starts_with($c, '/api/clientes') || str_starts_with($c, '/api/situacoes') || str_starts_with($c, '/api/entregaveis') || str_starts_with($c, '/api/plataformas') => 'clientes',
+            str_starts_with($c, '/agentes') || str_starts_with($c, '/api/pedidos') || str_starts_with($c, '/api/agentes') => 'agentes',
+            str_starts_with($c, '/automacoes') || str_starts_with($c, '/api/automacoes') => 'automacoes',
+            default => null,
+        };
+    }
+
     /** Endereco publico do sistema (atras do proxy do Easypanel vem em https). */
     private function base(Request $r): string
     {
@@ -670,6 +699,10 @@ final class App
             if ($m[2] === 'editar') {
                 // nome e login; a senha so muda se vier preenchida
                 $this->n->auth->editar($id, (string) ($r->post['nome'] ?? ''), (string) ($r->post['email'] ?? ''));
+
+                if (isset($r->post['abas_enviado'])) {
+                    $this->n->auth->definirAbas($id, (array) ($r->post['abas'] ?? []));
+                }
 
                 // nivel de acesso: o admin nao tira o proprio (evita ficar trancado para fora da Equipe)
                 if (isset($r->post['papel']) && $id !== (int) $u['id']) {

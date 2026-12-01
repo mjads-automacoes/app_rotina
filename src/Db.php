@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 17;
+    public const VERSAO = 18;
 
     public static function open(string $caminho): PDO
     {
@@ -119,6 +119,10 @@ final class Db
                 self::v17($pdo);
             }
 
+            if ($atual < 18) {
+                self::v18($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -128,6 +132,14 @@ final class Db
         }
 
         $pdo->exec('PRAGMA foreign_keys = ON');
+    }
+
+    /** v18 (01/12/2026): abas que cada pessoa ve (NULL = todas). Configurado na Equipe. */
+    private static function v18(PDO $pdo): void
+    {
+        if (!in_array('abas', array_column($pdo->query('PRAGMA table_info(usuarios)')->fetchAll(), 'name'), true)) {
+            $pdo->exec('ALTER TABLE usuarios ADD COLUMN abas TEXT');
+        }
     }
 
     /** v17 (30/11/2026): a tarefa da rotina por cliente passa a se chamar "Revisar Cliente - {cliente}", como no ClickUp. So troca o titulo original. */

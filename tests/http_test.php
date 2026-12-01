@@ -419,3 +419,18 @@ t('mcp por http: sem chave 401; com a chave do agente responde sem sessao nem CS
     eq(['a', 'b'], array_column($lote, 'id'), 'lote de mensagens');
     eq(405, req($app, new Sessao(), 'GET', '/mcp', [], [], $auth)->status);
 });
+
+t('abas por pessoa: aba escondida sai do menu e o endereco fica bloqueado; admin ve tudo', function (): void {
+    [$app, $pdo, $admin, $ana] = cenario_http();
+    $idAna = (int) $pdo->query("SELECT id FROM usuarios WHERE email = 'ana@exemplo.com'")->fetchColumn();
+    eq(302, req($app, $admin, 'POST', '/equipe/' . $idAna . '/editar', ['csrf' => (string) $admin->d['csrf'], 'nome' => 'Ana', 'email' => 'ana@exemplo.com', 'abas_enviado' => '1', 'abas' => ['clientes']])->status);
+    eq('/clientes', req($app, $ana, 'GET', '/')->headers['Location'] ?? '', 'sem Rotina: vai para a primeira aba liberada');
+    $menu = req($app, $ana, 'GET', '/clientes')->body;
+    ok(str_contains($menu, 'href="/clientes"') && !str_contains($menu, 'href="/agentes"') && !str_contains($menu, 'href="/automacoes"'), 'menu so com Clientes');
+    eq(403, req($app, $ana, 'GET', '/agentes')->status);
+    eq(403, req($app, $ana, 'GET', '/api/rotina', [], ['data' => '2026-11-09'])->status, 'API da aba escondida tambem bloqueada');
+    eq(200, req($app, $ana, 'GET', '/api/tarefas')->status, 'tarefas continuam (usadas pela ficha do cliente)');
+    eq(200, req($app, $admin, 'GET', '/agentes')->status, 'admin ve tudo');
+    req($app, $admin, 'POST', '/equipe/' . $idAna . '/editar', ['csrf' => (string) $admin->d['csrf'], 'nome' => 'Ana', 'email' => 'ana@exemplo.com', 'abas_enviado' => '1']);
+    eq(403, req($app, $ana, 'GET', '/clientes')->status, 'nenhuma aba: acesso restrito');
+});

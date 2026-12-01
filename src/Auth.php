@@ -49,7 +49,7 @@ final class Auth
     /** Usuario sem o hash. */
     public function buscar(int $id): ?array
     {
-        $st = $this->pdo->prepare('SELECT id, nome, email, papel, ativo, criado_em FROM usuarios WHERE id = ?');
+        $st = $this->pdo->prepare('SELECT id, nome, email, papel, ativo, criado_em, abas FROM usuarios WHERE id = ?');
         $st->execute([$id]);
         $u = $st->fetch();
 
@@ -58,7 +58,29 @@ final class Auth
 
     public function listar(): array
     {
-        return $this->pdo->query('SELECT id, nome, email, papel, ativo, criado_em FROM usuarios ORDER BY papel, nome')->fetchAll();
+        return $this->pdo->query('SELECT id, nome, email, papel, ativo, criado_em, abas FROM usuarios ORDER BY papel, nome')->fetchAll();
+    }
+
+    /**
+     * Abas que podem ser liberadas ou escondidas por pessoa (pedido do dono 01/12/2026), na ordem do menu, com o endereco.
+     * Abas novas (Comercial, Financeiro, Gestao, CS...) entram aqui quando forem criadas.
+     */
+    public const ABAS = ['rotina' => ['Rotina', '/'], 'clientes' => ['Clientes', '/clientes'], 'agentes' => ['Agentes', '/agentes'], 'automacoes' => ['Automações', '/automacoes']];
+
+    /** Abas que a pessoa ve: administrador ve todas; sem escolha salva (NULL), todas. */
+    public static function abasDe(array $u): array
+    {
+        if (($u['papel'] ?? '') === 'admin' || ($u['abas'] ?? null) === null) {
+            return array_keys(self::ABAS);
+        }
+
+        return array_values(array_intersect(array_keys(self::ABAS), explode(',', (string) $u['abas'])));
+    }
+
+    public function definirAbas(int $id, array $abas): void
+    {
+        $abas = array_values(array_intersect(array_keys(self::ABAS), array_map('strval', $abas)));
+        $this->pdo->prepare('UPDATE usuarios SET abas = ? WHERE id = ?')->execute([implode(',', $abas), $id]);
     }
 
     public function definirAtivo(int $id, bool $ativo): void

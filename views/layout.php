@@ -20,6 +20,21 @@ if ($usuario !== null && $usuario['papel'] === 'admin') {
     $menu['Sistema']['equipe'] = ['/equipe', 'Equipe', 'equipe'];
 }
 
+// abas liberadas para a pessoa na Equipe (pedido do dono 01/12/2026): as outras saem do menu
+if ($usuario !== null) {
+    $liberadas = Auth::abasDe($usuario);
+    foreach ($menu as $grupo => $itens) {
+        foreach (array_keys($itens) as $chave) {
+            if (isset(Auth::ABAS[$chave]) && !in_array($chave, $liberadas, true)) {
+                unset($menu[$grupo][$chave]);
+            }
+        }
+        if ($menu[$grupo] === []) {
+            unset($menu[$grupo]);
+        }
+    }
+}
+
 $ativoMenu = $ativo === 'cliente' ? 'clientes' : (str_starts_with((string) $ativo, 'agentes') ? 'agentes' : $ativo);
 $scriptsDaPagina = ['rotina' => ['rotina.js', 'tarefas.js'], 'automacoes' => ['automacoes.js'], 'clientes' => ['clientes.js'], 'cliente' => ['entregaveis.js', 'ficha-plataformas.js'], 'agentes-novo' => ['agentes.js']][$ativo] ?? [];
 ?><!doctype html>

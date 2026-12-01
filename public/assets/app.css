@@ -1658,3 +1658,11 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 /* Integracoes > ClickUp: varredura do ClickUp todo (pedido do dono 01/12/2026) */
 .vasculha-barra { height: 8px; border-radius: 999px; background: var(--panel-2); overflow: hidden; }
 .vasculha-barra span { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--gradiente, var(--acento)); transition: width 0.4s; }
+
+/* Equipe: abas que cada pessoa ve (pedido do dono 01/12/2026) */
+.membro-abas { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 0; padding: 10px 12px; border: 1px solid var(--borda); border-radius: 12px; }
+.membro-abas legend { padding: 0 6px; color: var(--muted); font-size: 0.8rem; font-weight: 700; }
+.membro-abas small { flex-basis: 100%; font-size: 0.74rem; }
+.membro-abas-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: -6px; }
+.membro-abas-chips span { padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--cor) 16%, transparent); color: var(--texto); font-size: 0.72rem; font-weight: 600; }
+.membro-abas-chips span.is-off { background: transparent; color: var(--muted); text-decoration: line-through; opacity: 0.6; }
