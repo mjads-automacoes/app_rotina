@@ -17,28 +17,37 @@ $admin = $usuario['papel'] === 'admin';
         <button type="button" class="seg" data-vista-btn="lista" role="tab">Lista</button>
       </div>
     <?php endif; ?>
+    <?php if ($admin && $lista !== []):
+        // filtro por gestor (pedido do dono 01/12/2026): so quem tem cliente
+        $porGestor = array_count_values(array_map(static fn (array $c): int => (int) $c['gestor_id'], $lista)); ?>
+      <select id="clientesGestor" class="campo-curto" aria-label="Filtrar por gestor">
+        <option value="">Todos os gestores</option>
+        <?php foreach ($porGestor as $gid => $qtd): ?><option value="<?= (int) $gid ?>"><?= e($gid === 0 ? 'Sem responsável' : (string) ($nomes[$gid] ?? 'Sem nome')) ?> (<?= (int) $qtd ?>)</option><?php endforeach; ?>
+      </select>
+    <?php endif; ?>
     <label class="busca"><?= icone('busca') ?><input type="search" id="clientesBusca" placeholder="Buscar cliente" autocomplete="off"></label>
+<details class="novo-cliente-mini" <?= $lista === [] ? 'open' : '' ?>>
+    <summary class="btn btn-contorno btn-mini"><?= icone('mais') ?> Novo cliente</summary>
+    <form method="post" action="/clientes" class="grade-form novo-cliente-form">
+      <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+      <label>Nome da Empresa <input type="text" name="nome" maxlength="120" required></label>
+      <label>Nome do Contato <input type="text" name="contato_nome" maxlength="120"></label>
+      <?= seletor_dias([]) ?>
+      <label>Turno
+        <select name="turno"><?php foreach ($rotuloTurno as $chave => $rotulo): ?><option value="<?= e($chave) ?>"><?= e($rotulo) ?></option><?php endforeach; ?></select>
+      </label>
+      <?php if ($admin): ?>
+        <label>Responsável
+          <select name="gestor_id"><?php foreach ($gestores as $g): ?><option value="<?= (int) $g['id'] ?>" <?= (int) $g['id'] === (int) $usuario['id'] ? 'selected' : '' ?>><?= e((string) $g['nome']) ?></option><?php endforeach; ?></select>
+        </label>
+      <?php endif; ?>
+      <div class="acoes"><button class="btn btn-primario" type="submit">Criar cliente</button></div>
+    </form>
+  </details>
   </div>
 </header>
 
-<details class="cartao novo-cliente" <?= $lista === [] ? 'open' : '' ?>>
-  <summary><?= icone('mais') ?> Novo cliente</summary>
-  <form method="post" action="/clientes" class="grade-form">
-    <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
-    <label>Nome da Empresa <input type="text" name="nome" maxlength="120" required></label>
-    <label>Nome do Contato <input type="text" name="contato_nome" maxlength="120"></label>
-    <?= seletor_dias([]) ?>
-    <label>Turno
-      <select name="turno"><?php foreach ($rotuloTurno as $chave => $rotulo): ?><option value="<?= e($chave) ?>"><?= e($rotulo) ?></option><?php endforeach; ?></select>
-    </label>
-    <?php if ($admin): ?>
-      <label>Responsável
-        <select name="gestor_id"><?php foreach ($gestores as $g): ?><option value="<?= (int) $g['id'] ?>" <?= (int) $g['id'] === (int) $usuario['id'] ? 'selected' : '' ?>><?= e((string) $g['nome']) ?></option><?php endforeach; ?></select>
-      </label>
-    <?php endif; ?>
-    <div class="acoes"><button class="btn btn-primario" type="submit">Criar cliente</button></div>
-  </form>
-</details>
+
 
 <?php if ($lista === []): ?>
   <p class="muted">Nenhum cliente ainda. Cadastre acima ou traga do ClickUp em <a href="/integracoes">Integrações</a>.</p>
@@ -69,12 +78,12 @@ $admin = $usuario['papel'] === 'admin';
           <header class="kanban-topo"><?php if ($admin): ?><span class="kanban-alca" title="Arraste para mudar a ordem das colunas" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><?php endif; ?><span class="kanban-ponto"></span><strong><?= e($s['nome']) ?></strong><span class="kanban-qtd" data-qtd><?= count($porSituacao[$sit]) ?></span></header>
           <div class="kanban-cartoes" data-soltar>
             <?php foreach ($porSituacao[$sit] as $c): ?>
-              <a class="cartao cliente-card" href="/clientes/<?= (int) $c['id'] ?>" draggable="true" data-id="<?= (int) $c['id'] ?>" data-nome="<?= e(mb_strtolower($c['nome'] . ' ' . $c['empresa'] . ' ' . $c['contato_nome'])) ?>">
+              <a class="cartao cliente-card" href="/clientes/<?= (int) $c['id'] ?>" draggable="true" data-id="<?= (int) $c['id'] ?>" data-gestor="<?= (int) $c['gestor_id'] ?>" data-nome="<?= e(mb_strtolower($c['nome'] . ' ' . $c['empresa'] . ' ' . $c['contato_nome'])) ?>">
                 <strong class="cliente-nome"><?= e((string) $c['nome']) ?></strong>
                 <span class="muted"><?= e($c['contato_nome'] !== '' ? $c['contato_nome'] : 'Sem contato') ?></span>
                 <span class="cliente-card-rodape">
                   <span class="rodape-linha"><span><?= e($diasDe($c)) ?></span><span><?= e($rotuloTurno[$c['turno']] ?? '') ?></span></span>
-                  <span class="rodape-linha"><span><?= e((string) ($nomes[$c['gestor_id']] ?? '')) ?></span><span class="plats"><?= $plataformas($c) ?></span></span>
+                  <span class="rodape-linha"><span><?= e((string) ($nomes[$c['gestor_id']] ?? 'Sem responsável')) ?></span><span class="plats"><?= $plataformas($c) ?></span></span>
                 </span>
               </a>
             <?php endforeach; ?>
@@ -100,13 +109,13 @@ $admin = $usuario['papel'] === 'admin';
           <tbody class="lista-grupo lista-<?= e($sit) ?>" data-situacao="<?= e($sit) ?>" data-col-cor="<?= e($s['cor']) ?>">
             <tr class="lista-grupo-topo"><th colspan="7"><span class="lista-grupo-pilula"><span class="lista-grupo-icone" aria-hidden="true"></span><?= e($s['nome']) ?></span><span class="lista-grupo-qtd" data-qtd><?= count($porSituacao[$sit]) ?></span></th></tr>
             <?php foreach ($porSituacao[$sit] as $c): ?>
-              <tr data-id="<?= (int) $c['id'] ?>" data-nome="<?= e(mb_strtolower($c['nome'] . ' ' . $c['empresa'] . ' ' . $c['contato_nome'])) ?>">
+              <tr data-id="<?= (int) $c['id'] ?>" data-gestor="<?= (int) $c['gestor_id'] ?>" data-nome="<?= e(mb_strtolower($c['nome'] . ' ' . $c['empresa'] . ' ' . $c['contato_nome'])) ?>">
                 <td class="lista-cliente-celula"><span class="lista-cliente-icone" aria-hidden="true"></span><a class="tabela-cliente" href="/clientes/<?= (int) $c['id'] ?>"><?= e((string) $c['nome']) ?></a></td>
                 <td class="muted"><?= e($c['contato_nome'] !== '' ? $c['contato_nome'] : '—') ?></td>
                 <td><span class="selo selo-<?= e((string) $c['status']) ?>" data-selo><?= e($nomeSit[$c['status']] ?? $c['status']) ?></span></td>
                 <td><?= e($diasDe($c)) ?></td>
                 <td><?= e($rotuloTurno[$c['turno']] ?? '') ?></td>
-                <td><?= e((string) ($nomes[$c['gestor_id']] ?? '')) ?></td>
+                <td><?= e((string) ($nomes[$c['gestor_id']] ?? 'Sem responsável')) ?></td>
                 <td><span class="plats"><?= $plataformas($c) ?></span></td>
               </tr>
             <?php endforeach; ?>

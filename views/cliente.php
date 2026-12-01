@@ -40,7 +40,7 @@ $clickup = $c['clickup_dados'] ? (json_decode((string) $c['clickup_dados'], true
       <label>Nome da Empresa <input type="text" name="nome" data-sem-emoji value="<?= e((string) $c['nome']) ?>" maxlength="120" required></label>
       <label>Nome do Contato <input type="text" name="contato_nome" data-sem-emoji value="<?= e((string) $c['contato_nome']) ?>" maxlength="120"></label>
       <label>Responsável
-        <select name="gestor_id" <?= $admin ? '' : 'disabled' ?>><?php foreach ($gestores as $g): ?><option value="<?= (int) $g['id'] ?>" <?= (int) $g['id'] === (int) $c['gestor_id'] ? 'selected' : '' ?>><?= e((string) $g['nome']) ?></option><?php endforeach; ?></select>
+        <select name="gestor_id" <?= $admin ? '' : 'disabled' ?>><option value="" <?= (int) $c['gestor_id'] === 0 ? 'selected' : '' ?>>Sem responsável</option><?php foreach ($gestores as $g): ?><option value="<?= (int) $g['id'] ?>" <?= (int) $g['id'] === (int) $c['gestor_id'] ? 'selected' : '' ?>><?= e((string) $g['nome']) ?></option><?php endforeach; ?></select>
       </label>
       <label>Telefone <input type="text" name="contato_telefone" data-sem-emoji value="<?= e((string) $c['contato_telefone']) ?>" maxlength="30"></label>
       <label>E-mail <input type="email" name="contato_email" value="<?= e((string) $c['contato_email']) ?>"></label>

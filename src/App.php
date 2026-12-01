@@ -347,7 +347,7 @@ final class App
                 'cliente' => $cliente,
                 'notas' => $this->n->clientes->notas($u, $id),
                 'tarefas' => $this->n->tarefas->listar($u, ['cliente_id' => $id], 100),
-                'gestor' => $this->n->auth->buscar($cliente['gestor_id'])['nome'] ?? '',
+                'gestor' => $this->n->auth->buscar((int) $cliente['gestor_id'])['nome'] ?? 'Sem responsável',
                 'gestores' => $this->gestores(),
                 'hoje' => $this->agora()->format('Y-m-d'),
                 'entregaveis' => $this->n->clientes->entregaveis(),

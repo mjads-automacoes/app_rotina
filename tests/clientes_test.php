@@ -136,3 +136,15 @@ t('visualizacao da aba Clientes salva por conta: Quadro/Lista e colunas recolhid
     $c->salvarVisualizacao($ana, ['recolhidas' => []]);
     eq([], $c->visualizacao($ana)['recolhidas']);
 });
+
+t('cliente sem responsavel: admin escolhe "Sem responsavel" na ficha; fica fora da lista dos gestores; volta a ter gestor quando escolhido', function (): void {
+    [$c, $admin, $ana] = cenario_clientes();
+    $id = $c->criar($ana, ['nome' => 'OFICINA', 'dias' => ['segunda']]);
+    $c->atualizar($admin, $id, ['nome' => 'OFICINA', 'gestor_id' => '']);
+    eq(0, $c->buscar($admin, $id)['gestor_id']);
+    eq([], array_column($c->listar($ana), 'id'), 'a Ana nao ve mais');
+    $c->atualizar($admin, $id, ['nome' => 'OFICINA DO ZE']);
+    eq(0, $c->buscar($admin, $id)['gestor_id'], 'salvar sem mexer no responsavel continua sem responsavel');
+    $c->atualizar($admin, $id, ['nome' => 'OFICINA', 'gestor_id' => (string) $ana['id']]);
+    eq((int) $ana['id'], $c->buscar($admin, $id)['gestor_id']);
+});

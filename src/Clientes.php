@@ -292,10 +292,11 @@ final class Clientes
     {
         $atual = $this->buscar($actor, $id);
         $v = $this->validar($dados + $atual);
-        $gestorId = (int) $atual['gestor_id'];
+        $gestorId = (int) $atual['gestor_id'] > 0 ? (int) $atual['gestor_id'] : null;
 
-        if ($actor['papel'] === 'admin' && isset($dados['gestor_id']) && (int) $dados['gestor_id'] > 0) {
-            $gestorId = $this->responsavelValido((int) $dados['gestor_id']);
+        // admin: escolher alguem ou "Sem responsavel" (vazio), pedido do dono 01/12/2026
+        if ($actor['papel'] === 'admin' && array_key_exists('gestor_id', $dados)) {
+            $gestorId = (int) $dados['gestor_id'] > 0 ? $this->responsavelValido((int) $dados['gestor_id']) : null;
         }
 
         $this->pdo->prepare('UPDATE clientes SET gestor_id = ?, nome = ?, empresa = ?, descricao = ?, link = ?, dias = ?, turno = ?, status = ?, contato_nome = ?, contato_telefone = ?, contato_email = ?,

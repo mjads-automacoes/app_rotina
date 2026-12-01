@@ -255,14 +255,17 @@
   }, true);
 
   // ---- busca de clientes (pagina Clientes)
+  // busca por nome + filtro por gestor (pedido do dono 01/12/2026), juntos
   const busca = document.getElementById("clientesBusca");
-  if (busca) {
-    busca.addEventListener("input", () => {
-      const termo = busca.value.trim().toLowerCase();
-      document.querySelectorAll("#clientesLista [data-nome]").forEach((c) => { c.hidden = termo !== "" && !c.dataset.nome.includes(termo); });
-      document.dispatchEvent(new Event("clientes-filtrados"));
-    });
-  }
+  const filtroGestor = document.getElementById("clientesGestor");
+  const filtrarClientes = () => {
+    const termo = busca ? busca.value.trim().toLowerCase() : "";
+    const gestor = filtroGestor ? filtroGestor.value : "";
+    document.querySelectorAll("#clientesLista [data-nome]").forEach((c) => { c.hidden = (termo !== "" && !c.dataset.nome.includes(termo)) || (gestor !== "" && c.dataset.gestor !== gestor); });
+    document.dispatchEvent(new Event("clientes-filtrados"));
+  };
+  if (busca) busca.addEventListener("input", filtrarClientes);
+  if (filtroGestor) filtroGestor.addEventListener("change", filtrarClientes);
 
   // ---- utilitarios
   function el(tag, attrs, filhos) {

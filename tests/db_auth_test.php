@@ -151,3 +151,17 @@ t('migracao v16: clientes que ja existiam ficam com Meta Ads marcado, sem tirar 
     $passo('v16');
     eq('google,meta', $pdo->query('SELECT plataformas FROM clientes WHERE id = 2')->fetchColumn(), 'rodar de novo nao duplica');
 });
+
+t('migracao v19: clientes do Brender Kennidy ficam sem responsavel; os outros nao mudam', function (): void {
+    $pdo = Db::open(':memory:');
+    Db::migrate($pdo);
+    $agora = date(DATE_ATOM);
+    foreach (['Brender Kennidy', 'Yasmim'] as $i => $nome) {
+        $pdo->prepare("INSERT INTO usuarios (nome, email, senha_hash, papel, ativo, criado_em) VALUES (?, ?, 'x', 'admin', 1, ?)")->execute([$nome, 'u' . $i . '@x.com', $agora]);
+    }
+    $pdo->prepare('INSERT INTO clientes (gestor_id, nome, criado_em, atualizado_em) VALUES (1, ?, ?, ?), (2, ?, ?, ?)')->execute(['A', $agora, $agora, 'B', $agora, $agora]);
+    $m = new ReflectionMethod(Db::class, 'v19');
+    $m->setAccessible(true);
+    $m->invoke(null, $pdo);
+    eq([null, 2], array_map(static fn ($v) => $v === null ? null : (int) $v, $pdo->query('SELECT gestor_id FROM clientes ORDER BY id')->fetchAll(PDO::FETCH_COLUMN)));
+});

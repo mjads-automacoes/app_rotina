@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 18;
+    public const VERSAO = 19;
 
     public static function open(string $caminho): PDO
     {
@@ -123,6 +123,10 @@ final class Db
                 self::v18($pdo);
             }
 
+            if ($atual < 19) {
+                self::v19($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -132,6 +136,30 @@ final class Db
         }
 
         $pdo->exec('PRAGMA foreign_keys = ON');
+    }
+
+    /**
+     * v19 (01/12/2026): cliente pode ficar "Sem responsavel" (gestor_id vazio). Pedido do dono, uma vez so: os clientes
+     * que estavam com o Brender Kennidy ficam sem responsavel (ele continua podendo ser escolhido depois).
+     */
+    private static function v19(PDO $pdo): void
+    {
+        $sql = (string) $pdo->query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'clientes'")->fetchColumn();
+        $novo = (string) preg_replace('/gestor_id\s+INTEGER\s+NOT\s+NULL/i', 'gestor_id INTEGER', $sql, 1);
+
+        if ($novo !== $sql) {
+            $indices = $pdo->query("SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'clientes' AND sql IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN);
+            $pdo->exec((string) preg_replace('/^CREATE TABLE\s+"?clientes"?/i', 'CREATE TABLE clientes_v19', $novo));
+            $pdo->exec('INSERT INTO clientes_v19 SELECT * FROM clientes');
+            $pdo->exec('DROP TABLE clientes');
+            $pdo->exec('ALTER TABLE clientes_v19 RENAME TO clientes');
+
+            foreach ($indices as $indice) {
+                $pdo->exec((string) $indice);
+            }
+        }
+
+        $pdo->exec("UPDATE clientes SET gestor_id = NULL WHERE gestor_id IN (SELECT id FROM usuarios WHERE nome LIKE 'Brender Kenn%')");
     }
 
     /** v18 (01/12/2026): abas que cada pessoa ve (NULL = todas). Configurado na Equipe. */

@@ -1666,3 +1666,13 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .membro-abas-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: -6px; }
 .membro-abas-chips span { padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--cor) 16%, transparent); color: var(--texto); font-size: 0.72rem; font-weight: 600; }
 .membro-abas-chips span.is-off { background: transparent; color: var(--muted); text-decoration: line-through; opacity: 0.6; }
+
+/* Clientes: filtro por gestor e "Novo cliente" pequeno no topo (pedido do dono 01/12/2026) */
+.novo-cliente-mini { position: relative; }
+.novo-cliente-mini > summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.novo-cliente-mini > summary::-webkit-details-marker { display: none; }
+.novo-cliente-mini > summary .ic { width: 14px; height: 14px; }
+.novo-cliente-mini[open] > summary { background: var(--panel-2); }
+.novo-cliente-form { position: absolute; z-index: 40; top: calc(100% + 8px); right: 0; width: min(640px, 90vw); margin: 0; padding: 16px; border: 1px solid var(--borda-forte); border-radius: 16px; background: var(--panel); box-shadow: var(--sombra); }
+#clientesGestor { min-width: 190px; }
+@media (min-width: 861px) { .kanban > .kanban-coluna { flex-basis: 190px; min-width: 190px; } .kanban-nova { flex-basis: 160px; } }
