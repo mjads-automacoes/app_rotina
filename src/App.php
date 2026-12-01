@@ -258,7 +258,7 @@ final class App
         }
 
         if ($caminho === '/automacoes' && $r->metodo === 'GET') {
-            return $this->tela($r, $u, 'automacoes');
+            return $this->tela($r, $u, 'automacoes', ['contas' => $u['papel'] === 'admin' ? $this->gestores() : []]);
         }
 
         if ($caminho === '/clientes') {
@@ -908,12 +908,19 @@ final class App
         }
 
         // ---- automacoes
+        // cada conta tem as proprias automacoes (pedido do dono 01/12/2026): admin escolhe a conta (?dono=); gestor ve as dele
         if ($caminho === '/api/automacoes' && $get) {
-            return $ok(['automacoes' => $n->automacoes->listar(), 'gatilhos' => Automacoes::GATILHOS]);
+            $dono = $u['papel'] === 'admin' ? (isset($r->query['dono']) ? (int) $r->query['dono'] : null) : (int) $u['id'];
+
+            return $ok(['automacoes' => $n->automacoes->listar($dono), 'gatilhos' => Automacoes::GATILHOS]);
         }
 
         if ($caminho === '/api/automacoes' && $post) {
             return $ok(['id' => $n->automacoes->criar($u, $p)]);
+        }
+
+        if ($caminho === '/api/automacoes/copiar' && $post) {
+            return $ok(['copiadas' => $n->automacoes->copiar($u, (int) ($p['de'] ?? 0), (int) ($p['para'] ?? 0))]);
         }
 
         if (preg_match('#^/api/automacoes/(\d+)(?:/(alternar|executar|excluir|execucoes))?$#', $caminho, $m)) {

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 20;
+    public const VERSAO = 21;
 
     public static function open(string $caminho): PDO
     {
@@ -131,6 +131,10 @@ final class Db
                 self::v20($pdo);
             }
 
+            if ($atual < 21) {
+                self::v21($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -143,6 +147,49 @@ final class Db
     }
 
     /** v20 (01/12/2026): pedido do dono, uma vez so: todos os clientes em Alerta passam para Ativo. */
+    /**
+     * v21 (01/12/2026, pedido do dono): cada conta tem as proprias automacoes (automacoes.dono_id). As que ja existiam viram
+     * uma copia por pessoa ativa (com o historico, para nada rodar de novo hoje); a que cria tarefa para uma pessoa fixa
+     * fica so com essa pessoa. Sem ninguem cadastrado (instalacao nova) ficam como estao: valem para todas as contas.
+     */
+    private static function v21(PDO $pdo): void
+    {
+        if (!in_array('dono_id', array_column($pdo->query('PRAGMA table_info(automacoes)')->fetchAll(), 'name'), true)) {
+            $pdo->exec('ALTER TABLE automacoes ADD COLUMN dono_id INTEGER REFERENCES usuarios(id) ON DELETE CASCADE');
+        }
+
+        $pessoas = array_map('intval', $pdo->query('SELECT id FROM usuarios WHERE ativo = 1 ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+
+        if ($pessoas === []) {
+            return;
+        }
+
+        $copia = $pdo->prepare('INSERT INTO automacoes (nome, ativa, gatilho, gatilho_config, condicoes, acoes, criado_em, ultima_execucao, dono_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        $historico = $pdo->prepare('INSERT INTO automacao_execucoes (automacao_id, chave, resumo, criado_em) SELECT ?, chave, resumo, criado_em FROM automacao_execucoes WHERE automacao_id = ?');
+
+        foreach ($pdo->query('SELECT * FROM automacoes WHERE dono_id IS NULL ORDER BY id')->fetchAll() as $a) {
+            $fixos = [];
+
+            if ($a['gatilho'] === 'agenda') {
+                foreach (json_decode((string) $a['acoes'], true) ?: [] as $acao) {
+                    if (($acao['tipo'] ?? '') === 'criar_tarefa' && ($acao['por'] ?? 'unica') === 'unica' && is_int($acao['responsavel'] ?? null)) {
+                        $fixos[] = $acao['responsavel'];
+                    }
+                }
+            }
+
+            $donos = $fixos !== [] ? array_values(array_intersect($pessoas, $fixos)) : $pessoas;
+
+            foreach ($donos as $dono) {
+                $copia->execute([$a['nome'], $a['ativa'], $a['gatilho'], $a['gatilho_config'], $a['condicoes'], $a['acoes'], $a['criado_em'], $a['ultima_execucao'], $dono]);
+                $historico->execute([(int) $pdo->lastInsertId(), $a['id']]);
+            }
+
+            $pdo->prepare('DELETE FROM automacao_execucoes WHERE automacao_id = ?')->execute([$a['id']]);
+            $pdo->prepare('DELETE FROM automacoes WHERE id = ?')->execute([$a['id']]);
+        }
+    }
+
     private static function v20(PDO $pdo): void
     {
         $pdo->exec("UPDATE clientes SET status = 'ativo' WHERE status = 'alerta'");

@@ -128,7 +128,7 @@ final class Demo
         }
 
         // Uma automacao de exemplo
-        $n->automacoes->criar($dono, ['nome' => 'Ao concluir uma tarefa Geral, registrar no comentário', 'gatilho' => 'status_mudou', 'gatilho_config' => ['para_tipo' => 'fechado'], 'condicoes' => ['lista_id' => 2],
+        $n->automacoes->criar($dono, ['dono_id' => 0, 'nome' => 'Ao concluir uma tarefa Geral, registrar no comentário', 'gatilho' => 'status_mudou', 'gatilho_config' => ['para_tipo' => 'fechado'], 'condicoes' => ['lista_id' => 2],
             'acoes' => [['tipo' => 'comentar', 'texto' => 'Concluída em {data}. Bom trabalho!']]]);
 
         $registro = [

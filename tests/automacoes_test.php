@@ -73,7 +73,7 @@ t('executar agora gera a rotina do dia sem esperar o horario (e e idempotente)',
 
 t('gatilho status_mudou: ao concluir tarefa da lista Geral comenta e etiqueta; outra lista nao dispara', function (): void {
     [$n, $admin, $ana] = cenario_auto();
-    $n->automacoes->criar($admin, ['nome' => 'Ao concluir', 'gatilho' => 'status_mudou', 'gatilho_config' => ['para_tipo' => 'fechado'], 'condicoes' => ['lista_id' => 2],
+    $n->automacoes->criar($admin, ['dono_id' => 0, 'nome' => 'Ao concluir', 'gatilho' => 'status_mudou', 'gatilho_config' => ['para_tipo' => 'fechado'], 'condicoes' => ['lista_id' => 2],
         'acoes' => [['tipo' => 'comentar', 'texto' => 'Concluída: {tarefa}'], ['tipo' => 'adicionar_etiqueta', 'nome' => 'feito']]]);
     $a = $n->tarefas->criar($ana, ['titulo' => 'Relatório', 'lista_id' => 2]);
     $b = $n->tarefas->criar($ana, ['titulo' => 'Outra', 'lista_id' => 1]);
@@ -90,7 +90,7 @@ t('gatilho status_mudou: ao concluir tarefa da lista Geral comenta e etiqueta; o
 
 t('gatilho tarefa_criada com condicao de prioridade atribui ao admin', function (): void {
     [$n, $admin, $ana] = cenario_auto();
-    $n->automacoes->criar($admin, ['nome' => 'Urgente vai pro admin', 'gatilho' => 'tarefa_criada', 'condicoes' => ['prioridade' => 1],
+    $n->automacoes->criar($admin, ['dono_id' => 0, 'nome' => 'Urgente vai pro admin', 'gatilho' => 'tarefa_criada', 'condicoes' => ['prioridade' => 1],
         'acoes' => [['tipo' => 'atribuir', 'usuario_id' => $admin['id']], ['tipo' => 'adicionar_item', 'texto' => 'Avisar o cliente']]]);
     $u = $n->tarefas->criar($ana, ['titulo' => 'Urgente', 'lista_id' => 2, 'prioridade' => 1]);
     $c = $n->tarefas->criar($ana, ['titulo' => 'Comum', 'lista_id' => 2]);
@@ -119,7 +119,7 @@ t('prazo vencido: tarefa aberta ganha prioridade alta e etiqueta uma unica vez; 
 
 t('criar_tarefa por evento aceita {cliente} e herda o responsavel; laco infinito e contido', function (): void {
     [$n, $admin, $ana, , $ids] = cenario_auto();
-    $n->automacoes->criar($admin, ['nome' => 'Onboarding', 'gatilho' => 'tarefa_criada', 'condicoes' => ['lista_id' => 2],
+    $n->automacoes->criar($admin, ['dono_id' => 0, 'nome' => 'Onboarding', 'gatilho' => 'tarefa_criada', 'condicoes' => ['lista_id' => 2],
         'acoes' => [['tipo' => 'criar_tarefa', 'lista_id' => 2, 'titulo' => 'Acompanhar {cliente}', 'por' => 'unica', 'responsavel' => 'gatilho', 'prazo' => '+2']]]);
     $n->tarefas->criar($ana, ['titulo' => 'Subir campanha', 'lista_id' => 2, 'cliente_id' => $ids['bill']]);
     $todas = $n->tarefas->listar($admin, []);
@@ -148,7 +148,7 @@ t('so o administrador gerencia automacoes; validacao dos campos', function (): v
 
 t('desligar uma automacao a impede de rodar; editar e excluir', function (): void {
     [$n, $admin, $ana] = cenario_auto();
-    $id = $n->automacoes->criar($admin, ['nome' => 'Comenta', 'gatilho' => 'tarefa_criada', 'acoes' => [['tipo' => 'comentar', 'texto' => 'Bem-vinda']]]);
+    $id = $n->automacoes->criar($admin, ['dono_id' => 0, 'nome' => 'Comenta', 'gatilho' => 'tarefa_criada', 'acoes' => [['tipo' => 'comentar', 'texto' => 'Bem-vinda']]]);
     $t1 = $n->tarefas->criar($ana, ['titulo' => 'A', 'lista_id' => 2]);
     eq('Bem-vinda', $n->tarefas->obter($ana, $t1)['atividades'][1]['texto']);
     $n->automacoes->alternar($admin, $id, false);
@@ -205,3 +205,32 @@ t('automacao agendada "Checklist do dia" so para uma pessoa: um item sem cliente
     ok(in_array('Enviar relatório semanal', $fech($ana), true), 'aparece no checklist de fechamento da Ana');
     ok(!in_array('Enviar relatório semanal', $fech($beto), true), 'nao aparece para o Beto');
 });
+
+t('cada conta tem as proprias automacoes: so cria e age nas tarefas da conta; editar/excluir nao mexe nas outras', function (): void {
+    [$n, $admin, $ana, $beto, $ids] = cenario_auto();
+    $n->pdo->exec('DELETE FROM automacoes');
+    $agenda = ['gatilho' => 'agenda', 'gatilho_config' => ['dias' => ['segunda'], 'hora' => '05:00']];
+    $clientes = fn (int $dono): array => ['nome' => 'Clientes', 'dono_id' => $dono] + $agenda + ['acoes' => [['tipo' => 'criar_tarefa', 'lista_id' => 1, 'titulo' => 'Revisar {cliente}', 'por' => 'cliente_agendado', 'turno' => 'cliente', 'prazo' => 'hoje']]];
+    $check = fn (int $dono): array => ['nome' => 'Check', 'dono_id' => $dono] + $agenda + ['acoes' => [['tipo' => 'criar_tarefa', 'lista_id' => 1, 'titulo' => 'Grupos', 'por' => 'gestor', 'turno' => 'manha', 'prazo' => 'hoje']]];
+    $n->automacoes->criar($admin, $clientes($ana['id']));
+    $idCheckAna = $n->automacoes->criar($admin, $check($ana['id']));
+    $n->automacoes->criar($admin, $check($beto['id']));
+    eq(['Clientes', 'Check'], array_column($n->automacoes->listar($ana['id']), 'nome'));
+    eq(['Check'], array_column($n->automacoes->listar($beto['id']), 'nome'));
+    $n->automacoes->tick(new DateTimeImmutable(SEGUNDA_6H));
+    $do = fn (array $u): array => $n->pdo->query('SELECT titulo FROM tarefas WHERE responsavel_id = ' . (int) $u['id'] . ' ORDER BY titulo')->fetchAll(PDO::FETCH_COLUMN);
+    eq(['Grupos', 'Revisar BILL BORRACHA', 'Revisar LAVANDERIA'], $do($ana), 'Ana: so os clientes dela');
+    eq(['Grupos'], $do($beto), 'Beto: so o checklist dele');
+    $n->automacoes->excluir($admin, $idCheckAna);
+    eq(['Check'], array_column($n->automacoes->listar($beto['id']), 'nome'), 'excluir a da Ana nao mexe na do Beto');
+    eq(1, $n->automacoes->copiar($admin, $beto['id'], $ana['id']));
+    eq(['Clientes', 'Check'], array_column($n->automacoes->listar($ana['id']), 'nome'));
+    // evento: so nas tarefas do dono
+    $n->automacoes->criar($admin, ['nome' => 'Comenta', 'dono_id' => $beto['id'], 'gatilho' => 'tarefa_criada', 'acoes' => [['tipo' => 'comentar', 'texto' => 'Oi Beto']]]);
+    $tAna = $n->tarefas->criar($admin, ['titulo' => 'x', 'responsavel_id' => $ana['id']]);
+    $tBeto = $n->tarefas->criar($admin, ['titulo' => 'y', 'responsavel_id' => $beto['id']]);
+    $coment = fn (int $id): array => array_column(array_filter($n->tarefas->obter($admin, $id)['atividades'], fn ($a) => $a['tipo'] === 'comentario'), 'texto');
+    eq([], $coment($tAna));
+    eq(['Oi Beto'], $coment($tBeto));
+});
+

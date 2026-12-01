@@ -1694,8 +1694,8 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .kanban { overflow-x: auto; scrollbar-width: thin; }
 .kanban-nova { flex: 0 0 170px; }
 .kanban-topo { position: relative; }
-.kanban-menu-btn { display: grid; grid-auto-flow: row; gap: 2px; place-items: center; width: 22px; height: 26px; margin-right: -6px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
-.kanban-menu-btn i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
+.kanban-menu-btn { display: grid; grid-auto-flow: row; gap: 2.5px; place-items: center; width: 22px; height: 26px; margin-right: -6px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.kanban-menu-btn i { width: 2px; height: 2px; border-radius: 50%; background: currentColor; opacity: 0.7; }
 .kanban-menu-btn:hover { background: var(--panel-2); color: var(--texto); }
 .kanban-coluna.is-recolhida .kanban-menu-btn { display: none; }
 .coluna-editor { position: absolute; z-index: 30; top: calc(100% + 6px); right: 8px; display: grid; gap: 8px; width: 260px; padding: 12px; border: 1px solid var(--borda-forte); border-radius: 14px; background: var(--panel); box-shadow: var(--sombra); text-transform: none; letter-spacing: normal; cursor: default; }
@@ -1753,3 +1753,13 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 /* Rotina (pedido do dono 01/12/2026): nome dos clientes do dia em maiusculas; tarefas do cliente em caixa alta e negrito */
 .rotina-cliente-nome { text-transform: uppercase; }
 .rotina-tarefa-titulo { text-transform: uppercase; font-weight: 800; }
+
+/* Automacoes por conta (pedido do dono 01/12/2026) */
+.auto-conta { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.auto-conta select { min-width: 170px; }
+.auto-copiar { position: relative; }
+.auto-copiar > summary { list-style: none; }
+.auto-copiar > summary::-webkit-details-marker { display: none; }
+.auto-copiar-painel { position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; display: grid; gap: 10px; width: 260px; padding: 14px; border: 1px solid var(--borda-forte); border-radius: 14px; background: var(--panel); box-shadow: var(--sombra); }
+.auto-copiar-painel label { display: grid; gap: 6px; font-size: 0.85rem; }
+.auto-todas { color: var(--amarelo); }

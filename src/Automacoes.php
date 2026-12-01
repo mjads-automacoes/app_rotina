@@ -21,9 +21,36 @@ final class Automacoes
 
     // ---------- cadastro ----------
 
-    public function listar(): array
+    /**
+     * Automacoes (todas, para rodar) ou so as de uma conta (pedido do dono 01/12/2026: cada conta tem as proprias).
+     * As sem dono (instalacao nova, antes de existir alguem) valem para todas as contas e aparecem em todas.
+     */
+    public function listar(?int $dono = null): array
     {
-        return array_map([$this, 'formatar'], $this->pdo->query('SELECT * FROM automacoes ORDER BY id')->fetchAll());
+        if ($dono === null) {
+            return array_map([$this, 'formatar'], $this->pdo->query('SELECT * FROM automacoes ORDER BY id')->fetchAll());
+        }
+
+        $st = $this->pdo->prepare('SELECT * FROM automacoes WHERE dono_id = ? OR dono_id IS NULL ORDER BY dono_id IS NULL, id');
+        $st->execute([$dono]);
+
+        return array_map([$this, 'formatar'], $st->fetchAll());
+    }
+
+    /** Copia todas as automacoes de uma conta para outra (desligadas nao: vao como estao). Devolve quantas copiou. */
+    public function copiar(array $actor, int $de, int $para): int
+    {
+        $this->exigirAdmin($actor);
+
+        if ($de === $para || $this->auth->buscar($de) === null || $this->auth->buscar($para) === null) {
+            throw new InvalidArgumentException('Escolha outra conta para copiar.');
+        }
+
+        $st = $this->pdo->prepare('INSERT INTO automacoes (nome, ativa, gatilho, gatilho_config, condicoes, acoes, criado_em, dono_id)
+            SELECT nome, ativa, gatilho, gatilho_config, condicoes, acoes, ?, ? FROM automacoes WHERE dono_id = ? ORDER BY id');
+        $st->execute([date(DATE_ATOM), $para, $de]);
+
+        return $st->rowCount();
     }
 
     public function obter(int $id): ?array
@@ -39,8 +66,15 @@ final class Automacoes
     {
         $this->exigirAdmin($actor);
         $v = $this->validar($dados);
-        $this->pdo->prepare('INSERT INTO automacoes (nome, ativa, gatilho, gatilho_config, condicoes, acoes, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$v['nome'], $v['ativa'], $v['gatilho'], $v['gatilho_config'], $v['condicoes'], $v['acoes'], date(DATE_ATOM)]);
+        // dono: a conta escolhida na tela (sem escolha = quem criou); 0 = de todas as contas (so usado internamente)
+        $dono = array_key_exists('dono_id', $dados) ? ((int) $dados['dono_id'] > 0 ? (int) $dados['dono_id'] : null) : (int) $actor['id'];
+
+        if ($dono !== null && $this->auth->buscar($dono) === null) {
+            throw new InvalidArgumentException('Conta não encontrada.');
+        }
+
+        $this->pdo->prepare('INSERT INTO automacoes (nome, ativa, gatilho, gatilho_config, condicoes, acoes, criado_em, dono_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$v['nome'], $v['ativa'], $v['gatilho'], $v['gatilho_config'], $v['condicoes'], $v['acoes'], date(DATE_ATOM), $dono]);
 
         return (int) $this->pdo->lastInsertId();
     }
@@ -160,7 +194,7 @@ final class Automacoes
                     continue;
                 }
 
-                if (!$this->combina($a['condicoes'], $ctx['tarefa'], (int) ($ctx['para_status_id'] ?? 0))) {
+                if (!$this->combina($a['condicoes'], $ctx['tarefa'], (int) ($ctx['para_status_id'] ?? 0)) || !$this->eDoDono($a, $ctx['tarefa'])) {
                     continue;
                 }
 
@@ -219,7 +253,7 @@ final class Automacoes
 
             $tarefa = $this->tarefas->obter(Nucleo::sistema(), (int) $tarefaId);
 
-            if (!$this->combina($a['condicoes'], $tarefa, 0)) {
+            if (!$this->combina($a['condicoes'], $tarefa, 0) || !$this->eDoDono($a, $tarefa)) {
                 continue;
             }
 
@@ -309,22 +343,25 @@ final class Automacoes
             if ($dia !== null) {
                 // gestor desativado nao recebe tarefas: o cliente dele fica de fora ate ser reatribuido
                 $st = $this->pdo->prepare("SELECT c.id, c.nome, c.gestor_id, c.turno FROM clientes c JOIN usuarios u ON u.id = c.gestor_id AND u.ativo = 1
-                    WHERE c.status IN (" . implode(',', array_fill(0, count($naRotina), '?')) . ") AND (',' || c.dias || ',') LIKE ? ORDER BY c.nome COLLATE NOCASE, c.id");
-                $st->execute([...$naRotina, '%,' . $dia . ',%']);
+                    WHERE c.status IN (" . implode(',', array_fill(0, count($naRotina), '?')) . ") AND (',' || c.dias || ',') LIKE ?" . ($a['dono_id'] !== null ? ' AND c.gestor_id = ?' : '') . ' ORDER BY c.nome COLLATE NOCASE, c.id');
+                $st->execute([...$naRotina, '%,' . $dia . ',%', ...($a['dono_id'] !== null ? [$a['dono_id']] : [])]);
 
                 foreach ($st->fetchAll() as $c) {
                     $alvos[] = ['chave' => 'c' . $c['id'], 'cliente_id' => (int) $c['id'], 'cliente' => $c['nome'], 'responsavel_id' => (int) $c['gestor_id'], 'turno_cliente' => $c['turno'], 'gestor' => null];
                 }
             }
         } elseif ($por === 'gestor') {
+            // "uma para cada gestor": na automacao de uma conta, so para o dono dela
             foreach ($this->auth->listar() as $u) {
-                if ((int) $u['ativo'] === 1) {
+                if ((int) $u['ativo'] === 1 && ($a['dono_id'] === null || (int) $u['id'] === $a['dono_id'])) {
                     $alvos[] = ['chave' => 'g' . $u['id'], 'cliente_id' => null, 'cliente' => '', 'responsavel_id' => (int) $u['id'], 'turno_cliente' => null, 'gestor' => $u['nome']];
                 }
             }
         } else {
             $resp = $acao['responsavel'] ?? null;
             $responsavelId = $resp === 'gatilho' ? ($tarefa['responsavel_id'] ?? null) : ($resp === 'gestor_do_cliente' ? $this->gestorDoCliente($tarefa['cliente_id'] ?? null) : ($resp === null ? null : (int) $resp));
+            // sem responsavel escolhido, a tarefa de uma automacao de conta fica com o dono dela
+            $responsavelId ??= $tarefa === null ? $a['dono_id'] : null;
             $alvos[] = ['chave' => '', 'cliente_id' => $tarefa['cliente_id'] ?? null, 'cliente' => (string) ($tarefa['cliente_nome'] ?? ''), 'responsavel_id' => $responsavelId, 'turno_cliente' => null, 'gestor' => $tarefa['responsavel_nome'] ?? null];
         }
 
@@ -417,6 +454,12 @@ final class Automacoes
         $this->pdo->prepare('INSERT OR IGNORE INTO automacao_execucoes (automacao_id, chave, resumo, criado_em) VALUES (?, ?, ?, ?)')->execute([$automacaoId, $chave, $resumo, date(DATE_ATOM)]);
     }
 
+    /** Automacao de uma conta so age nas tarefas dessa conta (responsavel = dono). */
+    private function eDoDono(array $a, ?array $tarefa): bool
+    {
+        return $a['dono_id'] === null || ($tarefa !== null && (int) ($tarefa['responsavel_id'] ?? 0) === $a['dono_id']);
+    }
+
     private function exigirAdmin(array $actor): void
     {
         if ($actor['papel'] !== 'admin') {
@@ -428,7 +471,8 @@ final class Automacoes
     {
         return ['id' => (int) $a['id'], 'nome' => $a['nome'], 'ativa' => (int) $a['ativa'] === 1, 'gatilho' => $a['gatilho'],
             'gatilho_config' => json_decode((string) $a['gatilho_config'], true) ?: [], 'condicoes' => json_decode((string) $a['condicoes'], true) ?: [],
-            'acoes' => json_decode((string) $a['acoes'], true) ?: [], 'ultima_execucao' => $a['ultima_execucao'], 'criado_em' => $a['criado_em']];
+            'acoes' => json_decode((string) $a['acoes'], true) ?: [], 'ultima_execucao' => $a['ultima_execucao'], 'criado_em' => $a['criado_em'],
+            'dono_id' => isset($a['dono_id']) ? (int) $a['dono_id'] : null];
     }
 
     private function validar(array $d): array

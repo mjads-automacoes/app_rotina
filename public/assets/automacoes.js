@@ -8,13 +8,17 @@
   const admin = raiz.dataset.papel === "admin";
   const $ = (id) => document.getElementById(id);
   const ui = { lista: $("autoLista"), gaveta: $("gaveta"), fundo: $("gavetaFundo") };
-  const state = { meta: null, automacoes: [], execucoes: {} };
+  const state = { meta: null, automacoes: [], execucoes: {}, dono: parseInt(raiz.dataset.eu, 10) };
+  // cada conta tem as proprias automacoes (pedido do dono 01/12/2026): o admin escolhe a conta no topo
+  const contaSel = $("autoConta");
+  if (contaSel) state.dono = parseInt(contaSel.value, 10);
+  const nomeConta = () => (contaSel ? contaSel.options[contaSel.selectedIndex].text : raiz.dataset.euNome);
 
   const DIAS = [["segunda", "Seg"], ["terca", "Ter"], ["quarta", "Qua"], ["quinta", "Qui"], ["sexta", "Sex"]];
   const TURNOS = [["", "Sem turno"], ["cliente", "O turno do cliente"], ["manha", "08h · Manhã"], ["tarde", "13h · Tarde"], ["fechamento", "17h · Fechamento"]];
   const TIPOS_STATUS = [["aberto", "A fazer"], ["andamento", "Em andamento"], ["fechado", "Concluído"]];
   const ACOES = [["criar_tarefa", "Criar tarefa"], ["mudar_status", "Mudar status"], ["atribuir", "Atribuir a alguém"], ["definir_prioridade", "Definir prioridade"], ["adicionar_etiqueta", "Adicionar etiqueta"], ["comentar", "Comentar"], ["adicionar_item", "Adicionar item ao checklist"]];
-  const POR = [["unica", "Uma tarefa"], ["cliente_agendado", "Uma para cada cliente agendado no dia"], ["gestor", "Uma para cada gestor ativo"]];
+  const POR = [["unica", "Uma tarefa"], ["cliente_agendado", "Uma para cada cliente agendado no dia"], ["gestor", "Uma para a pessoa desta conta"]];
   const PRAZOS = [["", "Sem prazo"], ["hoje", "Hoje"], ["+1", "Amanhã (+1 dia)"], ["+2", "+2 dias"], ["+3", "+3 dias"], ["+7", "+7 dias"]];
   const nomeLista = (id) => (state.meta.listas.find((l) => l.id === id) || {}).nome || "lista " + id;
   const nomeUsuario = (id) => (state.meta.usuarios.find((u) => u.id === id) || {}).nome || "#" + id;
@@ -39,7 +43,7 @@
       case "criar_tarefa": {
         // onde cai na Rotina (pedido do dono 01/12/2026)
         const turno = { cliente: "turno do cliente", manha: "Manhã", tarde: "Tarde", fechamento: "Fechamento" }[x.turno] || "";
-        const onde = !x.turno ? "só na aba Tarefas" : x.por === "cliente_agendado" ? "→ Clientes do dia (" + turno + ")" : "→ Checklist do dia (" + turno + (x.por === "gestor" ? ", todos" : x.responsavel ? ", " + nomeUsuario(x.responsavel) : "") + ")";
+        const onde = !x.turno ? "só na aba Tarefas" : x.por === "cliente_agendado" ? "→ Clientes do dia (" + turno + ")" : "→ Checklist do dia (" + turno + (x.por !== "gestor" && x.responsavel ? ", " + nomeUsuario(x.responsavel) : "") + ")";
         return "Criar “" + x.titulo + "” " + onde;
       }
       case "mudar_status": return "Mudar status para " + (x.tipo_status ? TIPOS_STATUS.find((t) => t[0] === x.tipo_status)[1] : "#" + x.status_id);
@@ -53,13 +57,13 @@
 
   // ---------- lista ----------
   async function carregar() {
-    state.automacoes = (await chamar("GET", "/api/automacoes")).automacoes;
+    state.automacoes = (await chamar("GET", "/api/automacoes?dono=" + state.dono)).automacoes;
     desenhar();
   }
 
   function desenhar() {
     ui.lista.replaceChildren(...state.automacoes.map(card));
-    if (!state.automacoes.length) ui.lista.replaceChildren(el("p", { class: "muted", text: "Nenhuma automação ainda." }));
+    if (!state.automacoes.length) ui.lista.replaceChildren(el("p", { class: "muted", text: "Nenhuma automação nesta conta ainda." + (contaSel ? " Crie uma ou use “Copiar de outra conta”." : "") }));
   }
 
   function card(a) {
@@ -100,6 +104,7 @@
         el("span", { class: "auto-icone" }, [el("span", { text: a.gatilho === "agenda" ? "⏰" : a.gatilho === "prazo_vencido" ? "⚠" : "⚡" })]),
         el("div", {}, [el("strong", { text: a.nome }),
           el("div", { class: "auto-resumo" }, [
+            a.dono_id === null ? el("span", { class: "auto-chip auto-todas", text: "Vale para todas as contas" }) : null,
             el("span", { class: "auto-chip" }, [el("b", { text: "Quando: " }), textoGatilho(a)]),
             el("span", { class: "auto-chip", title: a.acoes.map(textoAcao).join("\n") }, [el("b", { text: "Então: " }), a.acoes.length > 1 ? a.acoes.length + " ações (" + textoAcao(a.acoes[0]) + "…)" : textoAcao(a.acoes[0])]),
           ])]),
@@ -118,7 +123,7 @@
   let editandoId = null;
 
   const novaAcao = () => ({ tipo: "comentar", texto: "" });
-  function novo() { editandoId = null; rascunho = { nome: "", ativa: true, gatilho: "status_mudou", gatilho_config: { para_tipo: "fechado" }, condicoes: {}, acoes: [novaAcao()] }; construtor(); }
+  function novo() { editandoId = null; rascunho = { dono_id: state.dono, nome: "", ativa: true, gatilho: "status_mudou", gatilho_config: { para_tipo: "fechado" }, condicoes: {}, acoes: [novaAcao()] }; construtor(); }
   function editar(a) { editandoId = a.id; rascunho = JSON.parse(JSON.stringify(a)); construtor(); }
   function fechar() { ui.gaveta.hidden = true; ui.fundo.hidden = true; }
 
@@ -152,9 +157,6 @@
     } else if (destino === "checklist") {
       itens.push(texto("Item do checklist", "titulo", "Ex.: Atenção nos grupos"));
       itens.push(escolha("Turno", "turno", TURNOS_CHECK, x.turno || "manha"));
-      const quem = opcoes(el("select"), [["todos", "Todas as pessoas da equipe"], ...state.meta.usuarios.map((u) => [String(u.id), u.nome])], x.por === "gestor" ? "todos" : String(x.responsavel || "todos"));
-      quem.addEventListener("change", () => { if (quem.value === "todos") Object.assign(x, { por: "gestor", responsavel: null }); else Object.assign(x, { por: "unica", responsavel: parseInt(quem.value, 10) }); resumo(); });
-      itens.push(campo("De quem", quem));
     } else {
       itens.push(escolha("Lista", "lista_id", state.meta.listas.map((l) => [l.id, l.nome]), x.lista_id));
       itens.push(texto("Título (use {cliente}, {tarefa}, {data}, {gestor})", "titulo", "Ex.: Enviar relatório"));
@@ -173,8 +175,8 @@
     const resumo = () => {
       const d = destinoDe(x);
       const turno = x.turno === "cliente" ? "no turno de cada cliente" : "na " + ((TURNOS_CHECK.find((t) => t[0] === x.turno) || [0, ""])[1]);
-      frase.textContent = d === "clientes" ? "Vai aparecer na Rotina em Clientes do dia, " + turno + ", para o responsável de cada cliente."
-        : d === "checklist" ? "Vai aparecer na Rotina no Checklist do dia, " + turno + ", " + (x.por === "gestor" ? "para todas as pessoas da equipe." : "só para " + nomeUsuario(x.responsavel) + ".")
+      frase.textContent = d === "clientes" ? "Vai aparecer na Rotina de " + nomeConta() + " em Clientes do dia, " + turno + ", para cada cliente dessa conta agendado no dia."
+        : d === "checklist" ? "Vai aparecer na Rotina de " + (x.por !== "gestor" && x.responsavel ? nomeUsuario(x.responsavel) : nomeConta()) + " no Checklist do dia, " + turno + "."
         : "Não aparece na tela da Rotina: fica só na aba Tarefas, na lista " + nomeLista(x.lista_id) + ".";
     };
     itens.forEach((n) => n.addEventListener && n.addEventListener("change", resumo));
@@ -286,6 +288,17 @@
   ui.fundo.addEventListener("click", fechar);
   document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !ui.gaveta.hidden) fechar(); });
   if ($("autoNova")) $("autoNova").addEventListener("click", novo);
+  if (contaSel) contaSel.addEventListener("change", () => { state.dono = parseInt(contaSel.value, 10); state.execucoes = {}; carregar().catch((e) => toast(e.message, true)); });
+  if ($("autoCopiar")) $("autoCopiar").addEventListener("click", async () => {
+    const de = parseInt($("autoCopiarDe").value, 10);
+    if (de === state.dono) { toast("Escolha outra conta para copiar.", true); return; }
+    try {
+      const r = await chamar("POST", "/api/automacoes/copiar", { de, para: state.dono });
+      toast(r.copiadas + " automação(ões) copiada(s) para " + nomeConta() + ".");
+      raiz.querySelector(".auto-copiar").open = false;
+      await carregar();
+    } catch (e) { toast(e.message, true); }
+  });
 
   chamar("GET", "/api/meta").then((m) => { state.meta = m; return carregar(); }).catch((e) => toast(e.message, true));
 })();

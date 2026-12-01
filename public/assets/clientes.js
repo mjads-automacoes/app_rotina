@@ -266,4 +266,13 @@
     if (cartao && area && cartao.closest("[data-soltar]") !== area) return mover(cartao, area, sit, cartao.closest("[data-soltar]"));
     return Promise.resolve();
   };
+  // Shift + rolar o mouse em cima do quadro desliza as colunas para o lado (pedido do dono 01/12/2026)
+  const quadroRolagem = document.getElementById("clientesQuadro");
+  if (quadroRolagem) quadroRolagem.addEventListener("wheel", (ev) => {
+    if (!ev.shiftKey) return;
+    const passo = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY;
+    if (!passo) return;
+    ev.preventDefault();
+    quadroRolagem.scrollLeft += passo * (ev.deltaMode === 1 ? 40 : 1);
+  }, { passive: false });
 })();

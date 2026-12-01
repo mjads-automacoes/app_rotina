@@ -179,3 +179,24 @@ t('migracao v20: clientes em Alerta passam para Ativo; os outros nao mudam', fun
     $m->invoke(null, $pdo);
     eq(['ativo', 'churn', 'novo', 'ativo'], $pdo->query('SELECT status FROM clientes ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
 });
+
+t('migracao v21: automacoes viram uma copia por pessoa ativa (com o historico); a de pessoa fixa fica so com ela', function (): void {
+    $pdo = Db::open(':memory:');
+    Db::migrate($pdo);
+    $agora = date(DATE_ATOM);
+    foreach (['A', 'B'] as $i => $nome) {
+        $pdo->prepare("INSERT INTO usuarios (nome, email, senha_hash, papel, ativo, criado_em) VALUES (?, ?, 'x', 'admin', 1, ?)")->execute([$nome, 'u' . $i . '@x.com', $agora]);
+    }
+    $total = (int) $pdo->query('SELECT COUNT(*) FROM automacoes WHERE dono_id IS NULL')->fetchColumn();
+    $pdo->prepare("INSERT INTO automacoes (nome, gatilho, gatilho_config, acoes, criado_em) VALUES ('Fixa', 'agenda', '{}', ?, ?)")
+        ->execute([json_encode([['tipo' => 'criar_tarefa', 'lista_id' => 1, 'titulo' => 'x', 'por' => 'unica', 'responsavel' => 2]]), $agora]);
+    $primeira = (int) $pdo->query('SELECT MIN(id) FROM automacoes')->fetchColumn();
+    $pdo->prepare("INSERT INTO automacao_execucoes (automacao_id, chave, criado_em) VALUES (?, 'agenda:2026-12-01', ?)")->execute([$primeira, $agora]);
+    $m = new ReflectionMethod(Db::class, 'v21');
+    $m->setAccessible(true);
+    $m->invoke(null, $pdo);
+    eq(0, (int) $pdo->query('SELECT COUNT(*) FROM automacoes WHERE dono_id IS NULL')->fetchColumn());
+    eq($total, (int) $pdo->query('SELECT COUNT(*) FROM automacoes WHERE dono_id = 1')->fetchColumn());
+    eq($total + 1, (int) $pdo->query('SELECT COUNT(*) FROM automacoes WHERE dono_id = 2')->fetchColumn(), 'B tem as gerais e a fixa');
+    eq(2, (int) $pdo->query("SELECT COUNT(*) FROM automacao_execucoes WHERE chave = 'agenda:2026-12-01'")->fetchColumn(), 'historico copiado: nao roda de novo hoje');
+});
