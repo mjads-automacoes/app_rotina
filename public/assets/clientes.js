@@ -275,6 +275,53 @@
     ev.preventDefault();
     quadroRolagem.scrollLeft += passo * (ev.deltaMode === 1 ? 40 : 1);
   }, { passive: false });
+  // ---- Lista: grupos recolhidos ao clicar no titulo (salvo na conta) e 6 pontinhos para arrastar o cliente
+  // para outro grupo, mudando a situacao (pedido do dono 01/12/2026)
+  if (tabela) {
+    let listaRecolhidas = Array.isArray(vistaSalva.lista_recolhidas) ? vistaSalva.lista_recolhidas : [];
+    const aplicarGrupos = () => tabela.querySelectorAll(".lista-grupo").forEach((g) => {
+      const sim = listaRecolhidas.includes(g.dataset.situacao);
+      g.classList.toggle("is-recolhido", sim);
+      g.querySelector(".lista-grupo-topo").setAttribute("aria-expanded", sim ? "false" : "true");
+    });
+    const alternarGrupo = (g) => {
+      const sit = g.dataset.situacao;
+      listaRecolhidas = listaRecolhidas.includes(sit) ? listaRecolhidas.filter((x) => x !== sit) : [...listaRecolhidas, sit];
+      aplicarGrupos();
+      salvarVista({ lista_recolhidas: listaRecolhidas.length ? listaRecolhidas : "" });
+    };
+    tabela.addEventListener("click", (ev) => { const topo = ev.target.closest(".lista-grupo-topo"); if (topo) alternarGrupo(topo.closest(".lista-grupo")); });
+    tabela.addEventListener("keydown", (ev) => { const topo = ev.target.closest && ev.target.closest(".lista-grupo-topo"); if (topo && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); alternarGrupo(topo.closest(".lista-grupo")); } });
+    aplicarGrupos();
+
+    let arrastada = null;
+    tabela.addEventListener("pointerdown", (ev) => { const alca = ev.target.closest(".lista-alca"); if (alca) alca.closest("tr").draggable = true; });
+    tabela.addEventListener("pointerup", (ev) => { const tr = ev.target.closest("tr[data-id]"); if (tr && !arrastada) tr.draggable = false; });
+    tabela.addEventListener("dragstart", (ev) => {
+      const tr = ev.target.closest && ev.target.closest("tr[data-id]");
+      if (!tr || !tr.draggable) return;
+      arrastada = tr;
+      tr.classList.add("is-arrastando");
+      ev.dataTransfer.effectAllowed = "move";
+      ev.dataTransfer.setData("text/plain", tr.dataset.id);
+    });
+    const limparAlvo = () => tabela.querySelectorAll(".lista-grupo.is-alvo").forEach((g) => g.classList.remove("is-alvo"));
+    tabela.addEventListener("dragover", (ev) => {
+      if (!arrastada) return;
+      const g = ev.target.closest(".lista-grupo");
+      if (!g) return;
+      ev.preventDefault();
+      if (!g.classList.contains("is-alvo")) { limparAlvo(); g.classList.add("is-alvo"); }
+    });
+    tabela.addEventListener("drop", (ev) => {
+      if (!arrastada) return;
+      ev.preventDefault();
+      const g = ev.target.closest(".lista-grupo");
+      if (g && g !== arrastada.closest(".lista-grupo")) window.Rotina.moverCliente(arrastada.dataset.id, g.dataset.situacao);
+    });
+    tabela.addEventListener("dragend", () => { if (arrastada) { arrastada.classList.remove("is-arrastando"); arrastada.draggable = false; } arrastada = null; limparAlvo(); });
+  }
+
   // ---- Lista: clicar em Dias ou Turno escolhe direto ali (pedido do dono 01/12/2026); salva na hora
   if (tabela) {
     const DIAS = [["segunda", "Seg"], ["terca", "Ter"], ["quarta", "Qua"], ["quinta", "Qui"], ["sexta", "Sex"]];

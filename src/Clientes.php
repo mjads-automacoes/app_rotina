@@ -46,7 +46,8 @@ final class Clientes
         $st->execute(['clientes_vista:' . (int) $actor['id']]);
         $v = json_decode((string) ($st->fetchColumn() ?: ''), true);
 
-        return ['vista' => ($v['vista'] ?? '') === 'lista' ? 'lista' : 'quadro', 'recolhidas' => array_values(array_map('strval', (array) ($v['recolhidas'] ?? [])))];
+        return ['vista' => ($v['vista'] ?? '') === 'lista' ? 'lista' : 'quadro', 'recolhidas' => array_values(array_map('strval', (array) ($v['recolhidas'] ?? []))),
+            'lista_recolhidas' => array_values(array_map('strval', (array) ($v['lista_recolhidas'] ?? [])))];
     }
 
     public function salvarVisualizacao(array $actor, array $d): array
@@ -60,6 +61,11 @@ final class Clientes
 
         if (isset($d['recolhidas'])) {
             $atual['recolhidas'] = array_values(array_intersect(array_map('strval', (array) $d['recolhidas']), $ids));
+        }
+
+        // grupos recolhidos na Lista (pedido do dono 01/12/2026); [] chega como "vazio"
+        if (array_key_exists('lista_recolhidas', $d)) {
+            $atual['lista_recolhidas'] = array_values(array_intersect(array_map('strval', (array) $d['lista_recolhidas']), $ids));
         }
 
         $this->pdo->prepare('INSERT OR REPLACE INTO meta (chave, valor) VALUES (?, ?)')->execute(['clientes_vista:' . (int) $actor['id'], json_encode($atual)]);
