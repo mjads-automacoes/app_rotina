@@ -5,7 +5,7 @@
 
   const raiz = document.getElementById("clientesLista");
   if (!raiz) return;
-  const { toast, chamar } = window.Rotina;
+  const { toast, chamar, el } = window.Rotina;
   const quadro = document.getElementById("clientesQuadro");
   const tabela = document.getElementById("clientesTabela");
   // colunas vem do servidor (o admin cria e reordena): nome, cor e se entra na rotina
@@ -116,7 +116,7 @@
   const contar = () => {
     quadro.querySelectorAll(".kanban-coluna").forEach((col) => { col.querySelector("[data-qtd]").textContent = col.querySelectorAll(".cliente-card:not([hidden])").length; });
     tabela.querySelectorAll(".lista-grupo").forEach((g) => {
-      const n = g.querySelectorAll("tr[data-id]:not([hidden])").length;
+      const n = g.querySelectorAll("tr[data-id]:not([hidden]):not(.fora-coluna)").length;
       g.querySelector("[data-qtd]").textContent = n;
       g.querySelector(".lista-vazio").hidden = n > 0;
     });
@@ -275,4 +275,90 @@
     ev.preventDefault();
     quadroRolagem.scrollLeft += passo * (ev.deltaMode === 1 ? 40 : 1);
   }, { passive: false });
+  // ---- Lista: clicar no titulo da coluna abre um filtro rapido (ordenar e escolher valores), pedido do dono 01/12/2026.
+  // A ordem e o filtro valem dentro de cada situacao: as linhas nunca saem do grupo delas.
+  if (tabela) {
+    const cabecas = [...tabela.querySelectorAll("thead th")];
+    const filtros = {}; // coluna -> Set de valores aceitos
+    let ordem = null; // { col, dir }
+    let painel = null;
+    const linhas = () => [...tabela.querySelectorAll("tr[data-id]")];
+    const valorDe = (tr, col) => { const td = tr.children[col]; if (!td) return "—"; return (td.dataset.valor || td.textContent).trim().replace(/\s+/g, " ") || "—"; };
+    // celulas com varios valores (dias, plataformas): cada um vira uma opcao do filtro
+    const valoresDe = (tr, col) => { const td = tr.children[col]; return td && td.dataset.valores ? td.dataset.valores.split("|") : [valorDe(tr, col)]; };
+    const ORDEM_FIXA = ["Seg", "Ter", "Qua", "Qui", "Sex", "sem dia"];
+    const ordemDoValor = (col) => { const m = new Map(); linhas().forEach((tr) => { const td = tr.children[col]; if (td && td.dataset.ordem !== undefined && !td.dataset.valores) { const v = valorDe(tr, col); m.set(v, Math.min(m.get(v) ?? 99, Number(td.dataset.ordem))); } }); return m; };
+    const chaveOrdem = (tr, col) => { const td = tr.children[col]; return td && td.dataset.ordem !== undefined ? Number(td.dataset.ordem) : valorDe(tr, col).toLocaleLowerCase("pt-BR"); };
+
+    const aplicar = () => {
+      linhas().forEach((tr) => tr.classList.toggle("fora-coluna", Object.entries(filtros).some(([col, aceitos]) => !valoresDe(tr, Number(col)).some((v) => aceitos.has(v)))));
+      if (ordem) tabela.querySelectorAll(".lista-grupo").forEach((g) => {
+        const rs = [...g.querySelectorAll("tr[data-id]")];
+        rs.sort((a, b) => {
+          const x = chaveOrdem(a, ordem.col), y = chaveOrdem(b, ordem.col);
+          const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "pt-BR");
+          return (c || valorDe(a, 0).localeCompare(valorDe(b, 0), "pt-BR")) * ordem.dir;
+        });
+        const vazio = g.querySelector(".lista-vazio");
+        rs.forEach((r) => g.insertBefore(r, vazio));
+      });
+      cabecas.forEach((th, col) => th.classList.toggle("is-filtrada", !!filtros[col] || (ordem && ordem.col === col)));
+      document.dispatchEvent(new Event("clientes-filtrados"));
+    };
+
+    const fecharPainel = () => { if (painel) { painel.remove(); painel = null; } };
+    const abrir = (th, col) => {
+      if (painel && painel.dataset.col === String(col)) return fecharPainel();
+      fecharPainel();
+      const ranks = ordemDoValor(col);
+      const rank = (v) => (ORDEM_FIXA.includes(v) ? ORDEM_FIXA.indexOf(v) : ranks.has(v) ? ranks.get(v) : null);
+      const valores = [...new Set(linhas().flatMap((tr) => valoresDe(tr, col)))].sort((a, b) => (rank(a) !== null && rank(b) !== null ? rank(a) - rank(b) : a.localeCompare(b, "pt-BR")));
+      const aceitos = filtros[col] || new Set(valores);
+      const botao = (texto, fn, ativo) => { const b = el("button", { type: "button", class: "colf-ordem" + (ativo ? " is-sel" : ""), text: texto }); b.addEventListener("click", fn); return b; };
+      const marcas = valores.map((v) => {
+        const cx = el("input", { type: "checkbox", value: v });
+        cx.checked = aceitos.has(v);
+        cx.addEventListener("change", () => {
+          const atual = filtros[col] || new Set(valores);
+          cx.checked ? atual.add(v) : atual.delete(v);
+          if (atual.size === valores.length) delete filtros[col]; else filtros[col] = atual;
+          aplicar();
+        });
+        return el("label", { class: "colf-op" }, [cx, el("span", { text: v })]);
+      });
+      const busca = el("input", { type: "search", class: "colf-busca", placeholder: "Procurar…", "data-sem-emoji": "" });
+      busca.addEventListener("input", () => { const q = busca.value.toLocaleLowerCase("pt-BR"); marcas.forEach((m) => { m.hidden = q !== "" && !m.textContent.toLocaleLowerCase("pt-BR").includes(q); }); });
+      const todos = botao("Todos", () => { delete filtros[col]; marcas.forEach((m) => { m.firstChild.checked = true; }); aplicar(); });
+      const nenhum = botao("Nenhum", () => { filtros[col] = new Set(); marcas.forEach((m) => { m.firstChild.checked = false; }); aplicar(); });
+      const limpar = botao("Limpar filtro desta coluna", () => { delete filtros[col]; if (ordem && ordem.col === col) ordem = null; aplicar(); fecharPainel(); });
+      painel = el("div", { class: "colf-painel", "data-col": String(col), role: "dialog", "aria-label": "Filtro da coluna " + th.textContent.trim() }, [
+        el("div", { class: "colf-ordens" }, [
+          botao("A → Z", () => { ordem = { col, dir: 1 }; aplicar(); fecharPainel(); }, ordem && ordem.col === col && ordem.dir === 1),
+          botao("Z → A", () => { ordem = { col, dir: -1 }; aplicar(); fecharPainel(); }, ordem && ordem.col === col && ordem.dir === -1),
+        ]),
+        valores.length > 8 ? busca : null,
+        el("div", { class: "colf-acoes" }, [todos, nenhum]),
+        el("div", { class: "colf-lista" }, marcas),
+        limpar,
+        el("small", { class: "muted", text: "Vale dentro de cada situação." }),
+      ]);
+      // fica por cima de tudo (a tabela tem rolagem e cortaria o painel)
+      document.body.append(painel);
+      const r = th.getBoundingClientRect();
+      painel.style.top = Math.round(r.bottom + 4) + "px";
+      painel.style.left = Math.round(Math.min(r.left, window.innerWidth - painel.offsetWidth - 12)) + "px";
+    };
+
+    cabecas.forEach((th, col) => {
+      const rotulo = th.textContent.trim();
+      const b = el("button", { type: "button", class: "colf-btn", "aria-haspopup": "dialog", title: "Filtrar e ordenar " + rotulo }, [el("span", { text: rotulo }), el("span", { class: "colf-seta", "aria-hidden": "true", text: "▾" })]);
+      b.addEventListener("click", (ev) => { ev.stopPropagation(); abrir(th, col); });
+      th.replaceChildren(b);
+      th.classList.add("colf-th");
+    });
+    document.addEventListener("click", (ev) => { if (painel && !painel.contains(ev.target)) fecharPainel(); });
+    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") fecharPainel(); });
+    window.addEventListener("resize", fecharPainel);
+    document.addEventListener("scroll", (ev) => { if (painel && !painel.contains(ev.target)) fecharPainel(); }, true);
+  }
 })();

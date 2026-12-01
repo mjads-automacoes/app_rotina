@@ -1768,3 +1768,21 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 /* Clientes › Quadro: barra de rolagem lateral do rodape escondida (pedido do dono 01/12/2026); continua deslizando com Shift + rolar, touchpad ou arrastando */
 #clientesQuadro { scrollbar-width: none; }
 #clientesQuadro::-webkit-scrollbar { display: none; }
+
+/* Clientes › Lista: filtro rapido no titulo de cada coluna (pedido do dono 01/12/2026) */
+.tabela-clientes tr.fora-coluna { display: none; }
+.colf-th { position: relative; }
+.colf-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; margin: -4px -8px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.colf-btn:hover { background: var(--panel-2); color: var(--texto); }
+.colf-seta { font-size: 0.7rem; opacity: 0.6; }
+.colf-th.is-filtrada .colf-btn { color: var(--acento-texto); background: var(--acento-fundo); }
+.colf-painel { position: fixed; z-index: 60; display: grid; gap: 8px; width: 240px; padding: 12px; border: 1px solid var(--borda-forte); border-radius: 12px; background: var(--panel); box-shadow: var(--sombra); font-size: 0.85rem; font-weight: 500; letter-spacing: normal; text-transform: none; color: var(--texto); white-space: normal; }
+.colf-ordens, .colf-acoes { display: flex; gap: 6px; }
+.colf-ordem { flex: 1; padding: 6px 8px; border: 1px solid var(--borda-forte); border-radius: 8px; background: transparent; color: var(--texto); font: inherit; font-size: 0.8rem; cursor: pointer; }
+.colf-ordem:hover, .colf-ordem.is-sel { border-color: var(--acento); background: var(--acento-fundo); color: var(--acento-texto); }
+.colf-busca { width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--borda-forte); border-radius: 8px; background: var(--campo); color: var(--texto); font: inherit; }
+.colf-lista { display: grid; gap: 2px; max-height: 240px; overflow: auto; }
+.colf-op { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; cursor: pointer; }
+.colf-op:hover { background: var(--panel-2); }
+.colf-op[hidden] { display: none; }
+.colf-op span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -113,10 +113,10 @@ $admin = $usuario['papel'] === 'admin';
                 <td class="lista-cliente-celula"><span class="lista-cliente-icone" aria-hidden="true"></span><a class="tabela-cliente" href="/clientes/<?= (int) $c['id'] ?>"><?= e((string) $c['nome']) ?></a></td>
                 <td class="muted"><?= e($c['contato_nome'] !== '' ? $c['contato_nome'] : '—') ?></td>
                 <td><span class="selo selo-<?= e((string) $c['status']) ?>" data-selo><?= e($nomeSit[$c['status']] ?? $c['status']) ?></span></td>
-                <td><?= e($diasDe($c)) ?></td>
-                <td><?= e($rotuloTurno[$c['turno']] ?? '') ?></td>
+                <td data-ordem="<?= $c['dias'] === [] ? 9 : (int) array_search($c['dias'][0], Rotina::DIAS, true) ?>" data-valores="<?= e($c['dias'] === [] ? 'sem dia' : implode('|', array_map(static fn ($d) => $rotuloDia[$d] ?? $d, $c['dias']))) ?>"><?= e($diasDe($c)) ?></td>
+                <td data-ordem="<?= (int) array_search($c['turno'], Rotina::TURNOS, true) ?>"><?= e($rotuloTurno[$c['turno']] ?? '') ?></td>
                 <td><?= e((string) ($nomes[$c['gestor_id']] ?? 'Sem responsável')) ?></td>
-                <td><span class="plats"><?= $plataformas($c) ?></span></td>
+                <td data-valor="<?= e(implode(' · ', array_map(static fn (string $p): string => ['google' => 'Google Ads', 'meta' => 'Meta Ads'][$p], array_values(array_intersect(['google', 'meta'], $c['plataformas'])))) ?: 'Nenhuma') ?>" data-valores="<?= e(implode('|', array_map(static fn (string $p): string => ['google' => 'Google Ads', 'meta' => 'Meta Ads'][$p], array_values(array_intersect(['google', 'meta'], $c['plataformas'])))) ?: 'Nenhuma') ?>"><span class="plats"><?= $plataformas($c) ?></span></td>
               </tr>
             <?php endforeach; ?>
             <tr class="lista-vazio"><td colspan="7" class="muted">Nenhum cliente</td></tr>
