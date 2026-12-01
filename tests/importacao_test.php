@@ -368,3 +368,38 @@ t('dias da rotina: tarefas "Revisar Cliente - Nome" da ultima semana nas listas 
     eq(2, $imp->aplicarDiasDasRotinas($admin, new DateTimeImmutable('2026-11-30 09:00', new DateTimeZone('America/Sao_Paulo'))));
     eq(['segunda', 'quinta'], $n->clientes->buscar($admin, $ze)['dias']);
 });
+
+t('vasculhar o ClickUp: le todas as listas em etapas, liga a tarefa ao cliente pelo nome e completa so os campos vazios', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $desc = "📑 FORMULÁRIO DE FORMALIZAÇÃO DE CONTRATO\n\nNome da empresa: **A & R comércio e serviços LTDA**\n\nSeu nome completo: Ana Exemplo\n\nCNPJ: 11.222.333.0001-81\n\nE-mail da empresa: contato@aerexemplo.com\n";
+    $listas = ['801' => [['name' => 'A & R Comércio e Serviços', 'markdown_description' => $desc, 'custom_fields' => [['name' => 'Contato Cliente', 'type' => 'phone', 'value' => '+55 11 94040 1234']]],
+                         ['name' => 'SOLICITAR CRIATIVO - A & R COMÉRCIO E SERVIÇOS', 'markdown_description' => 'CNPJ: 99.999.999/0001-99']],
+               '802' => [['name' => 'Cliente Que Nao Existe', 'markdown_description' => $desc]],
+               '803' => [['name' => 'A & R COMERCIO E SERVICOS', 'custom_fields' => [['name' => 'Investimento Anúncio Mensal', 'type' => 'currency', 'value' => '800']]]]];
+    $http = static function (string $url) use ($listas): array {
+        $c = (string) parse_url($url, PHP_URL_PATH);
+        if (preg_match('#/list/(\d+)/task$#', $c, $m)) {
+            return ['status' => 200, 'json' => ['tasks' => $listas[$m[1]] ?? [], 'last_page' => true]];
+        }
+        $j = match (true) {
+            str_ends_with($c, '/team') => ['teams' => [['id' => '1']]],
+            str_ends_with($c, '/team/1/space') => ['spaces' => [['id' => '2', 'name' => 'MATEUS']]],
+            str_ends_with($c, '/space/2/folder') => ['folders' => [['name' => 'x', 'lists' => [['id' => '801', 'name' => 'Clientes ativos'], ['id' => '802', 'name' => 'Comercial']]]]],
+            str_ends_with($c, '/space/2/list') => ['lists' => [['id' => '803', 'name' => 'Churn']]],
+            default => null,
+        };
+        return ['status' => $j === null ? 404 : 200, 'json' => $j];
+    };
+    $imp = new Importacao($n->pdo, $n->clientes, $http, 'chave-de-teste-123');
+    $imp->salvarToken('pk_x');
+    $id = $n->clientes->criar($admin, ['nome' => 'A & R COMÉRCIO E SERVIÇOS LTDA', 'contato_nome' => 'Já tinha']);
+    lanca(fn () => $imp->vasculhar($ana, true), 'administrador');
+    $e = $imp->vasculhar($admin, true, 0); // etapa curta: so a primeira lista
+    eq([0, null], [$e['feitas'], $e['fim']], 'etapa sem tempo nao le nada e continua depois');
+    do { $e = $imp->vasculhar($admin); } while (empty($e['fim']));
+    $c = $n->clientes->buscar($admin, $id);
+    eq(['Já tinha', '11.222.333/0001-81', 'contato@aerexemplo.com', '(11) 94040-1234', 'R$ 800,00'], [$c['contato_nome'], $c['cnpj'], $c['contato_email'], $c['contato_telefone'], $c['orcamento']], 'campos vazios completados de duas listas; o que existia fica');
+    eq(3, count($e['listas']));
+    ok($e['preenchidos'] >= 4 && isset($e['clientes'][(string) $id]));
+    eq($e, $imp->vasculhar($admin), 'terminada: nao roda de novo sem recomecar');
+});

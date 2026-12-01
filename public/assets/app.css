@@ -1654,3 +1654,7 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .destino-mais[open] > summary { margin-bottom: 8px; }
 .destino-resumo { margin: 4px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border-left: 3px solid var(--acento); font-size: 0.85rem; }
 @media (max-width: 600px) { .destino-ops { grid-template-columns: minmax(0, 1fr); } }
+
+/* Integracoes > ClickUp: varredura do ClickUp todo (pedido do dono 01/12/2026) */
+.vasculha-barra { height: 8px; border-radius: 999px; background: var(--panel-2); overflow: hidden; }
+.vasculha-barra span { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--gradiente, var(--acento)); transition: width 0.4s; }

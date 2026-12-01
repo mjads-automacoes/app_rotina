@@ -643,6 +643,7 @@ final class Importacao
             'drop_down' => $valor === null || $valor === '' ? '' : $nomeOpcao($valor),
             'labels' => implode(', ', array_filter(array_map($nomeOpcao, (array) $valor))),
             'currency' => is_numeric($valor) ? 'R$ ' . number_format((float) $valor, 2, ',', '.') : '',
+            'location' => is_array($valor) ? trim((string) ($valor['formatted_address'] ?? '')) : '',
             default => is_scalar($valor) ? trim((string) $valor) : '',
         };
     }
@@ -839,6 +840,25 @@ final class Importacao
             $r['logo'] = rtrim($m[0], ').,;');
         }
 
+        // campos soltos de outras listas (MATEUS > Clientes ativos etc.): so entram se o formulario nao trouxe
+        foreach ($cf as $nomeCampo => $valor) {
+            if ($valor === '') {
+                continue;
+            }
+
+            if (!isset($r['contato_nome']) && ($nomeCampo === 'nome cliente' || $nomeCampo === 'nome do cliente') && mb_strlen($valor) <= 120 && !preg_match('/\d{3}/', $valor)) {
+                $r['contato_nome'] = trim($valor);
+            } elseif (!isset($r['contato_telefone']) && (str_starts_with($nomeCampo, 'contato cliente') || $nomeCampo === 'telefone' || $nomeCampo === 'whatsapp') && $telefone($valor) !== '') {
+                $r['contato_telefone'] = $telefone($valor);
+            } elseif (!isset($r['contato_email']) && in_array($nomeCampo, ['email', 'e-mail', 'email cliente'], true) && filter_var(trim($valor), FILTER_VALIDATE_EMAIL)) {
+                $r['contato_email'] = strtolower(trim($valor));
+            } elseif (!isset($r['endereco']) && str_starts_with($nomeCampo, 'endereco') && !str_contains($nomeCampo, 'residen') && mb_strlen($valor) <= 300) {
+                $r['endereco'] = $valor;
+            } elseif (!isset($r['cores']) && str_contains($nomeCampo, 'paleta') && mb_strlen($valor) <= 200) {
+                $r['cores'] = $valor;
+            }
+        }
+
         // entregavel: o nome do campo "Entregaveis" do ClickUp igual a uma etiqueta da lista da Rotina
         foreach ($cf as $nomeCampo => $valor) {
             if (str_starts_with($nomeCampo, 'entregave') && $valor !== '') {
@@ -855,6 +875,142 @@ final class Importacao
         }
 
         return $r;
+    }
+
+    // ---------- vasculhar o ClickUp todo atras do que falta nas fichas (pedido do dono 01/12/2026) ----------
+    // Em etapas (o ClickUp limita as consultas por minuto): cada etapa le algumas listas e guarda o progresso em
+    // meta "vasculha"; a tela continua sozinha ate a ultima lista. So preenche campo vazio; nome do cliente tem de bater.
+
+    /** Campos da ficha que a varredura tenta completar. */
+    private const CAMPOS_FICHA = ['empresa', 'contato_nome', 'contato_telefone', 'contato_email', 'cnpj', 'cidade', 'estado', 'orcamento',
+        'whatsapp_comercial', 'endereco', 'horario', 'logo', 'entregaveis', 'cores'];
+
+    public function vasculhaEstado(): ?array
+    {
+        $v = json_decode((string) ($this->pdo->query("SELECT valor FROM meta WHERE chave = 'vasculha'")->fetchColumn() ?: ''), true);
+
+        return is_array($v) ? $v : null;
+    }
+
+    /** Quantos clientes ainda tem algum campo vazio. */
+    public function fichasIncompletas(): int
+    {
+        $onde = implode(' OR ', array_map(static fn (string $c): string => "TRIM(COALESCE($c, '')) = ''", self::CAMPOS_FICHA));
+
+        return (int) $this->pdo->query("SELECT COUNT(*) FROM clientes WHERE $onde")->fetchColumn();
+    }
+
+    /** Uma etapa da varredura (ate ~$segundos). Comeca do zero se $recomecar. Devolve o estado. */
+    public function vasculhar(array $actor, bool $recomecar = false, int $segundos = 20): array
+    {
+        if ($actor['papel'] !== 'admin') {
+            throw new AcessoNegado('Só o administrador vasculha o ClickUp.');
+        }
+
+        $estado = $recomecar ? null : $this->vasculhaEstado();
+
+        if ($estado === null || !empty($estado['fim'])) {
+            if (!$recomecar && $estado !== null) {
+                return $estado;
+            }
+
+            $estado = ['listas' => array_map(static fn (array $l): array => ['id' => $l['id'], 'nome' => $l['caminho']], $this->listas()), 'feitas' => 0,
+                'preenchidos' => 0, 'clientes' => [], 'inicio' => date(DATE_ATOM), 'fim' => null, 'aviso' => ''];
+        }
+
+        $limite = microtime(true) + $segundos;
+        $clientes = $this->pdo->query('SELECT id, nome, gestor_id FROM clientes')->fetchAll();
+        $estado['aviso'] = '';
+
+        while ($estado['feitas'] < count($estado['listas']) && microtime(true) < $limite) {
+            $lista = $estado['listas'][$estado['feitas']];
+
+            try {
+                for ($pagina = 0; $pagina < 8; $pagina++) {
+                    $resp = $this->get('/list/' . $lista['id'] . '/task?include_closed=true&subtasks=false&include_markdown_description=true&page=' . $pagina);
+
+                    foreach ($resp['tasks'] ?? [] as $t) {
+                        $nome = trim((string) ($t['name'] ?? ''));
+
+                        if ($nome === '' || preg_match('/^(revisar cliente|solicitar|resolver acessos|subir|estruturar|trackeamento)\b/iu', $nome)) {
+                            continue;
+                        }
+
+                        $id = $this->clienteExato($nome, $clientes);
+
+                        if ($id === null) {
+                            continue;
+                        }
+
+                        $campos = [];
+
+                        foreach ((array) ($t['custom_fields'] ?? []) as $cf) {
+                            $v = self::valorCampo($cf);
+
+                            if ($v !== '') {
+                                $campos[] = ['nome' => (string) $cf['name'], 'valor' => $v];
+                            }
+                        }
+
+                        $desc = trim((string) (($t['markdown_description'] ?? '') !== '' ? $t['markdown_description'] : ($t['description'] ?? '')));
+
+                        if ($desc !== '') {
+                            // a descricao pode ser o formulario de contrato ou o onboarding: le das duas formas
+                            $campos[] = ['nome' => 'DADOS (descrição)', 'valor' => str_replace(['**', '__'], '', $desc)];
+                            $campos[] = ['nome' => 'ONBOARDING (descrição)', 'valor' => $desc];
+                        }
+
+                        $n = $this->preencherFicha($id, $this->extrairFicha($campos));
+
+                        if ($n > 0) {
+                            $estado['preenchidos'] += $n;
+                            $estado['clientes'][(string) $id] = ($estado['clientes'][(string) $id] ?? 0) + $n;
+                        }
+                    }
+
+                    if (!empty($resp['last_page']) || empty($resp['tasks'])) {
+                        break;
+                    }
+                }
+
+                $estado['feitas']++;
+            } catch (RuntimeException $e) {
+                // limite de consultas do ClickUp (ou falha passageira): para aqui e continua na proxima etapa, nesta mesma lista
+                $estado['aviso'] = 'O ClickUp pediu uma pausa. A varredura continua em 1 minuto.';
+                break;
+            }
+        }
+
+        if ($estado['feitas'] >= count($estado['listas'])) {
+            $estado['fim'] = date(DATE_ATOM);
+        }
+
+        $this->pdo->prepare("INSERT OR REPLACE INTO meta (chave, valor) VALUES ('vasculha', ?)")->execute([json_encode($estado, JSON_UNESCAPED_UNICODE)]);
+
+        return $estado;
+    }
+
+    /** Nome de tarefa igual ao do cliente (sem acento, sem LTDA/ME/EPP, pontuacao ignorada) ou com no maximo 2 letras de diferenca. */
+    private function clienteExato(string $nome, array $clientes): ?int
+    {
+        $limpa = static fn (string $s): string => trim((string) preg_replace(['/\b(ltda|me|epp|eireli|s a|sa)\b/', '/\s+/'], ['', ' '], (string) preg_replace('/[^a-z0-9 ]/', ' ', self::semAcento($s))));
+        $alvo = $limpa($nome);
+
+        if (strlen($alvo) < 4) {
+            return null;
+        }
+
+        $achados = [];
+
+        foreach ($clientes as $c) {
+            $n = $limpa((string) $c['nome']);
+
+            if ($n === $alvo || (strlen($alvo) >= 8 && levenshtein($n, $alvo) <= 2)) {
+                $achados[(int) $c['id']] = true;
+            }
+        }
+
+        return count($achados) === 1 ? (int) array_key_first($achados) : null;
     }
 
     /** Preenche as fichas vazias com os dados do ClickUp ja guardados (sem importar de novo). Um cliente ou todos. */

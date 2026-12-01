@@ -1,5 +1,5 @@
 <?php
-/** @var Request $r @var array $usuario @var bool $conectado @var array $listas @var string $erro @var array $gestores @var array $agentesMcp @var ?array $chaveNova @var array $personagens @var bool $importou @var array $deTeste @var ?array $divisao @var ?array $diasRotina @var array $nomesEquipe @var ?array $plataformas @var string $retornoGoogle */
+/** @var Request $r @var array $usuario @var bool $conectado @var array $listas @var string $erro @var array $gestores @var array $agentesMcp @var ?array $chaveNova @var array $personagens @var bool $importou @var array $deTeste @var ?array $divisao @var ?array $diasRotina @var ?array $vasculha @var int $incompletas @var array $nomesEquipe @var ?array $plataformas @var string $retornoGoogle */
 $csrf = (string) $r->sessao->d['csrf'];
 $admin = $usuario['papel'] === 'admin';
 ?>
@@ -23,7 +23,7 @@ $admin = $usuario['papel'] === 'admin';
 <?php
 // blocos expansiveis (pedido do dono 30/11/2026): ficam abertos ate a configuracao estar completa
 // ClickUp: conectado e com clientes ja importados; OpenClaw: chave geral gerada (e a chave nova ja vista)
-$abrirClickup = $erro !== '' || $listas !== [] || !$conectado || !$importou || $deTeste !== [] || ($divisao['mudam'] ?? 0) > 0 || $diasRotina !== null;
+$abrirClickup = $erro !== '' || $listas !== [] || !$conectado || !$importou || $deTeste !== [] || ($divisao['mudam'] ?? 0) > 0 || $diasRotina !== null || ($vasculha !== null && empty($vasculha['fim']));
 $abrirOpenclaw = is_array($chaveNova) || !($agentesMcp[0]['ativa'] ?? false);
 $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['ativa']));
 ?>
@@ -98,6 +98,31 @@ $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['a
           </form>
         <?php else: ?>
           <span class="integ-ok">Todos já estão com o gestor do status</span>
+        <?php endif; ?>
+      </div>
+    <?php endif; ?>
+    <?php if ($admin && $conectado && $importou): $emAndamento = $vasculha !== null && empty($vasculha['fim']); ?>
+      <div class="integ-passo" id="vasculha">
+        <h3><span class="integ-num">⌕</span> Completar fichas pelo ClickUp todo</h3>
+        <?php if ($emAndamento): $tot = max(1, count($vasculha['listas'])); ?>
+          <div class="vasculha-barra" role="progressbar" aria-valuemin="0" aria-valuemax="<?= $tot ?>" aria-valuenow="<?= (int) $vasculha['feitas'] ?>"><span data-largura="<?= (int) round($vasculha['feitas'] * 100 / $tot) ?>"></span></div>
+          <p class="integ-nota">Lendo a lista <?= (int) $vasculha['feitas'] + 1 ?> de <?= $tot ?><?= isset($vasculha['listas'][$vasculha['feitas']]) ? ' (' . e((string) $vasculha['listas'][$vasculha['feitas']]['nome']) . ')' : '' ?> · <?= (int) $vasculha['preenchidos'] ?> campo(s) preenchido(s) até agora.<?= $vasculha['aviso'] !== '' ? ' ' . e($vasculha['aviso']) : '' ?></p>
+          <form method="post" action="/integracoes/vasculhar" data-auto-enviar="<?= $vasculha['aviso'] !== '' ? 60000 : 800 ?>">
+            <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+            <button class="btn btn-contorno btn-mini" type="submit">Continuar agora</button>
+          </form>
+        <?php else: ?>
+          <?php if ($vasculha !== null): ?>
+            <p class="integ-nota">Última varredura (<?= e(date('d/m H:i', (int) strtotime((string) $vasculha['fim']))) ?>): <?= (int) $vasculha['preenchidos'] ?> campo(s) preenchido(s) em <?= count($vasculha['clientes']) ?> cliente(s), lendo <?= count($vasculha['listas']) ?> listas.</p>
+          <?php endif; ?>
+          <div class="integ-linha">
+            <span class="integ-nota"><strong><?= (int) $incompletas ?></strong> cliente(s) com algum campo vazio. A varredura procura tarefas com o mesmo nome em todas as listas (MATEUS, Comercial, Operação, rotinas, churn...) e preenche só o que está vazio.</span>
+            <form method="post" action="/integracoes/vasculhar">
+              <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+              <input type="hidden" name="recomecar" value="1">
+              <button class="btn btn-primario btn-mini" type="submit">Vasculhar o ClickUp</button>
+            </form>
+          </div>
         <?php endif; ?>
       </div>
     <?php endif; ?>

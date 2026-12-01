@@ -567,6 +567,13 @@ final class App
                 return Response::redirect('/integracoes#clickup');
             }
 
+            if ($caminho === '/integracoes/vasculhar') {
+                @set_time_limit(90);
+                $imp->vasculhar($u, ($r->post['recomecar'] ?? '') === '1');
+
+                return Response::redirect('/integracoes#vasculha');
+            }
+
             if ($caminho === '/integracoes/dias') {
                 $mudaram = $imp->aplicarDiasDasRotinas($u, $this->agora());
                 $this->flash($r, 'ok', $mudaram . ' cliente(s) ficaram com os dias das automações do ClickUp.');
@@ -639,7 +646,7 @@ final class App
         }
 
         return $this->tela($r, $u, 'integracoes', ['conectado' => $imp->temToken(), 'listas' => $listas, 'erro' => $erro, 'gestores' => $u['papel'] === 'admin' ? $this->gestores() : [],
-            'importou' => $imp->jaImportou(), 'diasRotina' => $diasRotina, 'nomesEquipe' => array_column($this->n->auth->listar(), 'nome', 'id'), 'plataformas' => $u['papel'] === 'admin' ? $this->n->plataformas->estado() : null, 'retornoGoogle' => $this->base($r) . '/integracoes/google/retorno', 'deTeste' => $u['papel'] === 'admin' && $imp->jaImportou() ? $imp->clientesForaDoClickup() : [],
+            'importou' => $imp->jaImportou(), 'diasRotina' => $diasRotina, 'vasculha' => $u['papel'] === 'admin' ? $imp->vasculhaEstado() : null, 'incompletas' => $u['papel'] === 'admin' && $imp->temToken() ? $imp->fichasIncompletas() : 0, 'nomesEquipe' => array_column($this->n->auth->listar(), 'nome', 'id'), 'plataformas' => $u['papel'] === 'admin' ? $this->n->plataformas->estado() : null, 'retornoGoogle' => $this->base($r) . '/integracoes/google/retorno', 'deTeste' => $u['papel'] === 'admin' && $imp->jaImportou() ? $imp->clientesForaDoClickup() : [],
             'divisao' => $u['papel'] === 'admin' && $imp->jaImportou() ? $imp->previaDistribuicao() : null, 'agentesMcp' => $u['papel'] === 'admin' ? $this->n->mcp->chaves() : [], 'chaveNova' => $chaveNova, 'personagens' => Pedidos::PERSONAGENS]);
     }
 

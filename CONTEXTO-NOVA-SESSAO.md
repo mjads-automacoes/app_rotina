@@ -8,7 +8,7 @@ Atualizado em 13/11/2026. Este arquivo é o ponto de partida de qualquer sessão
 
 - **O que é:** sistema web próprio de gestão de tráfego pago, um "mini ClickUp": clientes com ficha, tarefas, rotina diária do gestor e automações internas. O objetivo de longo prazo é parar de usar o ClickUp (hoje ele só serve de fonte para importar os clientes).
 - **Tecnologia:** PHP 8.2 + SQLite (um arquivo), JavaScript puro, sem Composer, sem npm, sem framework, sem dependência externa.
-- **Estado:** funciona localmente e na nuvem, com 128 testes de PHP e 1 teste de navegador passando. **Está no ar desde 13/11/2026 em `https://rotina.whatsredirect.pro`** (seção 11). A imagem Docker foi construída e testada em 13/11/2026 (seção 4). O código está no GitHub em `mjads-automacoes/app_rotina`, branch `claude/new-session-10ewul` (primeiro commit feito em 13/11/2026 a partir de um .zip da pasta do dono; a `main` do GitHub ainda está vazia).
+- **Estado:** funciona localmente e na nuvem, com 129 testes de PHP e 1 teste de navegador passando. **Está no ar desde 13/11/2026 em `https://rotina.whatsredirect.pro`** (seção 11). A imagem Docker foi construída e testada em 13/11/2026 (seção 4). O código está no GitHub em `mjads-automacoes/app_rotina`, branch `claude/new-session-10ewul` (primeiro commit feito em 13/11/2026 a partir de um .zip da pasta do dono; a `main` do GitHub ainda está vazia).
 - **Nome:** "Rotina" é provisório. Fica em um único lugar: variável `ROTINA_APP_NAME` ou `src/config.php`.
 - **Login de teste:** `admin` / senha `1` (administrador) e `ana` / senha `1` (gestora). Vêm de `scripts/seed-demo.php`.
 - **Projeto independente:** não compartilha código, banco, login nem domínio com o WhatsRedirect (outro projeto do mesmo dono, na pasta `Gerador de Redirect_atual`). Não misture os dois.
@@ -76,7 +76,7 @@ A partida do container é `scripts/docker-entrypoint.sh`: acerta o dono do volum
 ## 5. Testes
 
 ```bash
-php tests/run.php            # 128 testes; "php tests/run.php http" roda só os arquivos com "http" no nome
+php tests/run.php            # 129 testes; "php tests/run.php http" roda só os arquivos com "http" no nome
 node tests/browser_test.js   # ponta a ponta num navegador sem janela; SHOT=pasta salva os prints
 ```
 
@@ -394,3 +394,4 @@ O dono tem pendências no WhatsRedirect (outra pasta, outro repositório): um er
 - 30/11/2026 — Google Ads: cada MCC tem botão "Token" para salvar o developer token próprio (`POST /integracoes/google/mcc`, selo "token próprio"); o token geral pode ser trocado ("Trocar token geral" → sincroniza). A sincronização mantém o token próprio de cada MCC.
 - 30/11/2026 — Logo do ClickUp em Integrações (`logo_plataforma('clickup')`, SVG). Checklist do dia aberto: linhas divisórias entre os itens e linha vertical entre as duas colunas.
 - 01/12/2026 — Editor de automações: na ação "Criar tarefa" com gatilho agendado, primeiro se escolhe **Onde vai aparecer?** (Clientes do dia = `por cliente_agendado` + turno do cliente ou fixo; Checklist do dia = sem cliente, turno Manhã/Tarde/Fechamento, "De quem": todos (`por gestor`) ou uma pessoa (`por unica` + responsável); Só na aba Tarefas = sem turno, com os campos antigos). Lista fica em "Mais opções". Frase de resumo embaixo e o cartão da automação mostra "→ Clientes do dia/Checklist do dia (turno)". O formato salvo não mudou (só a tela, `automacoes.js`). A tela da Rotina separa por "tem cliente ou não", não pela lista.
+- 01/12/2026 — Varredura do ClickUp todo para completar fichas (`Importacao::vasculhar`, Integrações › ClickUp › "Completar fichas pelo ClickUp todo"): em etapas de ~20 s (estado em `meta.vasculha`; a tela se reenvia sozinha com `form[data-auto-enviar]`, 60 s de pausa se o ClickUp limitar). Lê todas as listas (até 8 páginas cada, inclui fechadas e a descrição), ignora tarefas "Revisar Cliente/Solicitar/Resolver acessos...", liga ao cliente só por nome igual (sem acento/LTDA/pontuação) ou até 2 letras de diferença, e extrai da descrição (formulário/onboarding) e dos campos ("Nome Cliente", "Contato Cliente", "E-mail", "ENDEREÇO CLIENTE" (location), "PALETA COR CLIENTE", "CNPJ CLIENTE", "Investimento…"). Só preenche campo vazio.

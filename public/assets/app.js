@@ -366,6 +366,12 @@
     if (url.pathname === location.pathname && url.search === location.search && url.hash) return; // so ancora
     setTimeout(() => { if (!ev.defaultPrevented) carregando(400); }, 0);
   });
+  // formulario que se envia sozinho depois de um tempo (varredura do ClickUp em etapas, pedido do dono 01/12/2026)
+  document.querySelectorAll("[data-largura]").forEach((n) => { n.style.width = Math.max(0, Math.min(100, parseInt(n.dataset.largura, 10) || 0)) + "%"; });
+  document.querySelectorAll("form[data-auto-enviar]").forEach((f) => {
+    const ms = parseInt(f.dataset.autoEnviar, 10) || 1000;
+    setTimeout(() => { if (document.body.contains(f)) f.requestSubmit(); }, ms);
+  });
   window.addEventListener("pageshow", () => { pendentesCarga = 0; clearTimeout(esperaCarga); mostrarCarga(false); }); // voltar do historico
 
   const dataBR = (iso) => (iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) : "");
