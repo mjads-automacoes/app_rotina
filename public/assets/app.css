@@ -1693,3 +1693,49 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .coluna-editor input { min-height: 36px; }
 .coluna-editor-cores { display: grid; grid-template-columns: repeat(6, 28px); gap: 8px; }
 .coluna-editor-acoes { display: flex; justify-content: flex-end; gap: 6px; }
+
+/* ---------- Visao geral (pedido do dono 01/12/2026): resumo do dia de cada pessoa ---------- */
+.vg-topo { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.vg-resumo { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.vg-numero { --tom: var(--acento); display: grid; gap: 6px; padding: 14px 16px; border: 1px solid var(--borda); border-left: 4px solid var(--tom); border-radius: 14px; background: var(--panel); }
+.vg-numero strong { font-size: 1.8rem; line-height: 1.1; }
+.vg-numero strong small { font-size: 0.95rem; font-weight: 600; color: var(--muted); }
+.vg-rotulo { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.vg-numero.is-alerta { --tom: var(--amarelo); }
+.vg-numero.is-ruim { --tom: var(--vermelho); }
+.vg-numero.is-bom { --tom: var(--verde); }
+.vg-barra { -webkit-appearance: none; appearance: none; width: 100%; height: 8px; border: 0; border-radius: 99px; background: var(--panel-2); overflow: hidden; }
+.vg-barra::-webkit-progress-bar { background: var(--panel-2); border-radius: 99px; }
+.vg-barra::-webkit-progress-value { background: var(--acento); border-radius: 99px; }
+.vg-barra::-moz-progress-bar { background: var(--acento); border-radius: 99px; }
+.vg-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; align-items: start; }
+.vg-pessoa { --cor: var(--acento); --tom: var(--muted); display: grid; gap: 12px; padding: 16px; border: 1px solid var(--borda); border-top: 3px solid var(--tom); border-radius: 16px; background: radial-gradient(240px 110px at 0% 0%, color-mix(in srgb, var(--cor) 14%, transparent), transparent 70%), var(--panel); }
+.vg-pessoa.is-ruim { --tom: var(--vermelho); }
+.vg-pessoa.is-alerta { --tom: var(--amarelo); }
+.vg-pessoa.is-andamento { --tom: var(--acento); }
+.vg-pessoa.is-bom { --tom: var(--verde); }
+.vg-pessoa-topo { display: flex; align-items: center; gap: 12px; }
+.vg-pessoa-topo .membro-avatar { width: 42px; height: 42px; border-radius: 12px; font-size: 0.95rem; }
+.vg-pessoa-id { display: grid; min-width: 0; flex: 1; }
+.vg-pessoa-id strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vg-pill { flex: none; padding: 3px 10px; border-radius: 99px; font-size: 0.75rem; font-weight: 700; color: var(--tom, var(--muted)); background: color-mix(in srgb, var(--tom, var(--muted)) 16%, transparent); }
+.vg-pill.is-ruim { --tom: var(--vermelho); } .vg-pill.is-alerta { --tom: var(--amarelo); } .vg-pill.is-andamento { --tom: var(--acento); } .vg-pill.is-bom { --tom: var(--verde); } .vg-pill.is-neutro { --tom: var(--muted); }
+.vg-progresso { display: grid; gap: 6px; }
+.vg-progresso-txt { display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--muted); }
+.vg-progresso-txt strong { color: var(--texto); }
+.vg-pessoa .vg-barra::-webkit-progress-value { background: var(--tom); }
+.vg-pessoa .vg-barra::-moz-progress-bar { background: var(--tom); }
+.vg-dados { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
+.vg-dados div { padding: 8px; border-radius: 10px; background: var(--panel-2); text-align: center; }
+.vg-dados dt { font-size: 0.7rem; color: var(--muted); line-height: 1.2; }
+.vg-dados dd { margin: 2px 0 0; font-size: 1.1rem; font-weight: 800; }
+.vg-dados .is-alerta dd { color: var(--amarelo); }
+.vg-dados .is-ruim dd { color: var(--vermelho); }
+.vg-ultima { margin: 0; font-size: 0.82rem; }
+.vg-pendencias { border-top: 1px solid var(--borda); padding-top: 10px; }
+.vg-pendencias summary { cursor: pointer; font-weight: 700; font-size: 0.88rem; }
+.vg-pendencias ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; max-height: 260px; overflow: auto; }
+.vg-pendencias li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; border-left: 3px solid var(--amarelo); border-radius: 6px; background: var(--panel-2); font-size: 0.85rem; }
+.vg-pendencias li.is-ruim { border-left-color: var(--vermelho); }
+.vg-pendencias li > small { flex: none; color: var(--muted); }
+.vg-ver { justify-self: start; }

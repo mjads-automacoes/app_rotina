@@ -212,4 +212,110 @@ final class Rotina
 
         return new DateTimeImmutable($data);
     }
+
+    /**
+     * Visao geral (pedido do dono 01/12/2026): resumo simples do que cada pessoa ativa esta fazendo ou deixando de fazer.
+     * Hoje = tarefas com turno e prazo hoje (como na tela Rotina); atrasadas = abertas com prazo antes de hoje.
+     */
+    public function visaoGeral(DateTimeImmutable $agora): array
+    {
+        $hoje = $agora->format('Y-m-d');
+        $segunda = $agora->modify('monday this week')->format('Y-m-d');
+        $pessoas = [];
+
+        foreach ($this->pdo->query("SELECT id, nome, papel FROM usuarios WHERE ativo = 1 ORDER BY nome")->fetchAll() as $p) {
+            $pessoas[(int) $p['id']] = ['id' => (int) $p['id'], 'nome' => (string) $p['nome'], 'papel' => (string) $p['papel'], 'carteira' => 0,
+                'clientes' => ['total' => 0, 'feitos' => 0, 'andamento' => 0, 'parados' => 0], 'checklist' => ['total' => 0, 'feitos' => 0],
+                'atrasadas' => 0, 'semana' => 0, 'ultima' => null, 'pendencias' => []];
+        }
+
+        $st = $this->pdo->query("SELECT gestor_id, COUNT(*) FROM clientes WHERE gestor_id IS NOT NULL AND status != 'inativo' GROUP BY gestor_id");
+        foreach ($st->fetchAll(PDO::FETCH_NUM) as [$g, $n]) {
+            if (isset($pessoas[(int) $g])) {
+                $pessoas[(int) $g]['carteira'] = (int) $n;
+            }
+        }
+
+        // tarefas de hoje (com turno) e atrasadas, com o nome do cliente
+        $st = $this->pdo->prepare("SELECT t.id, t.responsavel_id, t.titulo, t.prazo, t.turno, t.cliente_id, c.nome AS cliente_nome, s.tipo
+            FROM tarefas t JOIN status s ON s.id = t.status_id LEFT JOIN clientes c ON c.id = t.cliente_id
+            WHERE t.responsavel_id IS NOT NULL AND ((t.prazo = ? AND t.turno IS NOT NULL) OR (t.prazo < ? AND s.tipo != 'fechado'))
+            ORDER BY t.prazo, t.turno, c.nome, t.id");
+        $st->execute([$hoje, $hoje]);
+
+        foreach ($st->fetchAll() as $t) {
+            $id = (int) $t['responsavel_id'];
+            if (!isset($pessoas[$id])) {
+                continue;
+            }
+            $p = &$pessoas[$id];
+            $nome = $t['cliente_id'] !== null ? (string) $t['cliente_nome'] : (string) $t['titulo'];
+
+            if ($t['prazo'] < $hoje) {
+                $p['atrasadas']++;
+                $p['pendencias'][] = ['tipo' => 'atrasada', 'texto' => $nome, 'detalhe' => $t['cliente_id'] !== null ? (string) $t['titulo'] : '', 'prazo' => (string) $t['prazo']];
+            } elseif ($t['cliente_id'] !== null) {
+                $p['clientes']['total']++;
+                $chave = ['fechado' => 'feitos', 'andamento' => 'andamento'][$t['tipo']] ?? 'parados';
+                $p['clientes'][$chave]++;
+                if ($chave === 'parados') {
+                    $p['pendencias'][] = ['tipo' => 'parado', 'texto' => $nome, 'detalhe' => (string) $t['titulo'], 'prazo' => (string) $t['prazo']];
+                }
+            } else {
+                $p['checklist']['total']++;
+                $p['checklist']['feitos'] += $t['tipo'] === 'fechado' ? 1 : 0;
+            }
+            unset($p);
+        }
+
+        $st = $this->pdo->prepare('SELECT responsavel_id, COUNT(*) FROM tarefas WHERE responsavel_id IS NOT NULL AND concluida_em >= ? GROUP BY responsavel_id');
+        $st->execute([$segunda]);
+        foreach ($st->fetchAll(PDO::FETCH_NUM) as [$g, $n]) {
+            if (isset($pessoas[(int) $g])) {
+                $pessoas[(int) $g]['semana'] = (int) $n;
+            }
+        }
+
+        // ultima atividade: a ultima tarefa iniciada ou concluida
+        $st = $this->pdo->query('SELECT responsavel_id, MAX(MAX(COALESCE(concluida_em, \'\')), MAX(COALESCE(iniciada_em, \'\'))) FROM tarefas WHERE responsavel_id IS NOT NULL GROUP BY responsavel_id');
+        foreach ($st->fetchAll(PDO::FETCH_NUM) as [$g, $q]) {
+            if (isset($pessoas[(int) $g]) && $q !== '' && $q !== null) {
+                $pessoas[(int) $g]['ultima'] = (string) $q;
+            }
+        }
+
+        // situacao de cada um, da mais urgente para a melhor
+        foreach ($pessoas as &$p) {
+            $totalHoje = $p['clientes']['total'] + $p['checklist']['total'];
+            $feitosHoje = $p['clientes']['feitos'] + $p['checklist']['feitos'];
+            $p['hoje_total'] = $totalHoje;
+            $p['hoje_feitos'] = $feitosHoje;
+            $p['progresso'] = $totalHoje > 0 ? (int) round($feitosHoje * 100 / $totalHoje) : null;
+            $comecouHoje = $p['ultima'] !== null && substr($p['ultima'], 0, 10) === $hoje;
+            $p['situacao'] = match (true) {
+                $totalHoje > 0 && $feitosHoje === $totalHoje && $p['atrasadas'] === 0 => 'em_dia',
+                $p['atrasadas'] > 0 => 'atrasado',
+                $totalHoje > 0 && !$comecouHoje && $p['clientes']['andamento'] === 0 => 'parado',
+                $totalHoje > 0 => 'andamento',
+                default => 'sem_tarefas',
+            };
+        }
+        unset($p);
+
+        $resumo = ['pessoas' => count($pessoas), 'hoje_total' => 0, 'hoje_feitos' => 0, 'atrasadas' => 0, 'parados' => 0, 'semana' => 0];
+        foreach ($pessoas as $p) {
+            $resumo['hoje_total'] += $p['hoje_total'];
+            $resumo['hoje_feitos'] += $p['hoje_feitos'];
+            $resumo['atrasadas'] += $p['atrasadas'];
+            $resumo['parados'] += $p['clientes']['parados'];
+            $resumo['semana'] += $p['semana'];
+        }
+
+        // quem precisa de atencao primeiro
+        $ordem = ['atrasado' => 0, 'parado' => 1, 'andamento' => 2, 'em_dia' => 3, 'sem_tarefas' => 4];
+        $lista = array_values($pessoas);
+        usort($lista, static fn (array $a, array $b): int => [$ordem[$a['situacao']], -$a['atrasadas'], $a['nome']] <=> [$ordem[$b['situacao']], -$b['atrasadas'], $b['nome']]);
+
+        return ['hoje' => $hoje, 'agora' => $agora->format(DATE_ATOM), 'resumo' => $resumo, 'pessoas' => $lista];
+    }
 }

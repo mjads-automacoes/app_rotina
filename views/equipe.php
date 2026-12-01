@@ -40,9 +40,8 @@ usort($usuarios, static fn (array $a, array $b): int => [(int) $b['ativo'], $a['
         <?php else: ?><span class="membro-estado is-off">● Desativado</span><?php endif; ?>
       </div>
 
-      <?php if ($x['papel'] !== 'admin'): $vistas = Auth::abasDe($x); ?>
-        <div class="membro-abas-chips" title="Abas que pode ver"><?php foreach (Auth::ABAS as $chaveAba => [$rotuloAba]): ?><span class="<?= in_array($chaveAba, $vistas, true) ? '' : 'is-off' ?>"><?= e($rotuloAba) ?></span><?php endforeach; ?></div>
-      <?php endif; ?>
+      <?php $vistas = Auth::abasDe($x); ?>
+        <div class="membro-abas-chips" title="Abas que pode ver"><?php foreach (Auth::abasPossiveis($x) as $chaveAba): $rotuloAba = Auth::ABAS[$chaveAba][0]; ?><span class="<?= in_array($chaveAba, $vistas, true) ? '' : 'is-off' ?>"><?= e($rotuloAba) ?></span><?php endforeach; ?></div>
       <dl class="membro-numeros">
         <div><dt>Clientes</dt><dd><?= (int) ($qtdClientes[$id] ?? 0) ?></dd></div>
         <div><dt>Pendentes</dt><dd><?= (int) ($qtdAbertas[$id] ?? 0) ?></dd></div>
@@ -61,15 +60,15 @@ usort($usuarios, static fn (array $a, array $b): int => [(int) $b['ativo'], $a['
               <select name="papel"><option value="gestor"<?= $x['papel'] === 'gestor' ? ' selected' : '' ?>>Gestor</option><option value="admin"<?= $x['papel'] === 'admin' ? ' selected' : '' ?>>Administrador</option></select>
             </label>
             <?php endif; ?>
-            <?php // abas que a pessoa ve (pedido do dono 01/12/2026); administrador ve todas ?>
-            <?php if ($x['papel'] !== 'admin'): ?>
+            <?php // abas que a pessoa ve (pedido do dono 01/12/2026), tambem para administradores; as proprias nao (evita se trancar para fora) ?>
+            <?php if (!$eu): ?>
             <fieldset class="membro-abas">
               <legend>Abas que pode ver</legend>
               <input type="hidden" name="abas_enviado" value="1">
-              <?php $abasPessoa = Auth::abasDe($x); foreach (Auth::ABAS as $chaveAba => [$rotuloAba]): ?>
+              <?php $abasPessoa = Auth::abasDe($x); foreach (Auth::abasPossiveis($x) as $chaveAba): $rotuloAba = Auth::ABAS[$chaveAba][0]; ?>
                 <label class="check"><input type="checkbox" name="abas[]" value="<?= e($chaveAba) ?>" <?= in_array($chaveAba, $abasPessoa, true) ? 'checked' : '' ?>> <?= e($rotuloAba) ?></label>
               <?php endforeach; ?>
-              <small class="muted">Administrador vê todas, além de Integrações e Equipe.</small>
+              <small class="muted"><?= $x['papel'] === 'admin' ? 'Se mudar o nível de acesso, as abas voltam ao padrão do novo nível.' : 'Integrações e Equipe são só de administrador.' ?></small>
             </fieldset>
             <?php endif; ?>
             <label>Nova senha <small>(deixe em branco para manter)</small> <input type="password" name="senha" minlength="<?= $senhaMin ?>" autocomplete="new-password" data-sem-emoji></label>

@@ -8,7 +8,7 @@ Atualizado em 13/11/2026. Este arquivo é o ponto de partida de qualquer sessão
 
 - **O que é:** sistema web próprio de gestão de tráfego pago, um "mini ClickUp": clientes com ficha, tarefas, rotina diária do gestor e automações internas. O objetivo de longo prazo é parar de usar o ClickUp (hoje ele só serve de fonte para importar os clientes).
 - **Tecnologia:** PHP 8.2 + SQLite (um arquivo), JavaScript puro, sem Composer, sem npm, sem framework, sem dependência externa.
-- **Estado:** funciona localmente e na nuvem, com 134 testes de PHP e 1 teste de navegador passando. **Está no ar desde 13/11/2026 em `https://rotina.whatsredirect.pro`** (seção 11). A imagem Docker foi construída e testada em 13/11/2026 (seção 4). O código está no GitHub em `mjads-automacoes/app_rotina`, branch `claude/new-session-10ewul` (primeiro commit feito em 13/11/2026 a partir de um .zip da pasta do dono; a `main` do GitHub ainda está vazia).
+- **Estado:** funciona localmente e na nuvem, com 136 testes de PHP e 1 teste de navegador passando. **Está no ar desde 13/11/2026 em `https://rotina.whatsredirect.pro`** (seção 11). A imagem Docker foi construída e testada em 13/11/2026 (seção 4). O código está no GitHub em `mjads-automacoes/app_rotina`, branch `claude/new-session-10ewul` (primeiro commit feito em 13/11/2026 a partir de um .zip da pasta do dono; a `main` do GitHub ainda está vazia).
 - **Nome:** "Rotina" é provisório. Fica em um único lugar: variável `ROTINA_APP_NAME` ou `src/config.php`.
 - **Login de teste:** `admin` / senha `1` (administrador) e `ana` / senha `1` (gestora). Vêm de `scripts/seed-demo.php`.
 - **Projeto independente:** não compartilha código, banco, login nem domínio com o WhatsRedirect (outro projeto do mesmo dono, na pasta `Gerador de Redirect_atual`). Não misture os dois.
@@ -76,7 +76,7 @@ A partida do container é `scripts/docker-entrypoint.sh`: acerta o dono do volum
 ## 5. Testes
 
 ```bash
-php tests/run.php            # 134 testes; "php tests/run.php http" roda só os arquivos com "http" no nome
+php tests/run.php            # 136 testes; "php tests/run.php http" roda só os arquivos com "http" no nome
 node tests/browser_test.js   # ponta a ponta num navegador sem janela; SHOT=pasta salva os prints
 ```
 
@@ -399,3 +399,4 @@ O dono tem pendências no WhatsRedirect (outra pasta, outro repositório): um er
 - 01/12/2026 — Clientes: filtro por gestor no topo (só admin; mostra a quantidade e "Sem responsável"), junto com a busca (`filtrarClientes` em app.js, `data-gestor` nos cartões e linhas); "Novo cliente" virou botão pequeno no topo que abre o formulário flutuante. Cliente "Sem responsável": opção na ficha (admin), não entra em rotina (o JOIN com usuários da automação o deixa de fora), gestores não o veem.
 - 01/12/2026 — Clientes › Quadro: colunas sempre com 300px (recolhida 52px), rolagem para o lado se não couber; 3 pontinhos depois da contagem (admin) abrem o editor de nome e cor de qualquer coluna, fixa ou criada (`Clientes::editarSituacao`, `POST /api/situacoes/{id}`, cores da paleta de entregáveis + as padrão). Atenção: importar de novo do ClickUp volta a situação pelo campo "Status" de lá (ATENÇÃO/ALERTA DE CHURN → Alerta).
 - 01/12/2026 — Checklist: a animação de entrada do item da vez (`check-entra`) só toca quando o item muda (`state.checkDaVez`, classe `is-novo`); antes tocava a cada redesenho de 15 s e parecia piscar.
+- 01/12/2026 — **Abas editáveis também para administradores** e nova aba **Visão geral** (`/visao-geral`, view `visao_geral.php`, `Rotina::visaoGeral`). `Auth::ABAS` agora inclui visao_geral, integracoes e equipe; `Auth::ABAS_SO_ADMIN` (integracoes, equipe) nunca vão para gestor; `Auth::abasPossiveis`; padrão (abas NULL): admin vê todas, gestor todas menos Visão geral. Ninguém edita as próprias abas (evita se trancar); mudar o nível de acesso volta as abas ao padrão (`Auth::abasPadrao`). Visão geral: por pessoa ativa, clientes do dia (feitos/em andamento/não começados), checklist, atrasadas (abertas com prazo antes de hoje), concluídas desde segunda, carteira (clientes não inativos), última atividade e "O que está faltando"; situação Atrasado/Não começou/Em andamento/Tudo feito/Sem tarefas hoje, quem precisa de atenção primeiro. Ícone `painel`.

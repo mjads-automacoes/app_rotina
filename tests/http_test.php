@@ -434,3 +434,34 @@ t('abas por pessoa: aba escondida sai do menu e o endereco fica bloqueado; admin
     req($app, $admin, 'POST', '/equipe/' . $idAna . '/editar', ['csrf' => (string) $admin->d['csrf'], 'nome' => 'Ana', 'email' => 'ana@exemplo.com', 'abas_enviado' => '1']);
     eq(403, req($app, $ana, 'GET', '/clientes')->status, 'nenhuma aba: acesso restrito');
 });
+
+t('abas editaveis tambem para administradores e aba Visao geral (padrao: so admin)', function (): void {
+    [$app, $pdo, $admin, $ana] = cenario_http();
+    $idAna = (int) $pdo->query("SELECT id FROM usuarios WHERE email = 'ana@exemplo.com'")->fetchColumn();
+    $csrf = (string) $admin->d['csrf'];
+    // gestor: sem Visao geral por padrao; Integracoes e Equipe nunca
+    ok(!str_contains(req($app, $ana, 'GET', '/clientes')->body, 'href="/visao-geral"'), 'gestor sem Visao geral no menu');
+    eq(403, req($app, $ana, 'GET', '/visao-geral')->status);
+    req($app, $admin, 'POST', '/equipe/' . $idAna . '/editar', ['csrf' => $csrf, 'nome' => 'Ana', 'email' => 'ana@exemplo.com', 'abas_enviado' => '1', 'abas' => ['visao_geral', 'rotina', 'equipe']]);
+    eq(200, req($app, $ana, 'GET', '/visao-geral')->status, 'liberada pelo admin');
+    eq(403, req($app, $ana, 'GET', '/equipe')->status, 'Equipe continua so de administrador');
+    // admin ve a Visao geral com o resumo de cada pessoa
+    $vg = req($app, $admin, 'GET', '/visao-geral');
+    eq(200, $vg->status);
+    ok(str_contains($vg->body, 'Visão geral') && str_contains($vg->body, 'Feito hoje') && str_contains($vg->body, 'Ana'), 'resumo com as pessoas');
+    // outro administrador com abas escolhidas: sem Integracoes
+    $idBia = Nucleo::montar($pdo)->auth->criar('Bia', 'bia@exemplo.com', 'senhaforte1', 'admin');
+    $bia = new Sessao();
+    logar($app, $bia, 'bia@exemplo.com');
+    ok(str_contains(req($app, $bia, 'GET', '/clientes')->body, 'href="/integracoes"'), 'admin novo ve tudo por padrao');
+    req($app, $admin, 'POST', '/equipe/' . $idBia . '/editar', ['csrf' => $csrf, 'nome' => 'Bia', 'email' => 'bia@exemplo.com', 'papel' => 'admin', 'abas_enviado' => '1', 'abas' => ['clientes', 'equipe']]);
+    eq(403, req($app, $bia, 'GET', '/integracoes')->status, 'aba de admin escondida');
+    eq(200, req($app, $bia, 'GET', '/equipe')->status);
+    // as proprias abas nao mudam (evita se trancar para fora)
+    $idAdmin = (int) $pdo->query("SELECT id FROM usuarios WHERE email = 'admin@exemplo.com'")->fetchColumn();
+    req($app, $admin, 'POST', '/equipe/' . $idAdmin . '/editar', ['csrf' => $csrf, 'nome' => 'Admin', 'email' => 'admin@exemplo.com', 'abas_enviado' => '1', 'abas' => ['clientes']]);
+    eq(200, req($app, $admin, 'GET', '/equipe')->status, 'admin nao se tranca');
+    // mudou o nivel: abas voltam ao padrao do novo nivel
+    req($app, $admin, 'POST', '/equipe/' . $idBia . '/editar', ['csrf' => $csrf, 'nome' => 'Bia', 'email' => 'bia@exemplo.com', 'papel' => 'gestor']);
+    eq(null, $pdo->query('SELECT abas FROM usuarios WHERE id = ' . $idBia)->fetchColumn() ?: null);
+});

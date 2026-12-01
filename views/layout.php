@@ -4,6 +4,8 @@ $embutido = $embutido ?? false;
 $app = (string) rotina_config('app_name');
 $menu = [
     'Trabalho' => [
+        // Visao geral (pedido do dono 01/12/2026): resumo do dia de todos os gestores; padrao so para administrador
+        'visao_geral' => ['/visao-geral', 'Visão geral', 'painel'],
         'rotina' => ['/', 'Rotina', 'rotina'],
         'clientes' => ['/clientes', 'Clientes', 'clientes'],
         'agentes' => ['/agentes', 'Agentes', 'robo'],
@@ -14,11 +16,9 @@ $menu = [
     ],
 ];
 
-// Integracoes e Equipe so para o administrador (Integracoes: pedido do dono 30/11/2026)
-if ($usuario !== null && $usuario['papel'] === 'admin') {
-    $menu['Sistema']['integracoes'] = ['/integracoes', 'Integrações', 'elo'];
-    $menu['Sistema']['equipe'] = ['/equipe', 'Equipe', 'equipe'];
-}
+// Integracoes e Equipe: so administrador (Auth::ABAS_SO_ADMIN) e, desde 01/12/2026, tambem escondiveis por pessoa
+$menu['Sistema']['integracoes'] = ['/integracoes', 'Integrações', 'elo'];
+$menu['Sistema']['equipe'] = ['/equipe', 'Equipe', 'equipe'];
 
 // abas liberadas para a pessoa na Equipe (pedido do dono 01/12/2026): as outras saem do menu
 if ($usuario !== null) {

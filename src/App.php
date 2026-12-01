@@ -252,6 +252,11 @@ final class App
             return Response::redirect('/#tarefas');
         }
 
+        // Visao geral (pedido do dono 01/12/2026): quem ve e decidido pelas abas da Equipe
+        if ($caminho === '/visao-geral' && $r->metodo === 'GET') {
+            return $this->tela($r, $u, 'visao_geral', ['vg' => $this->n->rotina->visaoGeral($this->agora())]);
+        }
+
         if ($caminho === '/automacoes' && $r->metodo === 'GET') {
             return $this->tela($r, $u, 'automacoes');
         }
@@ -451,6 +456,9 @@ final class App
             str_starts_with($c, '/clientes') || str_starts_with($c, '/api/clientes') || str_starts_with($c, '/api/situacoes') || str_starts_with($c, '/api/entregaveis') || str_starts_with($c, '/api/plataformas') => 'clientes',
             str_starts_with($c, '/agentes') || str_starts_with($c, '/api/pedidos') || str_starts_with($c, '/api/agentes') => 'agentes',
             str_starts_with($c, '/automacoes') || str_starts_with($c, '/api/automacoes') => 'automacoes',
+            $c === '/visao-geral' => 'visao_geral',
+            str_starts_with($c, '/integracoes') || str_starts_with($c, '/importar') => 'integracoes',
+            $c === '/equipe' || str_starts_with($c, '/equipe/') => 'equipe',
             default => null,
         };
     }
@@ -700,13 +708,20 @@ final class App
                 // nome e login; a senha so muda se vier preenchida
                 $this->n->auth->editar($id, (string) ($r->post['nome'] ?? ''), (string) ($r->post['email'] ?? ''));
 
-                if (isset($r->post['abas_enviado'])) {
+                // abas de outra pessoa (as proprias nao: evita se trancar para fora)
+                if (isset($r->post['abas_enviado']) && $id !== (int) $u['id']) {
                     $this->n->auth->definirAbas($id, (array) ($r->post['abas'] ?? []));
                 }
 
                 // nivel de acesso: o admin nao tira o proprio (evita ficar trancado para fora da Equipe)
                 if (isset($r->post['papel']) && $id !== (int) $u['id']) {
+                    $antes = (string) ($this->n->auth->buscar($id)['papel'] ?? '');
                     $this->n->auth->definirPapel($id, (string) $r->post['papel']);
+
+                    // mudou o nivel: as abas voltam ao padrao do novo nivel (as marcadas eram do nivel antigo)
+                    if ($antes !== (string) $r->post['papel']) {
+                        $this->n->auth->abasPadrao($id);
+                    }
                 }
 
                 if ((string) ($r->post['senha'] ?? '') !== '') {

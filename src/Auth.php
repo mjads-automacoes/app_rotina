@@ -65,22 +65,46 @@ final class Auth
      * Abas que podem ser liberadas ou escondidas por pessoa (pedido do dono 01/12/2026), na ordem do menu, com o endereco.
      * Abas novas (Comercial, Financeiro, Gestao, CS...) entram aqui quando forem criadas.
      */
-    public const ABAS = ['rotina' => ['Rotina', '/'], 'clientes' => ['Clientes', '/clientes'], 'agentes' => ['Agentes', '/agentes'], 'automacoes' => ['Automações', '/automacoes']];
+    public const ABAS = ['visao_geral' => ['Visão geral', '/visao-geral'], 'rotina' => ['Rotina', '/'], 'clientes' => ['Clientes', '/clientes'], 'agentes' => ['Agentes', '/agentes'],
+        'automacoes' => ['Automações', '/automacoes'], 'integracoes' => ['Integrações', '/integracoes'], 'equipe' => ['Equipe', '/equipe']];
+    /** Abas que gestor nunca ve (so administrador). */
+    public const ABAS_SO_ADMIN = ['integracoes', 'equipe'];
+    /** Abas que o gestor so ve se o admin liberar (fora do padrao dele). */
+    private const ABAS_FORA_DO_PADRAO_GESTOR = ['visao_geral'];
 
-    /** Abas que a pessoa ve: administrador ve todas; sem escolha salva (NULL), todas. */
+    /** Abas que podem ser marcadas para essa pessoa (pelo nivel de acesso). */
+    public static function abasPossiveis(array $u): array
+    {
+        $todas = array_keys(self::ABAS);
+
+        return ($u['papel'] ?? '') === 'admin' ? $todas : array_values(array_diff($todas, self::ABAS_SO_ADMIN));
+    }
+
+    /**
+     * Abas que a pessoa ve (pedido do dono 01/12/2026: editaveis tambem para administradores). Sem escolha salva (NULL):
+     * administrador ve todas; gestor ve todas as dele menos a Visao geral.
+     */
     public static function abasDe(array $u): array
     {
-        if (($u['papel'] ?? '') === 'admin' || ($u['abas'] ?? null) === null) {
-            return array_keys(self::ABAS);
+        $possiveis = self::abasPossiveis($u);
+
+        if (($u['abas'] ?? null) === null) {
+            return ($u['papel'] ?? '') === 'admin' ? $possiveis : array_values(array_diff($possiveis, self::ABAS_FORA_DO_PADRAO_GESTOR));
         }
 
-        return array_values(array_intersect(array_keys(self::ABAS), explode(',', (string) $u['abas'])));
+        return array_values(array_intersect($possiveis, explode(',', (string) $u['abas'])));
     }
 
     public function definirAbas(int $id, array $abas): void
     {
         $abas = array_values(array_intersect(array_keys(self::ABAS), array_map('strval', $abas)));
         $this->pdo->prepare('UPDATE usuarios SET abas = ? WHERE id = ?')->execute([implode(',', $abas), $id]);
+    }
+
+    /** Volta as abas ao padrao do nivel de acesso (usado quando o nivel muda). */
+    public function abasPadrao(int $id): void
+    {
+        $this->pdo->prepare('UPDATE usuarios SET abas = NULL WHERE id = ?')->execute([$id]);
     }
 
     public function definirAtivo(int $id, bool $ativo): void

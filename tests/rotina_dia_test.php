@@ -124,3 +124,24 @@ t('arrastar pelos 6 pontinhos muda a ordem e o periodo do cliente', function ():
     eq(['Revisar Cliente - LAVANDERIA', 'Revisar Cliente - BILL BORRACHA'], array_column($n->rotina->dia($ana, '2026-11-09')['semana']['2026-11-09']['turnos']['tarde']['clientes'], 'titulo'));
     lanca(fn () => $n->rotina->ordenar($ana, 'madrugada', [$lav]));
 });
+
+t('visao geral: por pessoa, clientes do dia feitos/em andamento/nao comecados, checklist, atrasadas e situacao', function (): void {
+    [$n, , $ana] = cenario_dia();
+    $item = $n->rotina->dia($ana, '2026-11-09')['semana']['2026-11-09']['turnos']['manha']['clientes'][0];
+    $n->rotina->iniciar($ana, $item['id']);
+    $vg = $n->rotina->visaoGeral(new DateTimeImmutable('2026-11-09T10:00:00-03:00'));
+    $porNome = array_column($vg['pessoas'], null, 'nome');
+    $a = $porNome['Ana'];
+    eq(['total' => 2, 'feitos' => 0, 'andamento' => 1, 'parados' => 1], $a['clientes']);
+    eq(9, $a['checklist']['total']);
+    eq(0, $a['atrasadas']);
+    eq('andamento', $a['situacao']);
+    eq(['LAVANDERIA'], array_column($a['pendencias'], 'texto'), 'o cliente nao comecado aparece no que esta faltando');
+    // no dia seguinte, o que ficou aberto vira atrasado
+    $vg = $n->rotina->visaoGeral(new DateTimeImmutable('2026-11-10T10:00:00-03:00'));
+    $a = array_column($vg['pessoas'], null, 'nome')['Ana'];
+    eq(11, $a['atrasadas']);
+    eq('atrasado', $a['situacao']);
+    eq('atrasado', $vg['pessoas'][0]['situacao'], 'quem precisa de atencao vem primeiro');
+    eq(11, $vg['resumo']['atrasadas'] - array_sum(array_column(array_filter($vg['pessoas'], static fn ($p) => $p['nome'] !== 'Ana'), 'atrasadas')));
+});
