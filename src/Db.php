@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 19;
+    public const VERSAO = 20;
 
     public static function open(string $caminho): PDO
     {
@@ -127,6 +127,10 @@ final class Db
                 self::v19($pdo);
             }
 
+            if ($atual < 20) {
+                self::v20($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -136,6 +140,12 @@ final class Db
         }
 
         $pdo->exec('PRAGMA foreign_keys = ON');
+    }
+
+    /** v20 (01/12/2026): pedido do dono, uma vez so: todos os clientes em Alerta passam para Ativo. */
+    private static function v20(PDO $pdo): void
+    {
+        $pdo->exec("UPDATE clientes SET status = 'ativo' WHERE status = 'alerta'");
     }
 
     /**

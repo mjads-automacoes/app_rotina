@@ -112,7 +112,7 @@ t('migracao v4: kanban de clientes (pausado vira alerta) sem apagar notas nem ta
     $pdo->prepare("INSERT INTO cliente_notas (cliente_id, texto, criado_em) VALUES (1, 'nota', ?)")->execute([$agora]);
     Db::migrate($pdo);
     eq(Db::VERSAO, (int) $pdo->query('PRAGMA user_version')->fetchColumn());
-    eq('alerta', $pdo->query('SELECT status FROM clientes WHERE id = 1')->fetchColumn());
+    eq('ativo', $pdo->query('SELECT status FROM clientes WHERE id = 1')->fetchColumn(), 'pausado vira alerta (v4) e alerta vira ativo (v20)');
     eq(1, (int) $pdo->query('SELECT COUNT(*) FROM cliente_notas')->fetchColumn(), 'nota continua');
     eq(1, (int) $pdo->query('PRAGMA foreign_keys')->fetchColumn(), 'chaves estrangeiras ligadas de novo');
     $pdo->exec("UPDATE clientes SET status = 'churn'");
@@ -164,4 +164,18 @@ t('migracao v19: clientes do Brender Kennidy ficam sem responsavel; os outros na
     $m->setAccessible(true);
     $m->invoke(null, $pdo);
     eq([null, 2], array_map(static fn ($v) => $v === null ? null : (int) $v, $pdo->query('SELECT gestor_id FROM clientes ORDER BY id')->fetchAll(PDO::FETCH_COLUMN)));
+});
+
+t('migracao v20: clientes em Alerta passam para Ativo; os outros nao mudam', function (): void {
+    $pdo = Db::open(':memory:');
+    Db::migrate($pdo);
+    $agora = date(DATE_ATOM);
+    $pdo->prepare("INSERT INTO usuarios (nome, email, senha_hash, papel, ativo, criado_em) VALUES ('A', 'a@x.com', 'x', 'admin', 1, ?)")->execute([$agora]);
+    foreach (['alerta', 'churn', 'novo', 'alerta'] as $st) {
+        $pdo->prepare('INSERT INTO clientes (gestor_id, nome, status, criado_em, atualizado_em) VALUES (1, ?, ?, ?, ?)')->execute([$st, $st, $agora, $agora]);
+    }
+    $m = new ReflectionMethod(Db::class, 'v20');
+    $m->setAccessible(true);
+    $m->invoke(null, $pdo);
+    eq(['ativo', 'churn', 'novo', 'ativo'], $pdo->query('SELECT status FROM clientes ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
 });

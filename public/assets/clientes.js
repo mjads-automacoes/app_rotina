@@ -62,8 +62,50 @@
   };
   quadro.addEventListener("click", (ev) => {
     const topo = ev.target.closest(".kanban-topo");
-    if (topo && !ev.target.closest(".kanban-alca")) alternarColuna(topo);
+    if (topo && !ev.target.closest(".kanban-alca, .kanban-menu-btn, .coluna-editor")) alternarColuna(topo);
   });
+
+  // ---- editar nome e cor da coluna pelos 3 pontinhos (so admin), pedido do dono 01/12/2026
+  const CORES_COLUNA = (quadro.dataset.cores || "").split(",").filter(Boolean);
+  let editor = null;
+  const fecharEditor = () => { if (editor) editor.remove(); editor = null; };
+  quadro.addEventListener("click", (ev) => {
+    const botao = ev.target.closest("[data-coluna-menu]");
+    if (!botao) return;
+    ev.preventDefault();
+    const col = botao.closest(".kanban-coluna");
+    if (editor && editor.parentNode === col.querySelector(".kanban-topo")) { fecharEditor(); return; }
+    fecharEditor();
+    const { el } = window.Rotina;
+    let cor = col.dataset.colCor;
+    const nome = el("input", { type: "text", value: col.getAttribute("aria-label"), maxlength: "30", "aria-label": "Nome da coluna", "data-sem-emoji": "" });
+    const cores = el("div", { class: "coluna-editor-cores" }, CORES_COLUNA.map((c) => el("button", { type: "button", class: "cor-op" + (c === cor ? " is-sel" : ""), "data-cor": c, title: c, "aria-label": "Cor " + c, cor: c })));
+    const salvar = el("button", { type: "button", class: "btn btn-primario btn-mini", text: "Salvar" });
+    const cancelar = el("button", { type: "button", class: "btn btn-contorno btn-mini", text: "Cancelar" });
+    editor = el("div", { class: "coluna-editor", role: "dialog", "aria-label": "Editar coluna" }, [el("span", { class: "coluna-editor-rotulo", text: "Nome" }), nome, el("span", { class: "coluna-editor-rotulo", text: "Cor" }), cores, el("div", { class: "coluna-editor-acoes" }, [cancelar, salvar])]);
+    cores.addEventListener("click", (e) => { const b = e.target.closest("[data-cor]"); if (!b) return; cor = b.dataset.cor; cores.querySelectorAll(".cor-op").forEach((x) => x.classList.toggle("is-sel", x === b)); col.style.setProperty("--col", cor); });
+    cancelar.addEventListener("click", () => { col.style.setProperty("--col", col.dataset.colCor); fecharEditor(); });
+    const enviar = async () => {
+      const sit = col.dataset.situacao;
+      try {
+        await chamar("POST", "/api/situacoes/" + encodeURIComponent(sit), { nome: nome.value, cor });
+        col.setAttribute("aria-label", nome.value.trim());
+        col.querySelector(".kanban-topo strong").textContent = nome.value.trim();
+        col.dataset.colCor = cor;
+        NOMES[sit] = nome.value.trim(); CORES[sit] = cor;
+        const grupo = tabela.querySelector('.lista-grupo[data-situacao="' + sit + '"]');
+        if (grupo) { grupo.dataset.colCor = cor; const pil = grupo.querySelector(".lista-grupo-pilula"); if (pil) pil.lastChild.textContent = nome.value.trim(); tabela.querySelectorAll(".selo-" + sit).forEach((x) => { x.textContent = nome.value.trim(); }); }
+        pintar();
+        fecharEditor();
+        toast("Coluna atualizada.");
+      } catch (e) { toast(e.message, true); }
+    };
+    salvar.addEventListener("click", enviar);
+    nome.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); enviar(); } if (e.key === "Escape") cancelar.click(); });
+    col.querySelector(".kanban-topo").append(editor);
+    nome.focus(); nome.select();
+  });
+  document.addEventListener("click", (ev) => { if (editor && !ev.target.closest(".coluna-editor, [data-coluna-menu]")) { const col = editor.closest(".kanban-coluna"); if (col) col.style.setProperty("--col", col.dataset.colCor); fecharEditor(); } });
   quadro.addEventListener("keydown", (ev) => {
     const topo = ev.target.closest && ev.target.closest(".kanban-topo");
     if (topo && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); alternarColuna(topo); }

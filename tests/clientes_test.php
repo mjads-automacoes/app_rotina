@@ -148,3 +148,17 @@ t('cliente sem responsavel: admin escolhe "Sem responsavel" na ficha; fica fora 
     $c->atualizar($admin, $id, ['nome' => 'OFICINA', 'gestor_id' => (string) $ana['id']]);
     eq((int) $ana['id'], $c->buscar($admin, $id)['gestor_id']);
 });
+
+t('colunas: admin edita nome e cor de coluna fixa ou criada; nome repetido e cor invalida sao recusados', function (): void {
+    [$c, $admin, $ana] = cenario_clientes();
+    lanca(fn () => $c->editarSituacao($ana, 'ativo', ['nome' => 'X']), 'administrador');
+    $l = array_column($c->editarSituacao($admin, 'ativo', ['nome' => 'Em dia', 'cor' => '#00FF88']), null, 'id');
+    eq(['Em dia', '#00ff88'], [$l['ativo']['nome'], $l['ativo']['cor']]);
+    lanca(fn () => $c->editarSituacao($admin, 'churn', ['nome' => 'em dia']), 'Já existe');
+    lanca(fn () => $c->editarSituacao($admin, 'churn', ['cor' => 'vermelho']), 'cor');
+    lanca(fn () => $c->editarSituacao($admin, 'nao_existe', ['nome' => 'Y']), 'não encontrada');
+    $criada = end($c->criarSituacao($admin, 'Onboarding'))['id'] ?? '';
+    $l = $c->criarSituacao($admin, 'Extra');
+    $id = $l[count($l) - 2]['id'];
+    eq('Recuperação', array_column($c->editarSituacao($admin, $id, ['nome' => 'Recuperação']), 'nome', 'id')[$id]);
+});

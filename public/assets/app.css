@@ -1676,3 +1676,19 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .novo-cliente-form { position: absolute; z-index: 40; top: calc(100% + 8px); right: 0; width: min(640px, 90vw); margin: 0; padding: 16px; border: 1px solid var(--borda-forte); border-radius: 16px; background: var(--panel); box-shadow: var(--sombra); }
 #clientesGestor { min-width: 190px; }
 @media (min-width: 861px) { .kanban > .kanban-coluna { flex-basis: 190px; min-width: 190px; } .kanban-nova { flex-basis: 160px; } }
+
+/* Clientes > Quadro: colunas sempre com a mesma largura (~300px) em qualquer tela; 3 pontinhos para nome e cor (pedido do dono 01/12/2026) */
+.kanban > .kanban-coluna, .kanban > .kanban-coluna:not(.is-recolhida) { flex: 0 0 300px; width: 300px; min-width: 300px; max-width: 300px; }
+.kanban > .kanban-coluna.is-recolhida { flex: 0 0 52px; width: 52px; min-width: 52px; max-width: 52px; }
+.kanban { overflow-x: auto; scrollbar-width: thin; }
+.kanban-nova { flex: 0 0 170px; }
+.kanban-topo { position: relative; }
+.kanban-menu-btn { display: grid; grid-auto-flow: row; gap: 2px; place-items: center; width: 22px; height: 26px; margin-right: -6px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.kanban-menu-btn i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
+.kanban-menu-btn:hover { background: var(--panel-2); color: var(--texto); }
+.kanban-coluna.is-recolhida .kanban-menu-btn { display: none; }
+.coluna-editor { position: absolute; z-index: 30; top: calc(100% + 6px); right: 8px; display: grid; gap: 8px; width: 260px; padding: 12px; border: 1px solid var(--borda-forte); border-radius: 14px; background: var(--panel); box-shadow: var(--sombra); text-transform: none; letter-spacing: normal; cursor: default; }
+.coluna-editor-rotulo { color: var(--muted); font-size: 0.75rem; font-weight: 700; }
+.coluna-editor input { min-height: 36px; }
+.coluna-editor-cores { display: grid; grid-template-columns: repeat(6, 28px); gap: 8px; }
+.coluna-editor-acoes { display: flex; justify-content: flex-end; gap: 6px; }

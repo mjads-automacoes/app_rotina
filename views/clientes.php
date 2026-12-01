@@ -72,10 +72,10 @@ $admin = $usuario['papel'] === 'admin';
   };
   ?>
   <div id="clientesLista" data-csrf="<?= e($csrf) ?>" data-vista-salva="<?= e((string) json_encode($vistaSalva ?? ['vista' => 'quadro', 'recolhidas' => []])) ?>">
-    <div class="kanban" id="clientesQuadro" data-vista="quadro">
+    <div class="kanban" id="clientesQuadro" data-vista="quadro" data-cores="<?= e(implode(',', array_unique([...Clientes::CORES_ENTREGAVEL, '#8f99a3', '#5f6670', '#f5a524', '#f0545a']))) ?>">
       <?php foreach ($situacoes as $s): $sit = $s['id']; ?>
         <section class="kanban-coluna kanban-<?= e($sit) ?>" data-situacao="<?= e($sit) ?>" data-col-cor="<?= e($s['cor']) ?>" data-rotina="<?= empty($s['rotina']) ? '0' : '1' ?>" aria-label="<?= e($s['nome']) ?>">
-          <header class="kanban-topo"><?php if ($admin): ?><span class="kanban-alca" title="Arraste para mudar a ordem das colunas" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><?php endif; ?><span class="kanban-ponto"></span><strong><?= e($s['nome']) ?></strong><span class="kanban-qtd" data-qtd><?= count($porSituacao[$sit]) ?></span></header>
+          <header class="kanban-topo"><?php if ($admin): ?><span class="kanban-alca" title="Arraste para mudar a ordem das colunas" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><?php endif; ?><span class="kanban-ponto"></span><strong><?= e($s['nome']) ?></strong><span class="kanban-qtd" data-qtd><?= count($porSituacao[$sit]) ?></span><?php if ($admin): ?><button class="kanban-menu-btn" type="button" data-coluna-menu title="Editar nome e cor" aria-label="Editar nome e cor da coluna"><i></i><i></i><i></i></button><?php endif; ?></header>
           <div class="kanban-cartoes" data-soltar>
             <?php foreach ($porSituacao[$sit] as $c): ?>
               <a class="cartao cliente-card" href="/clientes/<?= (int) $c['id'] ?>" draggable="true" data-id="<?= (int) $c['id'] ?>" data-gestor="<?= (int) $c['gestor_id'] ?>" data-nome="<?= e(mb_strtolower($c['nome'] . ' ' . $c['empresa'] . ' ' . $c['contato_nome'])) ?>">

@@ -88,6 +88,49 @@ final class Clientes
         return $this->gravarSituacoes(array_map(static fn (string $id): array => $atuais[$id], $ids));
     }
 
+    /** Muda o nome e/ou a cor de uma coluna, fixa ou criada (so o admin), pedido do dono 01/12/2026. */
+    public function editarSituacao(array $actor, string $id, array $d): array
+    {
+        if ($actor['papel'] !== 'admin') {
+            throw new AcessoNegado('Só o administrador edita as colunas.');
+        }
+
+        $lista = $this->situacoes();
+        $pos = array_search($id, array_column($lista, 'id'), true);
+
+        if ($pos === false) {
+            throw new RuntimeException('Coluna não encontrada.');
+        }
+
+        if (array_key_exists('nome', $d)) {
+            $nome = trim((string) $d['nome']);
+
+            if ($nome === '' || mb_strlen($nome) > 30) {
+                throw new InvalidArgumentException('Escreva o nome da coluna (até 30 caracteres).');
+            }
+
+            foreach ($lista as $i => $s) {
+                if ($i !== $pos && mb_strtolower($s['nome']) === mb_strtolower($nome)) {
+                    throw new InvalidArgumentException('Já existe uma coluna com esse nome.');
+                }
+            }
+
+            $lista[$pos]['nome'] = $nome;
+        }
+
+        if (array_key_exists('cor', $d)) {
+            $cor = strtolower(trim((string) $d['cor']));
+
+            if (!preg_match('/^#[0-9a-f]{6}$/', $cor)) {
+                throw new InvalidArgumentException('Escolha uma cor.');
+            }
+
+            $lista[$pos]['cor'] = $cor;
+        }
+
+        return $this->gravarSituacoes($lista);
+    }
+
     /** Cria uma coluna nova no fim do quadro (so o admin). Clientes nela entram na rotina, como Ativo/Alerta/Churn. */
     public function criarSituacao(array $actor, string $nome): array
     {

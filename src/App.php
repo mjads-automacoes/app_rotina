@@ -797,6 +797,10 @@ final class App
             return $ok(['situacoes' => $n->clientes->ordenarSituacoes($u, (array) ($p['ids'] ?? []))]);
         }
 
+        if ($post && preg_match('#^/api/situacoes/([a-z0-9_]+)$#', $caminho, $m) && $m[1] !== 'ordem') {
+            return $ok(['situacoes' => $n->clientes->editarSituacao($u, $m[1], array_intersect_key($p, ['nome' => 1, 'cor' => 1]))]);
+        }
+
         if ($caminho === '/api/situacoes' && $post) {
             return $ok(['situacoes' => $n->clientes->criarSituacao($u, (string) ($p['nome'] ?? ''))]);
         }
