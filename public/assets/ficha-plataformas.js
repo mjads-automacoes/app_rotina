@@ -105,37 +105,66 @@
   });
 
   // ---------- cores da marca ----------
-  const PALETA = ["#000000", "#ffffff", "#6b7280", "#1f2937", "#ef4444", "#f97316", "#f59e0b", "#facc15", "#84cc16", "#b4c62e", "#22c55e", "#14b8a6",
-    "#06b6d4", "#3b82f6", "#1e3a8a", "#6366f1", "#8b5cf6", "#d946ef", "#ec4899", "#f43f5e", "#92400e", "#d4a373", "#fde68a", "#e5e7eb"];
+  // paleta so com cores RGB puras (canais 00/80/FF) e um painel mais claro (pedido do dono 01/12/2026)
+  const GRUPOS_CORES = [
+    ["Básicas", ["#ff0000", "#ff8000", "#ffff00", "#00ff00", "#00ffff", "#0000ff", "#8000ff", "#ff00ff"]],
+    ["Escuras", ["#800000", "#804000", "#808000", "#008000", "#008080", "#000080", "#400080", "#800080"]],
+    ["Neutras", ["#000000", "#404040", "#808080", "#c0c0c0", "#ffffff"]],
+  ];
+  const hexValido = (t) => {
+    let v = String(t || "").trim().toLowerCase().replace(/^#?/, "#");
+    if (/^#[0-9a-f]{3}$/.test(v)) v = "#" + v.slice(1).split("").map((c) => c + c).join("");
+    return /^#[0-9a-f]{6}$/.test(v) ? v : null;
+  };
   document.querySelectorAll("[data-cores-marca]").forEach((caixa) => {
     const campo = caixa.querySelector("input[type=hidden]");
     const lista = () => campo.value.split(/\s*,\s*/).filter(Boolean);
     const guardar = (l) => { campo.value = l.join(", "); avisar(campo); desenhar(); };
     const escolhidas = el("div", { class: "cores-escolhidas" });
-    const paleta = el("div", { class: "cores-paleta", hidden: true });
-    const livre = el("input", { type: "color", class: "cores-livre", value: "#b4c62e", title: "Outra cor", "aria-label": "Escolher outra cor" });
-    paleta.append(...PALETA.map((c) => el("button", { type: "button", class: "cor-op", "data-cor-op": c, title: c, "aria-label": "Cor " + c, cor: c })),
-      el("label", { class: "cor-op cor-livre", title: "Outra cor" }, [livre, el("span", { text: "+" })]));
+    const paleta = el("div", { class: "cores-paleta", hidden: true, role: "dialog", "aria-label": "Escolher cores da marca" });
+    const livre = el("input", { type: "color", class: "cores-livre-input", value: "#ff0000", title: "Abrir o seletor de cor", "aria-label": "Abrir o seletor de cor" });
+    const amostra = el("label", { class: "cores-amostra", title: "Abrir o seletor de cor", cor: "#ff0000" }, [livre]);
+    const hex = el("input", { type: "text", class: "cores-hex", value: "#ff0000", maxlength: "7", spellcheck: "false", autocomplete: "off", "aria-label": "Código da cor (#RRGGBB)", "data-sem-emoji": "" });
+    const botaoAdd = el("button", { type: "button", class: "btn btn-primario btn-mini cores-add", text: "Adicionar" });
+    paleta.append(
+      el("div", { class: "cores-cabeca" }, [el("strong", { text: "Cores da marca" }), el("button", { type: "button", class: "cores-fechar", "data-cores-fechar": "", "aria-label": "Fechar", text: "×" })]),
+      ...GRUPOS_CORES.map(([nome, cores]) => el("div", { class: "cores-grupo" }, [el("span", { class: "cores-grupo-nome", text: nome }),
+        el("div", { class: "cores-grade" }, cores.map((c) => el("button", { type: "button", class: "cor-op", "data-cor-op": c, title: c.toUpperCase(), "aria-label": "Cor " + c, cor: c })))])),
+      el("div", { class: "cores-grupo" }, [el("span", { class: "cores-grupo-nome", text: "Outra cor" }), el("div", { class: "cores-outra" }, [amostra, hex, botaoAdd])]),
+    );
     caixa.append(escolhidas, paleta);
+
+    const mostrarLivre = (v) => { amostra.style.background = v; livre.value = v; hex.value = v; hex.classList.remove("is-erro"); };
 
     function desenhar() {
       const l = lista();
       escolhidas.replaceChildren(...l.map((c) => {
-        const hex = /^#[0-9a-f]{6}$/i.test(c);
-        return el("button", { type: "button", class: "cor-chip" + (hex ? " is-bola" : ""), "data-cor-tirar": c, title: c + " (clique para tirar)", "aria-label": "Tirar " + c }, hex ? [el("span", { class: "cor-bola", cor: c }), el("span", { class: "cor-x", text: "×" })] : [el("span", { text: c }), el("span", { class: "cor-x", text: "×" })]);
+        const ehHex = /^#[0-9a-f]{6}$/i.test(c);
+        return el("button", { type: "button", class: "cor-chip" + (ehHex ? " is-bola" : ""), "data-cor-tirar": c, title: c + " (clique para tirar)", "aria-label": "Tirar " + c }, ehHex ? [el("span", { class: "cor-bola", cor: c }), el("span", { class: "cor-x", text: "×" })] : [el("span", { text: c }), el("span", { class: "cor-x", text: "×" })]);
       }), el("button", { type: "button", class: "cor-adicionar", "data-cores-abrir": "", text: l.length ? "+" : "Escolher cores" }));
       paleta.querySelectorAll("[data-cor-op]").forEach((b) => b.classList.toggle("is-sel", l.includes(b.dataset.corOp)));
     }
+    const adicionarLivre = () => {
+      const v = hexValido(hex.value);
+      if (!v) { hex.classList.add("is-erro"); hex.focus(); return; }
+      mostrarLivre(v);
+      if (!lista().includes(v)) guardar([...lista(), v]);
+    };
 
     caixa.addEventListener("click", (ev) => {
       if (ev.target.closest("[data-cores-abrir]")) { paleta.hidden = !paleta.hidden; return; }
+      if (ev.target.closest("[data-cores-fechar]")) { paleta.hidden = true; return; }
+      if (ev.target === botaoAdd) return adicionarLivre();
       const tirar = ev.target.closest("[data-cor-tirar]");
       if (tirar) return guardar(lista().filter((c) => c !== tirar.dataset.corTirar));
       const op = ev.target.closest("[data-cor-op]");
       if (op) { const c = op.dataset.corOp; const l = lista(); guardar(l.includes(c) ? l.filter((x) => x !== c) : [...l, c]); }
     });
-    livre.addEventListener("change", (ev) => { ev.stopPropagation(); const c = livre.value.toLowerCase(); if (!lista().includes(c)) guardar([...lista(), c]); });
-    livre.addEventListener("input", (ev) => ev.stopPropagation());
+    // o seletor do navegador so mostra a cor; "Adicionar" (ou Enter) guarda
+    [livre, hex].forEach((n) => ["input", "change"].forEach((t) => n.addEventListener(t, (ev) => ev.stopPropagation())));
+    livre.addEventListener("input", () => mostrarLivre(livre.value.toLowerCase()));
+    hex.addEventListener("input", () => { const v = hexValido(hex.value); hex.classList.toggle("is-erro", !v && hex.value.length >= 4); if (v) { amostra.style.background = v; livre.value = v; } });
+    hex.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); adicionarLivre(); } if (ev.key === "Escape") paleta.hidden = true; });
     document.addEventListener("click", (ev) => { if (!paleta.hidden && !caixa.contains(ev.target)) paleta.hidden = true; });
     desenhar();
   });
