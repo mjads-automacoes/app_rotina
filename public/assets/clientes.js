@@ -181,7 +181,7 @@
     const marcar = (sit) => {
       if (!linha) return;
       const selo = linha.querySelector("[data-selo]");
-      selo.className = "selo selo-" + sit; selo.textContent = NOMES[sit]; selo.style.setProperty("--col", CORES[sit]);
+      selo.className = "selo selo-" + sit; selo.textContent = sit === "desligado" ? "Desligado" : NOMES[sit]; // no selo, so "Desligado" (pedido do dono 01/12/2026) selo.style.setProperty("--col", CORES[sit]);
       const grupo = tabela.querySelector('.lista-grupo[data-situacao="' + sit + '"]');
       const nome = linha.querySelector(".tabela-cliente").textContent.toLocaleLowerCase("pt-BR");
       const depois = [...grupo.querySelectorAll("tr[data-id]")].find((r) => r !== linha && r.querySelector(".tabela-cliente").textContent.toLocaleLowerCase("pt-BR").localeCompare(nome, "pt-BR") > 0);
