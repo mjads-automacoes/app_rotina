@@ -222,7 +222,8 @@
         ? (grupos.length ? grupos : [el("p", { class: "muted", text: "Sem itens hoje." })])
         : proximo
           ? [el("div", { class: "check-foco" }, [
-            el("div", { class: "check-da-vez" }, [el("span", { class: "check-turno", text: turnoDe(proximo) }), itemEl(proximo)]),
+            // a animacao de entrada so toca quando o item da vez muda (nao a cada atualizacao de 15 s), pedido do dono 01/12/2026
+            el("div", { class: "check-da-vez" + (state.checkDaVez !== proximo.id ? " is-novo" : "") }, [el("span", { class: "check-turno", text: turnoDe(proximo) }), itemEl(proximo)]),
             el("div", { class: "check-lado" }, [
               seguinte ? el("div", { class: "check-previa", "aria-hidden": "true" }, [el("span", { class: "check-turno", text: "Depois · " + turnoDe(seguinte) }), el("div", { class: "rotina-item" }, [el("span", { class: "rotina-item-texto", text: seguinte.titulo })])]) : null,
               verTodos,
@@ -232,6 +233,7 @@
       adicionar ? el("div", { class: "rotina-check-rodape" }, [adicionar]) : null,
       state.checklistTodos && verTodos ? el("div", { class: "rotina-check-rodape" }, [verTodos]) : null,
     ].filter(Boolean));
+    state.checkDaVez = proximo ? proximo.id : null;
   }
 
   // cabecalhos "Checklist do dia" e "Clientes do dia": tres pontinhos para editar o nome e mudar a cor (pedido do dono, 24/11/2026)
