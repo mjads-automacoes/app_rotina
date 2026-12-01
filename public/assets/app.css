@@ -1694,9 +1694,10 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .kanban { overflow-x: auto; scrollbar-width: thin; }
 .kanban-nova { flex: 0 0 170px; }
 .kanban-topo { position: relative; }
-.kanban-menu-btn { display: grid; grid-auto-flow: row; gap: 2.5px; place-items: center; width: 22px; height: 26px; margin-right: -6px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
-.kanban-menu-btn i { width: 2px; height: 2px; border-radius: 50%; background: currentColor; opacity: 0.7; }
+.kanban-menu-btn { display: grid; grid-auto-flow: row; align-content: center; gap: 1.5px; place-items: center; width: 22px; height: 26px; margin-right: -6px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.kanban-menu-btn i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
 .kanban-menu-btn:hover { background: var(--panel-2); color: var(--texto); }
+.kanban-menu-btn { color: color-mix(in srgb, var(--texto) 75%, transparent); }
 .kanban-coluna.is-recolhida .kanban-menu-btn { display: none; }
 .coluna-editor { position: absolute; z-index: 30; top: calc(100% + 6px); right: 8px; display: grid; gap: 8px; width: 260px; padding: 12px; border: 1px solid var(--borda-forte); border-radius: 14px; background: var(--panel); box-shadow: var(--sombra); text-transform: none; letter-spacing: normal; cursor: default; }
 .coluna-editor-rotulo { color: var(--muted); font-size: 0.75rem; font-weight: 700; }
@@ -1763,3 +1764,7 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .auto-copiar-painel { position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; display: grid; gap: 10px; width: 260px; padding: 14px; border: 1px solid var(--borda-forte); border-radius: 14px; background: var(--panel); box-shadow: var(--sombra); }
 .auto-copiar-painel label { display: grid; gap: 6px; font-size: 0.85rem; }
 .auto-todas { color: var(--amarelo); }
+
+/* Clientes › Quadro: barra de rolagem lateral do rodape escondida (pedido do dono 01/12/2026); continua deslizando com Shift + rolar, touchpad ou arrastando */
+#clientesQuadro { scrollbar-width: none; }
+#clientesQuadro::-webkit-scrollbar { display: none; }
