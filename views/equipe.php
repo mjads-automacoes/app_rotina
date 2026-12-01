@@ -50,7 +50,7 @@ usort($usuarios, static fn (array $a, array $b): int => [(int) $b['ativo'], $a['
       <div class="membro-acoes">
         <?php if ($ativo): ?><a class="btn btn-primario btn-mini" href="/?gestor=<?= $id ?>">Ver rotina</a><?php endif; ?>
         <details class="membro-editar">
-          <summary class="btn btn-contorno btn-mini"><span class="so-fechado">Editar</span><span class="so-aberto">Fechar</span></summary>
+          <summary class="btn btn-contorno btn-mini btn-icone-membro" title="Editar" aria-label="Editar <?= e($nome) ?>"><span class="so-fechado"><?= icone('lapis') ?></span><span class="so-aberto">✕</span></summary>
           <form method="post" action="/equipe/<?= $id ?>/editar" class="membro-editar-form">
             <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
             <label>Nome <input type="text" name="nome" value="<?= e($nome) ?>" maxlength="120" required></label>
@@ -78,7 +78,11 @@ usort($usuarios, static fn (array $a, array $b): int => [(int) $b['ativo'], $a['
           <form method="post" action="/equipe/<?= $id ?>/ativo" class="membro-ativo">
             <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
             <input type="hidden" name="ativo" value="<?= $ativo ? '0' : '1' ?>">
-            <button class="btn btn-mini <?= $ativo ? 'btn-perigo' : 'btn-contorno' ?>" type="submit" <?= $ativo ? 'data-confirmar="Desativar ' . e($nome) . '? A pessoa perde o acesso e a rotina dela para; os clientes ficam guardados."' : '' ?>><?= $ativo ? 'Desativar' : 'Reativar' ?></button>
+            <?php if ($ativo): // lixeira = desativar (pedido do dono 01/12/2026) ?>
+              <button class="btn btn-mini btn-perigo btn-icone-membro" type="submit" title="Desativar" aria-label="Desativar <?= e($nome) ?>" data-confirmar="Desativar <?= e($nome) ?>? A pessoa perde o acesso e a rotina dela para; os clientes ficam guardados."><?= icone('lixeira') ?></button>
+            <?php else: ?>
+              <button class="btn btn-mini btn-contorno" type="submit">Reativar</button>
+            <?php endif; ?>
           </form>
         <?php endif; ?>
       </div>

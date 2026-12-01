@@ -1842,3 +1842,16 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .vg-pendencias ul { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 6px); max-height: 260px; padding: 8px; border: 1px solid var(--borda-forte); border-radius: 12px; background: var(--panel); box-shadow: var(--sombra); }
 .vg-nada { font-size: 0.88rem; font-weight: 700; color: var(--verde); }
 .vg-ver { margin-top: auto; align-self: flex-start; min-height: 30px; }
+
+/* Equipe: cartoes do mesmo tamanho, lapis para editar e lixeira para desativar (pedido do dono 01/12/2026).
+   O formulario de edicao abre flutuando abaixo dos botoes, sem esticar o cartao */
+.equipe-grade { align-items: stretch; grid-auto-rows: 1fr; }
+.membro:not(.membro-novo) { display: flex; flex-direction: column; }
+.membro .membro-acoes { margin-top: auto; flex-wrap: nowrap; align-items: center; }
+.membro-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn-icone-membro { display: inline-grid; place-items: center; width: 34px; height: 30px; padding: 0; }
+.btn-icone-membro .ic { width: 16px; height: 16px; }
+.membro-acoes:has(.membro-editar[open]) > :not(.membro-editar) { display: inline-flex; }
+.membro-acoes:has(.membro-editar[open]) .membro-editar { flex-basis: auto; display: block; }
+.membro-editar[open] .membro-editar-form { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 6px); width: auto; margin: 0; padding: 16px; border: 1px solid var(--borda-forte); border-radius: 16px; background: var(--panel); box-shadow: var(--sombra); }
+.membro:has(.membro-editar[open]) { z-index: 40; }
