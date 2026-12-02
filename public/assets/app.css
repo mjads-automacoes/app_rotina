@@ -1989,3 +1989,10 @@ html:has(#rotina)::-webkit-scrollbar, body:has(#rotina)::-webkit-scrollbar, #rot
 .nivel-novo > label:not(.check), .nivel-novo > span.muted { flex-basis: 100%; }
 .nivel-novo > label:not(.check) { display: grid; gap: 4px; }
 .nivel-novo > span.muted { font-size: 0.8rem; font-weight: 700; }
+.niveis-criados { margin-top: 22px; padding: 16px 18px; border: 1px solid var(--borda); border-radius: 18px; background: var(--panel); display: grid; gap: 10px; }
+.niveis-criados h2 { margin: 0 0 4px; font-size: 1rem; }
+.nivel-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding-top: 10px; border-top: 1px solid var(--borda); }
+.nivel-linha:first-of-type { border-top: 0; padding-top: 0; }
+.nivel-renomear { display: flex; gap: 8px; align-items: center; }
+.nivel-renomear input[type=text] { width: 220px; max-width: 52vw; }
+.nivel-qtd { flex: 1; font-size: 0.82rem; min-width: 160px; }

@@ -123,3 +123,26 @@ usort($usuarios, static fn (array $a, array $b): int => [(int) $b['ativo'], $a['
     </form>
   </details>
 </section>
+
+<?php if ($niveis !== []): // renomear e apagar os niveis criados (pedido do dono 02/12/2026)
+    $porNivel = array_count_values(array_filter(array_map(static fn (array $x): string => (string) ($x['nivel'] ?? ''), $usuarios)));
+?>
+<section class="niveis-criados" aria-label="Níveis de acesso criados">
+  <h2>Níveis de acesso criados</h2>
+  <?php foreach ($niveis as $n): $qtd = (int) ($porNivel[$n['id']] ?? 0); ?>
+    <div class="nivel-linha">
+      <form method="post" action="/equipe/niveis/<?= e((string) $n['id']) ?>" class="nivel-renomear">
+        <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+        <input type="text" name="nome" value="<?= e((string) $n['nome']) ?>" maxlength="40" required aria-label="Nome do nível">
+        <button class="btn btn-contorno btn-mini" type="submit">Renomear</button>
+      </form>
+      <span class="muted nivel-qtd"><?= $qtd ?> pessoa(s) · <?= e(implode(', ', array_map(static fn (string $a): string => Auth::ABAS[$a][0] ?? $a, (array) $n['abas']))) ?></span>
+      <form method="post" action="/equipe/niveis/<?= e((string) $n['id']) ?>">
+        <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+        <input type="hidden" name="acao" value="excluir">
+        <button class="btn btn-mini btn-perigo btn-icone-membro" type="submit" title="Apagar nível" aria-label="Apagar o nível <?= e((string) $n['nome']) ?>" data-confirmar="Apagar o nível &quot;<?= e((string) $n['nome']) ?>&quot;?<?= $qtd > 0 ? ' As ' . $qtd . ' pessoa(s) dele viram Gestor e continuam com as mesmas abas.' : '' ?>"><?= icone('lixeira') ?></button>
+      </form>
+    </div>
+  <?php endforeach; ?>
+</section>
+<?php endif; ?>

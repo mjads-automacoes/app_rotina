@@ -109,7 +109,8 @@ final class Auth
         return is_array($v) ? $v : [];
     }
 
-    public function criarNivel(string $nome, array $abas): string
+    /** Nome valido (ate 40 letras) e sem repetir outro nivel; $ignorar = o proprio nivel, ao renomear. */
+    private function nomeDeNivel(string $nome, array $niveis, string $ignorar = ''): string
     {
         $nome = trim($nome);
 
@@ -117,13 +118,65 @@ final class Auth
             throw new InvalidArgumentException('Dê um nome ao nível de acesso (até 40 letras).');
         }
 
-        $niveis = $this->niveis();
+        $outros = array_filter($niveis, static fn (array $n): bool => $n['id'] !== $ignorar);
 
-        foreach (['administrador', 'admin', 'gestor', ...array_map(static fn (array $n): string => mb_strtolower($n['nome']), $niveis)] as $usado) {
+        foreach (['administrador', 'admin', 'gestor', ...array_map(static fn (array $n): string => mb_strtolower($n['nome']), $outros)] as $usado) {
             if (mb_strtolower($nome) === $usado) {
                 throw new InvalidArgumentException('Já existe um nível chamado "' . $nome . '".');
             }
         }
+
+        return $nome;
+    }
+
+    private function salvarNiveis(array $niveis): void
+    {
+        $this->pdo->prepare('INSERT OR REPLACE INTO meta (chave, valor) VALUES (?, ?)')->execute(['niveis', json_encode(array_values($niveis), JSON_UNESCAPED_UNICODE)]);
+    }
+
+    /** Renomeia um nivel criado (pedido do dono 02/12/2026); as pessoas continuam nele. */
+    public function renomearNivel(string $id, string $nome): void
+    {
+        $niveis = $this->niveis();
+        $nome = $this->nomeDeNivel($nome, $niveis, $id);
+        $achou = false;
+
+        foreach ($niveis as &$n) {
+            if ($n['id'] === $id) {
+                $n['nome'] = $nome;
+                $achou = true;
+            }
+        }
+        unset($n);
+
+        if (!$achou) {
+            throw new InvalidArgumentException('Nível de acesso não encontrado.');
+        }
+
+        $this->salvarNiveis($niveis);
+    }
+
+    /** Apaga um nivel criado; quem estava nele vira Gestor e continua com as abas que tinha. Devolve quantas pessoas estavam nele. */
+    public function excluirNivel(string $id): int
+    {
+        $niveis = $this->niveis();
+        $resto = array_filter($niveis, static fn (array $n): bool => $n['id'] !== $id);
+
+        if (count($resto) === count($niveis)) {
+            throw new InvalidArgumentException('Nível de acesso não encontrado.');
+        }
+
+        $st = $this->pdo->prepare('UPDATE usuarios SET nivel = NULL WHERE nivel = ?');
+        $st->execute([$id]);
+        $this->salvarNiveis($resto);
+
+        return $st->rowCount();
+    }
+
+    public function criarNivel(string $nome, array $abas): string
+    {
+        $niveis = $this->niveis();
+        $nome = $this->nomeDeNivel($nome, $niveis);
 
         $abas = array_values(array_intersect(array_keys(self::ABAS), array_map('strval', $abas)));
 
@@ -133,7 +186,7 @@ final class Auth
 
         $id = 'n' . bin2hex(random_bytes(4));
         $niveis[] = ['id' => $id, 'nome' => $nome, 'abas' => $abas];
-        $this->pdo->prepare('INSERT OR REPLACE INTO meta (chave, valor) VALUES (?, ?)')->execute(['niveis', json_encode($niveis, JSON_UNESCAPED_UNICODE)]);
+        $this->salvarNiveis($niveis);
 
         return $id;
     }

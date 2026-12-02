@@ -292,6 +292,24 @@ t('equipe: criar pessoa junto com um nivel de acesso novo; o nivel fica salvo e 
     eq(['admin', null], [$ana2['papel'], $ana2['nivel']], 'voltar para Administrador tira o nivel');
 });
 
+t('equipe: renomear e apagar um nivel criado; quem estava nele vira Gestor com as mesmas abas', function (): void {
+    [$app, $pdo, $admin, $ana] = cenario_http();
+    $csrf = (string) $admin->d['csrf'];
+    req($app, $admin, 'POST', '/equipe', ['csrf' => $csrf, 'nome' => 'Dani', 'email' => 'dani@exemplo.com', 'senha' => 'senhaforte1', 'papel' => 'novo', 'nivel_nome' => 'Designer', 'nivel_abas' => ['rotina', 'designer']]);
+    $id = json_decode((string) $pdo->query("SELECT valor FROM meta WHERE chave='niveis'")->fetchColumn(), true)[0]['id'];
+    eq(403, req($app, $ana, 'POST', "/equipe/niveis/{$id}", ['csrf' => (string) $ana->d['csrf'], 'nome' => 'X'])->status, 'gestor nao mexe');
+    req($app, $admin, 'POST', "/equipe/niveis/{$id}", ['csrf' => $csrf, 'nome' => 'Arte']);
+    eq('Arte', json_decode((string) $pdo->query("SELECT valor FROM meta WHERE chave='niveis'")->fetchColumn(), true)[0]['nome']);
+    ok(str_contains(req($app, $admin, 'GET', '/equipe')->body, '>Arte</span>'), 'cartao com o nome novo');
+    req($app, $admin, 'POST', "/equipe/niveis/{$id}", ['csrf' => $csrf, 'nome' => 'gestor']);
+    eq('Arte', json_decode((string) $pdo->query("SELECT valor FROM meta WHERE chave='niveis'")->fetchColumn(), true)[0]['nome'], 'nome reservado recusado');
+    req($app, $admin, 'POST', "/equipe/niveis/{$id}", ['csrf' => $csrf, 'acao' => 'excluir']);
+    eq([], json_decode((string) $pdo->query("SELECT valor FROM meta WHERE chave='niveis'")->fetchColumn(), true));
+    $d = $pdo->query("SELECT * FROM usuarios WHERE email='dani@exemplo.com'")->fetch();
+    eq([null, 'gestor'], [$d['nivel'], $d['papel']]);
+    eq(['rotina', 'designer'], Auth::abasDe($d), 'continua com as abas');
+});
+
 t('conta: trocar a propria senha exige a senha atual', function (): void {
     [$app, , , $ana] = cenario_http();
     eq(302, req($app, $ana, 'POST', '/conta/senha', ['csrf' => (string) $ana->d['csrf'], 'atual' => 'errada123', 'nova' => 'outrasenha22'])->status);

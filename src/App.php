@@ -761,6 +761,19 @@ final class App
             return Response::redirect('/equipe');
         }
 
+        // renomear ou apagar um nivel de acesso criado (pedido do dono 02/12/2026)
+        if (preg_match('#^/equipe/niveis/(n[0-9a-f]+)$#', $caminho, $m) && $r->metodo === 'POST') {
+            if (($r->post['acao'] ?? '') === 'excluir') {
+                $qtd = $this->n->auth->excluirNivel($m[1]);
+                $this->flash($r, 'ok', 'Nível apagado.' . ($qtd > 0 ? ' ' . $qtd . ' pessoa(s) que estavam nele viraram Gestor e continuam com as mesmas abas.' : ''));
+            } else {
+                $this->n->auth->renomearNivel($m[1], (string) ($r->post['nome'] ?? ''));
+                $this->flash($r, 'ok', 'Nível renomeado.');
+            }
+
+            return Response::redirect('/equipe');
+        }
+
         if (preg_match('#^/equipe/(\d+)/(ativo|senha|editar)$#', $caminho, $m) && $r->metodo === 'POST') {
             $id = (int) $m[1];
 
