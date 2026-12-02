@@ -470,3 +470,18 @@ t('abas editaveis para todos (inclusive as proprias) e aba Visao geral (padrao: 
     req($app, $admin, 'POST', '/equipe/' . $idBia . '/editar', ['csrf' => $csrf, 'nome' => 'Bia', 'email' => 'bia@exemplo.com', 'papel' => 'gestor']);
     eq(null, $pdo->query('SELECT abas FROM usuarios WHERE id = ' . $idBia)->fetchColumn() ?: null);
 });
+
+t('aba Esteira: as duas esteiras numa aba so; quem tem so uma ve so ela; enderecos antigos redirecionam', function (): void {
+    [$app, $pdo, $admin, $ana] = cenario_http();
+    $idAna = (int) $pdo->query("SELECT id FROM usuarios WHERE email = 'ana@exemplo.com'")->fetchColumn();
+    $tudo = req($app, $admin, 'GET', '/esteira')->body;
+    ok(str_contains($tudo, 'href="/esteira?tipo=video"') && str_contains($tudo, 'Social Media'), 'admin ve as duas sub-abas');
+    ok(str_contains(req($app, $admin, 'GET', '/clientes')->body, 'href="/esteira"'), 'menu com Esteira');
+    eq(403, req($app, $ana, 'GET', '/esteira')->status, 'gestor sem as abas de esteira');
+    req($app, $admin, 'POST', '/equipe/' . $idAna . '/editar', ['csrf' => (string) $admin->d['csrf'], 'nome' => 'Ana', 'email' => 'ana@exemplo.com', 'abas_enviado' => '1', 'abas' => ['video_maker']]);
+    $so = req($app, $ana, 'GET', '/esteira', [], ['tipo' => 'social']);
+    eq(200, $so->status);
+    ok(str_contains($so->body, 'data-tipo="video"') && !str_contains($so->body, 'href="/esteira?tipo=social"'), 'so a esteira dela');
+    eq('/esteira?tipo=video', req($app, $ana, 'GET', '/video-maker')->headers['Location'] ?? '');
+    eq('/esteira?tipo=video', req($app, $ana, 'GET', '/')->headers['Location'] ?? '', 'sem Rotina: vai para a esteira');
+});

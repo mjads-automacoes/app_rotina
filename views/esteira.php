@@ -4,13 +4,21 @@ $avisos ??= [];
 $modelos ??= [];
 // Esteira (mapa do dono, 02/12/2026): Social Media (aba Designer) ou Video Maker. O quadro e desenhado pelo esteira.js.
 $admin = $usuario['papel'] === 'admin';
-$titulo = $tipo === 'social' ? 'Designer' : 'Video Maker';
+$titulo = 'Esteira';
+$tipos ??= [$tipo];
 $diaHoje = (int) $hoje->format('N') <= 5 ? Rotina::DIAS[(int) $hoje->format('N') - 1] : '';
 ?>
 <section id="esteira" data-tipo="<?= e($tipo) ?>" data-papel="<?= e((string) $usuario['papel']) ?>" data-eu="<?= (int) $usuario['id'] ?>" data-hoje="<?= e($diaHoje) ?>">
   <header class="pagina-topo">
     <div>
-      <h1><?= e($titulo) ?></h1>
+      <div class="titulo-abas">
+        <h1><?= e($titulo) ?></h1>
+        <?php if (count($tipos) > 1): ?>
+          <nav class="segmentado" aria-label="Esteiras">
+            <?php foreach ($tipos as $t): ?><a class="seg<?= $t === $tipo ? ' is-ativo' : '' ?>" href="/esteira?tipo=<?= e($t) ?>"><?= $t === 'social' ? 'Social Media' : 'Video Maker' ?></a><?php endforeach; ?>
+          </nav>
+        <?php endif; ?>
+      </div>
       <p class="muted"><?= e(Esteira::TIPOS[$tipo]) ?><?= $tipo === 'social' ? ' · cliente novo começa em Re-Branding; toda semana, no dia do cliente, o aprovado volta para "A fazer"' : ' · ao mover para "Gravado" com o link do material, a próxima gravação fica marcada para 30 dias depois, com lembretes no grupo faltando 15, 10 e 5 dias' ?></p>
     </div>
     <div class="topo-acoes">
@@ -30,7 +38,7 @@ $diaHoje = (int) $hoje->format('N') <= 5 ? Rotina::DIAS[(int) $hoje->format('N')
   </header>
 
   <?php if ($admin && $pessoas === []): ?>
-    <div class="aviso aviso-info">Ninguém da equipe tem a aba <strong><?= e($titulo) ?></strong> liberada. Crie a conta do <?= $tipo === 'social' ? 'designer' : 'video maker' ?> na aba Equipe e marque a aba <?= e($titulo) ?> para ela; os clientes passam a ser divididos entre essas pessoas.</div>
+    <div class="aviso aviso-info">Ninguém da equipe tem a aba <strong><?= $tipo === 'social' ? 'Esteira · Social Media' : 'Esteira · Video Maker' ?></strong> liberada. Crie a conta do <?= $tipo === 'social' ? 'designer' : 'video maker' ?> na aba Equipe e marque essa aba para ela; os clientes passam a ser divididos entre essas pessoas.</div>
   <?php endif; ?>
 
   <section class="esteira-hoje cartao" id="esteiraHoje" aria-label="Clientes de hoje"></section>

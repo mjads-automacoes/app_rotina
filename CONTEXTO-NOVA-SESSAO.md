@@ -387,6 +387,12 @@ Quadro de tarefas mais "cara de ClickUp" (02/12/2026): sem o título "Tarefas" e
 (`adicionarNaColuna` em tarefas.js: cria na lista da coluna com o responsável/cliente do filtro e prazo hoje, e move para aquele status);
 o botão "Nova tarefa" do topo só aparece na Lista. **Checklist do dia** numa coluna fixa à esquerda do Quadro (`checklistDoDia` em tarefas.js; dados de `/api/rotina` do gestor do filtro, por turno, caixinha conclui/reabre via `/api/rotina/concluir|reabrir`, contador e barra); os itens de checklist (sem cliente, com turno) saem das colunas do quadro.
 
+Reorganização por área (02/12/2026, pedido do dono: "uma aba para cada situação"): **Rotina abre direto no Quadro** estilo ClickUp
+(o painel `#tarefas`; a tela antiga do dia ficou só em `/#dia`, sem botão; app.js decide pelo hash). **Aba Esteira** única
+(`/esteira?tipo=social|video`; `/designer` e `/video-maker` redirecionam) com sub-abas Social Media | Video Maker conforme as abas
+liberadas (`designer` = "Esteira · Social Media", `video_maker` = "Esteira · Video Maker"); `abaDoCaminho` → 'esteira', liberada se tiver
+uma das duas; o menu mostra "Esteira" se tiver alguma.
+
 ## 11. Pendências e pontos de atenção
 
 ### Perguntas feitas ao dono, ainda sem resposta

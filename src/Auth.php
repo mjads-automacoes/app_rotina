@@ -66,7 +66,7 @@ final class Auth
      * Abas novas (Comercial, Financeiro, Gestao, CS...) entram aqui quando forem criadas.
      */
     public const ABAS = ['visao_geral' => ['Visão geral', '/visao-geral'], 'rotina' => ['Rotina', '/'], 'clientes' => ['Clientes', '/clientes'], 'agentes' => ['Agentes', '/agentes'],
-        'automacoes' => ['Automações', '/automacoes'], 'designer' => ['Designer', '/designer'], 'video_maker' => ['Video Maker', '/video-maker'],
+        'automacoes' => ['Automações', '/automacoes'], 'designer' => ['Esteira · Social Media', '/esteira?tipo=social'], 'video_maker' => ['Esteira · Video Maker', '/esteira?tipo=video'],
         'integracoes' => ['Integrações', '/integracoes'], 'equipe' => ['Equipe', '/equipe']];
     /** Abas que o gestor so ve se o admin liberar (fora do padrao dele). */
     private const ABAS_FORA_DO_PADRAO_GESTOR = ['visao_geral', 'integracoes', 'equipe', 'designer', 'video_maker'];

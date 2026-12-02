@@ -100,7 +100,9 @@ final class App
         $minhas = Auth::abasDe($u);
 
         // tarefas sao usadas pela Rotina e pela ficha do cliente: liberadas se uma das duas estiver
-        $bloqueada = $aba === 'tarefas' ? array_intersect(['rotina', 'clientes'], $minhas) === [] : ($aba !== null && !in_array($aba, $minhas, true));
+        // aba Esteira (02/12/2026): abre para quem tem pelo menos uma das duas esteiras
+        $bloqueada = $aba === 'tarefas' ? array_intersect(['rotina', 'clientes'], $minhas) === []
+            : ($aba === 'esteira' ? array_intersect(['designer', 'video_maker'], $minhas) === [] : ($aba !== null && !in_array($aba, $minhas, true)));
 
         if ($bloqueada) {
             if (!$api && $caminho === '/' && $minhas !== []) {
@@ -255,16 +257,19 @@ final class App
             return Response::redirect('/#tarefas');
         }
 
-        // aba Video Maker = Esteira de Video Maker (colunas editaveis, link da gravacao, proxima em 30 dias, lembretes)
-        if ($caminho === '/video-maker' && $r->metodo === 'GET') {
-            return $this->tela($r, $u, 'esteira', ['tipo' => 'video', 'colunas' => $this->n->esteira->colunas('video'), 'pessoas' => $this->n->esteira->pessoas('video'),
-                'faltando' => $u['papel'] === 'admin' ? $this->n->esteira->faltando('video') : [], 'hoje' => $this->agora(), 'avisos' => $u['papel'] === 'admin' ? $this->n->esteira->avisos() : [], 'modelos' => $this->n->esteira->modelos()]);
+        // aba Esteira (02/12/2026): as duas esteiras numa aba so, com Social Media | Video Maker dentro
+        if ($caminho === '/designer' || $caminho === '/video-maker') {
+            return Response::redirect('/esteira?tipo=' . ($caminho === '/designer' ? 'social' : 'video'));
         }
 
-        // aba Designer = Esteira de Social Media (mapa do dono, 02/12/2026)
-        if ($caminho === '/designer' && $r->metodo === 'GET') {
-            return $this->tela($r, $u, 'esteira', ['tipo' => 'social', 'colunas' => $this->n->esteira->colunas('social'), 'pessoas' => $this->n->esteira->pessoas('social'),
-                'faltando' => $u['papel'] === 'admin' ? $this->n->esteira->faltando('social') : [], 'hoje' => $this->agora()]);
+        if ($caminho === '/esteira' && $r->metodo === 'GET') {
+            $minhas = Auth::abasDe($u);
+            $tipos = array_values(array_filter(['social', 'video'], static fn (string $t): bool => in_array(Esteira::ABA[$t], $minhas, true)));
+            $tipo = in_array($r->query['tipo'] ?? '', $tipos, true) ? (string) $r->query['tipo'] : $tipos[0];
+
+            return $this->tela($r, $u, 'esteira', ['tipo' => $tipo, 'tipos' => $tipos, 'colunas' => $this->n->esteira->colunas($tipo), 'pessoas' => $this->n->esteira->pessoas($tipo),
+                'faltando' => $u['papel'] === 'admin' ? $this->n->esteira->faltando($tipo) : [], 'hoje' => $this->agora(),
+                'avisos' => $u['papel'] === 'admin' && $tipo === 'video' ? $this->n->esteira->avisos() : [], 'modelos' => $this->n->esteira->modelos()]);
         }
 
         // Visao geral (pedido do dono 01/12/2026): quem ve e decidido pelas abas da Equipe
@@ -475,8 +480,9 @@ final class App
             str_starts_with($c, '/agentes') || str_starts_with($c, '/api/pedidos') || str_starts_with($c, '/api/agentes') => 'agentes',
             str_starts_with($c, '/automacoes') || str_starts_with($c, '/api/automacoes') => 'automacoes',
             $c === '/visao-geral' => 'visao_geral',
-            $c === '/designer' || str_starts_with($c, '/api/esteira/social') => 'designer',
-            $c === '/video-maker' || str_starts_with($c, '/api/esteira/video') => 'video_maker',
+            str_starts_with($c, '/api/esteira/social') => 'designer',
+            str_starts_with($c, '/api/esteira/video') => 'video_maker',
+            $c === '/esteira' || $c === '/designer' || $c === '/video-maker' => 'esteira',
             str_starts_with($c, '/integracoes') || str_starts_with($c, '/importar') => 'integracoes',
             $c === '/equipe' || str_starts_with($c, '/equipe/') => 'equipe',
             default => null,

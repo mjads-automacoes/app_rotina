@@ -9,10 +9,8 @@ $menu = [
         'rotina' => ['/', 'Rotina', 'rotina'],
         'clientes' => ['/clientes', 'Clientes', 'clientes'],
         'agentes' => ['/agentes', 'Agentes', 'robo'],
-        // Designer = Esteira de Social Media (mapa do dono, 02/12/2026)
-        'designer' => ['/designer', 'Designer', 'lapis'],
-        // Video Maker = Esteira de Video Maker (mapa do dono, 02/12/2026)
-        'video_maker' => ['/video-maker', 'Video Maker', 'video'],
+        // Esteira (02/12/2026): Social Media e Video Maker numa aba so
+        'esteira' => ['/esteira', 'Esteira', 'lapis'],
     ],
     'Sistema' => [
         'automacoes' => ['/automacoes', 'Automações', 'automacoes'],
@@ -29,7 +27,8 @@ if ($usuario !== null) {
     $liberadas = Auth::abasDe($usuario);
     foreach ($menu as $grupo => $itens) {
         foreach (array_keys($itens) as $chave) {
-            if (isset(Auth::ABAS[$chave]) && !in_array($chave, $liberadas, true)) {
+            $semEsteira = $chave === 'esteira' && array_intersect(['designer', 'video_maker'], $liberadas) === [];
+            if ($semEsteira || (isset(Auth::ABAS[$chave]) && !in_array($chave, $liberadas, true))) {
                 unset($menu[$grupo][$chave]);
             }
         }

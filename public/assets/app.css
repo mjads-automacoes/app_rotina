@@ -1915,3 +1915,5 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .qc-item:hover { background: var(--panel-2); }
 .qc-item input { margin-top: 2px; accent-color: var(--acento); width: 16px; height: 16px; flex: none; }
 .qc-item.is-feito span { color: var(--muted); text-decoration: line-through; }
+/* aba Esteira: sub-abas Social Media | Video Maker sao links (02/12/2026) */
+a.seg { text-decoration: none; display: inline-flex; align-items: center; }
