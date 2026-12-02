@@ -90,6 +90,7 @@ final class App
             $this->n->automacoes->tickSeNecessario($this->agora());
             $this->n->esteira->novoCiclo($this->agora());
             $this->n->esteira->lembretes($this->agora());
+            Clientes::resetAcompanhamento($this->n->pdo, $this->agora());
         } catch (Throwable $e) {
             error_log('[rotina] tick falhou: ' . $e->getMessage());
         }
@@ -257,7 +258,7 @@ final class App
         // aba Video Maker = Esteira de Video Maker (colunas editaveis, link da gravacao, proxima em 30 dias, lembretes)
         if ($caminho === '/video-maker' && $r->metodo === 'GET') {
             return $this->tela($r, $u, 'esteira', ['tipo' => 'video', 'colunas' => $this->n->esteira->colunas('video'), 'pessoas' => $this->n->esteira->pessoas('video'),
-                'faltando' => $u['papel'] === 'admin' ? $this->n->esteira->faltando('video') : [], 'hoje' => $this->agora(), 'avisos' => $u['papel'] === 'admin' ? $this->n->esteira->avisos() : []]);
+                'faltando' => $u['papel'] === 'admin' ? $this->n->esteira->faltando('video') : [], 'hoje' => $this->agora(), 'avisos' => $u['papel'] === 'admin' ? $this->n->esteira->avisos() : [], 'modelos' => $this->n->esteira->modelos()]);
         }
 
         // aba Designer = Esteira de Social Media (mapa do dono, 02/12/2026)
@@ -877,6 +878,12 @@ final class App
         }
 
         // ---- ficha do cliente: salva sozinha a cada mudanca; excluir pela lixeira do topo
+        if ($post && preg_match('#^/api/clientes/(\d+)/acompanhamento$#', $caminho, $m)) {
+            $n->clientes->salvarAcompanhamento($u, (int) $m[1], (string) ($p['campo'] ?? ''), (string) ($p['valor'] ?? ''));
+
+            return $ok();
+        }
+
         if ($post && preg_match('#^/api/clientes/(\d+)(?:/(excluir))?$#', $caminho, $m)) {
             $id = (int) $m[1];
 
@@ -940,6 +947,10 @@ final class App
         }
 
         // ---- esteiras (Designer / Video Maker), 02/12/2026
+        if ($post && $caminho === '/api/esteira/video/modelos') {
+            return $ok(['modelos' => $n->esteira->salvarModelos($u, $p)]);
+        }
+
         if ($post && $caminho === '/api/esteira/video/colunas') {
             return $ok(['colunas' => $n->esteira->salvarColunas($u, 'video', (array) ($p['colunas'] ?? []))]);
         }

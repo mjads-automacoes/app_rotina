@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 25;
+    public const VERSAO = 26;
 
     public static function open(string $caminho): PDO
     {
@@ -151,6 +151,10 @@ final class Db
                 self::v25($pdo);
             }
 
+            if ($atual < 26) {
+                self::v26($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -163,6 +167,18 @@ final class Db
     }
 
     /** v20 (01/12/2026): pedido do dono, uma vez so: todos os clientes em Alerta passam para Ativo. */
+    /** v26 (02/12/2026): acompanhamento do cliente, como os campos da Rotina no ClickUp (alinhamento, otimizacao, site...). */
+    private static function v26(PDO $pdo): void
+    {
+        $tem = array_column($pdo->query('PRAGMA table_info(clientes)')->fetchAll(), 'name');
+
+        foreach (array_keys(Clientes::ACOMPANHAMENTO) as $campo) {
+            if (!in_array('acomp_' . $campo, $tem, true)) {
+                $pdo->exec('ALTER TABLE clientes ADD COLUMN acomp_' . $campo . " TEXT NOT NULL DEFAULT ''");
+            }
+        }
+    }
+
     /** v25 (02/12/2026): fila de avisos para os grupos do WhatsApp (o OpenClaw da chave geral busca pelo MCP e envia). */
     private static function v25(PDO $pdo): void
     {

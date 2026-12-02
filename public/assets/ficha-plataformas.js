@@ -168,4 +168,16 @@
     document.addEventListener("click", (ev) => { if (!paleta.hidden && !caixa.contains(ev.target)) paleta.hidden = true; });
     desenhar();
   });
+  // ---------- acompanhamento (campos da Rotina do ClickUp), salva na hora (02/12/2026) ----------
+  const acomp = document.querySelector("[data-acomp-cliente]");
+  if (acomp) acomp.addEventListener("change", async (ev) => {
+    const sel = ev.target.closest("[data-acomp]");
+    if (!sel) return;
+    ev.stopPropagation();
+    try {
+      await chamar("POST", "/api/clientes/" + acomp.dataset.acompCliente + "/acompanhamento", { campo: sel.dataset.acomp, valor: sel.value }, { silencioso: true });
+      sel.closest(".acomp-campo").dataset.valor = sel.value;
+      toast("Salvo.");
+    } catch (e) { toast(e.message, true); }
+  });
 })();

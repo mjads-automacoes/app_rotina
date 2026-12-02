@@ -122,10 +122,43 @@ final class Esteira
             $c = $this->pdo->prepare('SELECT nome FROM clientes WHERE id = ?');
             $c->execute([$clienteId]);
             $dia = (string) ($this->obter($id)['dia'] ?? '');
-            $this->avisar('entrada:' . $id, $clienteId, '🎬 Cliente novo na esteira de Video Maker: ' . (string) $c->fetchColumn() . ($dia !== '' ? '. Dia na agenda: ' . self::NOME_DIA[$dia] . '.' : '.'));
+            $this->avisar('entrada:' . $id, $clienteId, strtr($this->modelos()['entrada'], ['{cliente}' => (string) $c->fetchColumn(), '{dia}' => $dia !== '' ? self::NOME_DIA[$dia] : 'a definir']));
         }
 
         return $id;
+    }
+
+    /** Textos dos avisos do grupo (o "template a definir" do mapa): o dono edita na aba Video Maker. */
+    public const MODELOS_PADRAO = [
+        'entrada' => '🎬 Cliente novo na esteira de Video Maker: {cliente}. Dia na agenda: {dia}.',
+        'lembrete' => '⏰ Faltam {dias} dias para a próxima captação de {cliente} ({data}).',
+    ];
+
+    public function modelos(): array
+    {
+        $st = $this->pdo->prepare('SELECT valor FROM meta WHERE chave = ?');
+        $st->execute(['aviso_modelos']);
+        $v = json_decode((string) ($st->fetchColumn() ?: ''), true);
+
+        return (is_array($v) ? array_intersect_key($v, self::MODELOS_PADRAO) : []) + self::MODELOS_PADRAO;
+    }
+
+    public function salvarModelos(array $actor, array $d): array
+    {
+        self::exigirAdmin($actor);
+        $novo = [];
+
+        foreach (self::MODELOS_PADRAO as $k => $padrao) {
+            $t = trim((string) ($d[$k] ?? ''));
+            if (mb_strlen($t) > 1000) {
+                throw new InvalidArgumentException('Texto muito longo (máximo 1000 caracteres).');
+            }
+            $novo[$k] = $t === '' ? $padrao : $t;
+        }
+
+        $this->pdo->prepare('INSERT OR REPLACE INTO meta (chave, valor) VALUES (?, ?)')->execute(['aviso_modelos', json_encode($novo, JSON_UNESCAPED_UNICODE)]);
+
+        return $novo;
     }
 
     private const NOME_DIA = ['segunda' => 'segunda-feira', 'terca' => 'terça-feira', 'quarta' => 'quarta-feira', 'quinta' => 'quinta-feira', 'sexta' => 'sexta-feira'];
@@ -217,7 +250,7 @@ final class Esteira
             foreach ([5, 10, 15] as $d) {
                 if ($faltam <= $d && $faltam > 0) {
                     $this->avisar('lembrete:' . $e['id'] . ':' . $e['proxima_data'] . ':' . $d, (int) $e['cliente_id'],
-                        '⏰ Faltam ' . $faltam . ' dias para a próxima captação de ' . $e['nome'] . ' (' . date('d/m', (int) strtotime((string) $e['proxima_data'])) . ').');
+                        strtr($this->modelos()['lembrete'], ['{dias}' => (string) $faltam, '{cliente}' => (string) $e['nome'], '{data}' => date('d/m', (int) strtotime((string) $e['proxima_data']))]));
                     $n += (int) $this->pdo->query('SELECT changes()')->fetchColumn();
                     break;
                 }

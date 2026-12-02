@@ -158,6 +158,12 @@
     ui.fundo.hidden = false;
   });
 
+  const modelos = $("esteiraModelos");
+  if (modelos) modelos.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    try { await chamar("POST", url + "/modelos", { entrada: modelos.entrada.value, lembrete: modelos.lembrete.value }); toast("Textos dos avisos salvos."); } catch (e) { toast(e.message, true); }
+  });
+
   if (ui.pessoa) ui.pessoa.addEventListener("change", carregar);
   const puxar = $("esteiraPuxar");
   if (puxar) puxar.addEventListener("click", async () => {

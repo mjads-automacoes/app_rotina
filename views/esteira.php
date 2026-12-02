@@ -1,6 +1,7 @@
 <?php
-/** @var Request $r @var array $usuario @var string $tipo @var array $colunas @var array $pessoas @var array $faltando @var DateTimeImmutable $hoje @var array $avisos */
+/** @var Request $r @var array $usuario @var string $tipo @var array $colunas @var array $pessoas @var array $faltando @var DateTimeImmutable $hoje @var array $avisos @var array $modelos */
 $avisos ??= [];
+$modelos ??= [];
 // Esteira (mapa do dono, 02/12/2026): Social Media (aba Designer) ou Video Maker. O quadro e desenhado pelo esteira.js.
 $admin = $usuario['papel'] === 'admin';
 $titulo = $tipo === 'social' ? 'Designer' : 'Video Maker';
@@ -41,6 +42,11 @@ $diaHoje = (int) $hoje->format('N') <= 5 ? Rotina::DIAS[(int) $hoje->format('N')
       <summary>Avisos para o grupo do Video Maker <span class="kanban-qtd"><?= count($avisos) ?></span></summary>
       <p class="muted">O OpenClaw da chave geral do Escritório busca estes avisos pelo MCP (ferramenta <code>listar_avisos</code>), manda no grupo e marca como enviados.</p>
       <?php if ($avisos === []): ?><p class="muted">Nenhum aviso esperando envio.</p><?php endif; ?>
+      <form class="esteira-modelos" id="esteiraModelos">
+        <label><span>Texto quando um cliente novo entra (use {cliente} e {dia})</span><textarea name="entrada" rows="2" maxlength="1000"><?= e((string) ($modelos['entrada'] ?? '')) ?></textarea></label>
+        <label><span>Texto dos lembretes de 15, 10 e 5 dias (use {cliente}, {dias} e {data})</span><textarea name="lembrete" rows="2" maxlength="1000"><?= e((string) ($modelos['lembrete'] ?? '')) ?></textarea></label>
+        <button class="btn btn-primario btn-mini" type="submit">Salvar textos</button>
+      </form>
       <ul><?php foreach ($avisos as $a): ?><li><span><?= e($a['texto']) ?></span><small class="muted"><?= e(date('d/m H:i', (int) strtotime((string) $a['criado_em']))) ?></small></li><?php endforeach; ?></ul>
     </details>
   <?php endif; ?>

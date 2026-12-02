@@ -700,6 +700,49 @@ final class Clientes
     }
 
     /** Dados da ficha usados pelos formularios dos agentes (aba Agentes, 27/11/2026). */
+    /**
+     * Acompanhamento do cliente (campos da lista Rotina no ClickUp, 02/12/2026). Otimizacao volta para "Nao feita" toda segunda
+     * e Alinhamento todo dia 1 (o "Reset Semanal" do ClickUp, agora automatico).
+     */
+    public const ACOMPANHAMENTO = [
+        'alinhamento' => ['Alinhamento mensal', ['feita' => 'Feita', 'agendada' => 'Agendada', 'nao_feita' => 'Não feita']],
+        'otimizacao' => ['Otimização da semana', ['feita' => 'Feita', 'aguardando' => 'Aguardando', 'nao_feita' => 'Não feita', 'analisar' => 'Analisar']],
+        'gravacao' => ['Gravação Videomaker', ['nosso' => 'Tem / Nosso', 'terceirizado' => 'Tem / Terceirizado', 'nao_tem' => 'Não tem']],
+        'site' => ['Site', ['tem' => 'Tem', 'nao_tem' => 'Não tem']],
+        'dominio' => ['Domínio de site', ['tem' => 'Tem', 'nao_tem' => 'Não tem']],
+        'traqueamento' => ['Traqueamento do site', ['feito' => 'Feito', 'falta' => 'Falta concluir', 'nao_feito' => 'Não feito', 'sem_site' => 'Não tem site']],
+    ];
+
+    public function salvarAcompanhamento(array $actor, int $id, string $campo, string $valor): void
+    {
+        $this->buscar($actor, $id);
+
+        if (!isset(self::ACOMPANHAMENTO[$campo]) || ($valor !== '' && !isset(self::ACOMPANHAMENTO[$campo][1][$valor]))) {
+            throw new InvalidArgumentException('Opção inválida.');
+        }
+
+        $this->pdo->prepare('UPDATE clientes SET acomp_' . $campo . ' = ?, atualizado_em = ? WHERE id = ?')->execute([$valor, date(DATE_ATOM), $id]);
+    }
+
+    /** Segunda: otimizacao volta para "Nao feita"; dia 1: alinhamento tambem. Uma vez por semana/mes. */
+    public static function resetAcompanhamento(PDO $pdo, DateTimeImmutable $agora): void
+    {
+        $marcas = ['otimizacao' => $agora->format('o-W'), 'alinhamento' => $agora->format('Y-m')];
+        $quando = ['otimizacao' => (int) $agora->format('N') === 1, 'alinhamento' => (int) $agora->format('j') === 1];
+
+        foreach ($marcas as $campo => $marca) {
+            $st = $pdo->prepare('SELECT valor FROM meta WHERE chave = ?');
+            $st->execute(['reset_' . $campo]);
+
+            if (!$quando[$campo] || $st->fetchColumn() === $marca) {
+                continue;
+            }
+
+            $pdo->exec('UPDATE clientes SET acomp_' . $campo . " = 'nao_feita' WHERE acomp_" . $campo . " != ''");
+            $pdo->prepare('INSERT OR REPLACE INTO meta (chave, valor) VALUES (?, ?)')->execute(['reset_' . $campo, $marca]);
+        }
+    }
+
     public const CAMPOS_AGENTES = [
         'meta_conta_id' => 40, 'meta_paginas' => 1000, 'google_ads_id' => 20, 'whatsapp_comercial' => 30,
         'dominio' => 120, 'cores' => 200, 'logo' => 500, 'endereco' => 300, 'horario' => 200,

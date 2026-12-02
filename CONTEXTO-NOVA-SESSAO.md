@@ -375,6 +375,14 @@ pelos entregáveis" não avisa). **Avisos** (v25 `avisos`: chave única, grupo, 
 lê com a ferramenta MCP **`listar_avisos`** e marca com **`marcar_aviso_enviado`** (só a chave do Escritório). Textos provisórios
 (o "template a definir" do mapa). Na aba Video Maker o admin vê a lista "Avisos para o grupo do Video Maker".
 
+Fechamento (02/12/2026): textos dos avisos **editáveis** pelo admin na aba Video Maker (`Esteira::modelos/salvarModelos`,
+`meta aviso_modelos`, `POST /api/esteira/video/modelos`; {cliente} {dia} / {cliente} {dias} {data}). **Acompanhamento** na ficha
+(campos da lista Rotina do ClickUp; v26 colunas `acomp_*`: alinhamento, otimizacao, gravacao, site, dominio, traqueamento;
+`Clientes::ACOMPANHAMENTO`, `salvarAcompanhamento`, `POST /api/clientes/{id}/acompanhamento`, salva na hora via ficha-plataformas.js).
+O "Reset Semanal" do ClickUp virou automático: `Clientes::resetAcompanhamento` (a cada requisição) põe Otimização em "Não feita"
+toda segunda e Alinhamento todo dia 1 (só nos clientes que já têm valor; uma vez por semana/mês, `meta reset_*`).
+Ainda fora do sistema: configurar o OpenClaw para chamar `listar_avisos` de tempos em tempos e mandar no grupo.
+
 ## 11. Pendências e pontos de atenção
 
 ### Perguntas feitas ao dono, ainda sem resposta

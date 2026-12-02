@@ -86,3 +86,28 @@ t('esteira de Video Maker: colunas editaveis; Gravado exige link e marca a proxi
     eq(3, count($mcp(Mcp::ESCRITORIO, 'listar_avisos')['avisos']));
     ok(!empty($mcp('criativos', 'listar_avisos')['isError']), 'agente comum nao tem a ferramenta');
 });
+
+t('acompanhamento do cliente (campos da Rotina do ClickUp): salva por campo; otimizacao zera na segunda e alinhamento no dia 1; textos dos avisos editaveis', function (): void {
+    [$n, $admin, $ana, $beto] = nucleo_teste();
+    $c = $n->clientes->criar($ana, ['nome' => 'Acomp']);
+    $n->clientes->salvarAcompanhamento($ana, $c, 'otimizacao', 'feita');
+    $n->clientes->salvarAcompanhamento($ana, $c, 'alinhamento', 'agendada');
+    lanca(fn () => $n->clientes->salvarAcompanhamento($ana, $c, 'otimizacao', 'talvez'), 'inválida');
+    lanca(fn () => $n->clientes->salvarAcompanhamento($beto, $c, 'site', 'tem'));
+    eq(['feita', 'agendada'], [$n->clientes->buscar($admin, $c)['acomp_otimizacao'], $n->clientes->buscar($admin, $c)['acomp_alinhamento']]);
+    Clientes::resetAcompanhamento($n->pdo, new DateTimeImmutable('2026-12-02'));
+    eq('feita', $n->clientes->buscar($admin, $c)['acomp_otimizacao'], 'quarta nao zera');
+    Clientes::resetAcompanhamento($n->pdo, new DateTimeImmutable('2026-12-07'));
+    eq('nao_feita', $n->clientes->buscar($admin, $c)['acomp_otimizacao'], 'segunda zera a otimizacao');
+    $n->clientes->salvarAcompanhamento($ana, $c, 'otimizacao', 'feita');
+    Clientes::resetAcompanhamento($n->pdo, new DateTimeImmutable('2026-12-07 15:00'));
+    eq('feita', $n->clientes->buscar($admin, $c)['acomp_otimizacao'], 'so uma vez por semana');
+    Clientes::resetAcompanhamento($n->pdo, new DateTimeImmutable('2027-01-01'));
+    eq('nao_feita', $n->clientes->buscar($admin, $c)['acomp_alinhamento'], 'dia 1 zera o alinhamento');
+    // textos dos avisos
+    lanca(fn () => $n->esteira->salvarModelos($ana, []), 'administrador');
+    $n->esteira->salvarModelos($admin, ['entrada' => 'Chegou {cliente} ({dia})!', 'lembrete' => '']);
+    eq(Esteira::MODELOS_PADRAO['lembrete'], $n->esteira->modelos()['lembrete'], 'vazio volta ao padrao');
+    $n->esteira->adicionar('video', $c, true);
+    ok((bool) preg_match('/^Chegou Acomp \((a definir|[a-zç]+-feira)\)!$/u', $n->esteira->avisos()[0]['texto']), 'usa o texto salvo');
+});

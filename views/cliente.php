@@ -153,6 +153,18 @@ $clickup = $c['clickup_dados'] ? (json_decode((string) $c['clickup_dados'], true
   </section>
 
   <div class="coluna">
+    <?php // acompanhamento do cliente, como os campos da Rotina no ClickUp (02/12/2026); salva na hora ?>
+    <section class="cartao acomp" data-acomp-cliente="<?= (int) $c['id'] ?>">
+      <h2>Acompanhamento</h2>
+      <div class="acomp-grade">
+        <?php foreach (Clientes::ACOMPANHAMENTO as $campo => [$rotulo, $opcoes]): $atual = (string) ($c['acomp_' . $campo] ?? ''); ?>
+          <label class="acomp-campo acomp-<?= e($campo) ?>" data-valor="<?= e($atual) ?>"><span><?= e($rotulo) ?></span>
+            <select data-acomp="<?= e($campo) ?>"><option value="">—</option><?php foreach ($opcoes as $v => $t): ?><option value="<?= e($v) ?>"<?= $v === $atual ? ' selected' : '' ?>><?= e($t) ?></option><?php endforeach; ?></select>
+          </label>
+        <?php endforeach; ?>
+      </div>
+      <small class="muted">Otimização volta para "Não feita" toda segunda e Alinhamento todo dia 1, sozinhos.</small>
+    </section>
     <section class="cartao" data-ao-vivo="tarefas">
       <h2>Tarefas deste cliente</h2>
       <form method="post" action="/clientes/<?= (int) $c['id'] ?>/tarefas" class="tarefa-nova">
