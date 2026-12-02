@@ -515,6 +515,7 @@
         ...(lista.length ? lista.map((c) => el("button", { class: "rotina-cliente" + (c.id === state.foco && t === state.turno ? " is-foco" : "") + (c.status_tipo === "fechado" ? " is-concluido" : ""), type: "button", "data-cliente": c.id, "data-turno": t }, [
           el("span", { class: "rotina-alca", title: "Arraste para mudar a ordem ou o período", "aria-hidden": "true" }, [el("i"), el("i"), el("i"), el("i"), el("i"), el("i")]),
           el("span", { class: "rotina-cliente-nome", text: c.cliente_nome || c.titulo }),
+          c.outras > 0 ? el("span", { class: "rotina-cliente-mais", title: "Tarefas deste cliente hoje", text: "+" + c.outras + (c.outras > 1 ? " tarefas" : " tarefa") }) : null,
           // tempo de execucao (do Iniciar ate concluir; em andamento conta ate agora) e "OK" no lugar de "Concluido" (pedido do dono, 24/11/2026)
           c.tempo_seg != null ? el("span", { class: "rotina-cliente-tempo" + (c.status_tipo === "fechado" ? " is-ok" : ""), title: c.status_tipo === "fechado" ? "Tempo de execução" : "Em execução há", text: "⏱ " + duracao(c.tempo_seg) }) : null,
           el("span", { class: "rotina-cliente-status" }, [el("i", { class: "ponto", cor: c.status_tipo === "fechado" ? "var(--verde)" : c.status_tipo === "andamento" ? "var(--acento-2)" : "var(--muted)" }), el("span", { text: c.status_tipo === "fechado" ? "OK" : STATUS[c.status_tipo] })]),

@@ -61,6 +61,7 @@ final class Rotina
             $fim[$cli . '|' . $prazo] = (string) $quando;
         }
 
+        $posCliente = [];
         foreach ($tarefas as $t) {
             // cliente desligado da operacao sai de qualquer rotina (pedido do dono 01/12/2026)
             if ($t['turno'] === null || !isset($dias[$t['prazo']]) || ($t['cliente_id'] !== null && ($clientes[$t['cliente_id']]['status'] ?? '') === 'desligado')) {
@@ -94,6 +95,32 @@ final class Rotina
                 if ($ate) {
                     $item['tempo_seg'] = max(0, (int) strtotime((string) $ate) - (int) strtotime((string) $inicio));
                 }
+            }
+
+            // cada cliente aparece uma vez por turno em "Clientes do dia" (02/12/2026); as outras tarefas dele ficam em
+            // "Tarefas do cliente". A principal e a "Revisar Cliente" (se houver); senao, a primeira.
+            if ($t['cliente_id'] !== null) {
+                $chave = $t['prazo'] . '|' . $t['turno'] . '|' . $t['cliente_id'];
+                $revisar = (bool) preg_match('/^\s*revisar cliente/i', (string) $t['titulo']);
+
+                if (isset($posCliente[$chave])) {
+                    [$pos, $eraRevisar] = $posCliente[$chave];
+                    $lista = &$dias[$t['prazo']]['turnos'][$t['turno']]['clientes'];
+                    $lista[$pos]['outras'] = ($lista[$pos]['outras'] ?? 0) + 1;
+
+                    if ($revisar && !$eraRevisar) {
+                        $item['outras'] = $lista[$pos]['outras'];
+                        $lista[$pos] = $item;
+                        $posCliente[$chave] = [$pos, true];
+                    }
+                    unset($lista);
+                    $dias[$t['prazo']]['total']++;
+                    $dias[$t['prazo']]['feitas'] += $item['status_tipo'] === 'fechado' ? 1 : 0;
+                    continue;
+                }
+
+                $item['outras'] = 0;
+                $posCliente[$chave] = [count($dias[$t['prazo']]['turnos'][$t['turno']]['clientes']), $revisar];
             }
 
             $dias[$t['prazo']]['turnos'][$t['turno']][$t['cliente_id'] === null ? 'checklist' : 'clientes'][] = $item;

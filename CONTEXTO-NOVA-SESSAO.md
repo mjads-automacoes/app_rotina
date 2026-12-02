@@ -349,7 +349,9 @@ RESOLVER ACESSOS, PREPARAR KICKOFF, SOLICITAR CRIATIVO, ANALISAR CLIENTE (+ SOLI
 com o nome do cliente em maiúsculas. Guarda `meta onboarding:{id}` (feito_em, entregavel, esteira_social, esteira_video, concluido_em).
 `Tarefas::mover` → `Onboarding::aoConcluirTarefa`: concluída a última, o cliente ganha o dia mais vazio do gestor (`Clientes::diaMaisVazio`)
 se não tinha e sai de Novo para Ativo. Na Rotina, as tarefas SOLICITAR CRIATIVO/SITE têm "Abrir ficha" → `/agentes/novo?agente=criativos|dev_sites&cliente=`.
-Falta da Parte 1: a nova tela da Rotina do gestor (Kanban/Lista de fases + tarefas); hoje "Clientes do dia" repete o cliente uma vez por tarefa.
+Parte 1B (02/12/2026): "Clientes do dia" mostra o cliente **uma vez por turno** (`Rotina::dia`, `$posCliente`): a principal é a
+"Revisar Cliente" (se houver), as outras viram `outras` → selo "+N tarefas"; o progresso continua contando todas.
+Falta da Parte 1: a nova tela da Rotina do gestor em Kanban/Lista (fases do cliente + tarefas por status).
 
 ## 11. Pendências e pontos de atenção
 

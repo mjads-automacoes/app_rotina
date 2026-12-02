@@ -175,3 +175,15 @@ t('migracao v22: clientes sem responsavel vao para "Desligado da operacao"', fun
     $m->invoke(null, $pdo);
     eq(['ativo', 'desligado'], $pdo->query('SELECT status FROM clientes ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
 });
+
+t('clientes do dia: o cliente aparece uma vez por turno; a "Revisar Cliente" e a principal e as outras viram "+N"', function (): void {
+    [$n, $admin, $ana, , $ids] = cenario_dia();
+    foreach (['RESOLVER ACESSOS - BILL', 'PREPARAR KICKOFF - BILL'] as $tit) {
+        $n->tarefas->criar($admin, ['lista_id' => 1, 'titulo' => $tit, 'cliente_id' => $ids['bill'], 'responsavel_id' => $ana['id'], 'prazo' => '2026-11-09', 'turno' => 'manha']);
+    }
+    $d = $n->rotina->dia($ana, '2026-11-09')['semana']['2026-11-09'];
+    $manha = $d['turnos']['manha']['clientes'];
+    eq(['Revisar Cliente - BILL BORRACHA'], array_column($manha, 'titulo'), 'uma linha so, a Revisar');
+    eq(2, $manha[0]['outras']);
+    eq(2 + 9 + 2, $d['total'], 'o progresso conta todas as tarefas');
+});
