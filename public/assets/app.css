@@ -2011,3 +2011,10 @@ html:has(#rotina)::-webkit-scrollbar, body:has(#rotina)::-webkit-scrollbar, #rot
 .agente-card .agente-numeros a { align-content: center; gap: 4px; padding: 8px 2px; }
 .agente-card .agente-numeros a span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.64rem; }
 .agente-card .agente-pedir { align-self: end; }
+.historico-filtro { margin: -4px 0 14px; color: var(--muted); font-size: 0.88rem; }
+/* navegador sem subgrid: os cartoes ficam com a mesma altura e o botao no fim */
+@supports not (grid-template-rows: subgrid) {
+  .agente-card { grid-row: auto; display: flex; flex-direction: column; }
+  .agente-card .agente-funcao { min-height: 2.5em; display: flex; align-items: flex-end; }
+  .agente-card .agente-fala { flex: 1; }
+}

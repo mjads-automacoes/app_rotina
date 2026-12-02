@@ -46,14 +46,10 @@ $linkGrupo = static function (string $g) use ($filtros): string {
     <a href="<?= e($linkGrupo($g)) ?>" class="<?= $grupoAtual === $g ? 'is-ativo' : '' ?>"><?= e($nomeG) ?> <span><?= (int) $porGrupo[$g] ?></span></a>
   <?php endforeach; ?>
 </nav>
-<form method="get" action="/agentes#historico" class="filtros-barra agentes-filtros">
-  <?php if ($grupoAtual !== ''): ?><input type="hidden" name="grupo" value="<?= e($grupoAtual) ?>"><?php endif; ?>
-  <select name="agente" aria-label="Agente"><option value="">Todos os agentes</option><?php foreach ($esquema['agents'] as $chave => $a): ?><option value="<?= e($chave) ?>" <?= $sel('agente', $chave) ?>><?= e((string) $a['label']) ?></option><?php endforeach; ?></select>
-    <select name="cliente_id" aria-label="Cliente"><option value="">Todos os clientes</option><?php foreach ($clientes as $c): ?><option value="<?= (int) $c['id'] ?>" <?= $sel('cliente_id', (string) $c['id']) ?>><?= e((string) $c['nome']) ?></option><?php endforeach; ?></select>
-  <select name="status" aria-label="Status"><option value="">Todos os status</option><?php foreach (Pedidos::STATUS as $chave => $nome): ?><option value="<?= e($chave) ?>" <?= $sel('status', $chave) ?>><?= e($nome) ?></option><?php endforeach; ?></select>
-  <select name="origem" aria-label="Origem"><option value="">Rotina e WhatsApp</option><option value="rotina" <?= $sel('origem', 'rotina') ?>>Feitos pela Rotina</option><option value="whatsapp" <?= $sel('origem', 'whatsapp') ?>>Vindos do WhatsApp</option></select>
-  <button class="btn btn-contorno" type="submit">Filtrar</button>
-</form>
+<?php // filtros de agente, cliente, status e origem tirados (pedido do dono 02/12/2026); ficam as abas acima e os numeros dos cartoes ?>
+<?php if (($filtros['agente'] ?? '') !== '' && isset($esquema['agents'][$filtros['agente']])): ?>
+  <p class="historico-filtro">Só os pedidos de <strong><?= e((string) $esquema['agents'][$filtros['agente']]['label']) ?></strong> · <a href="<?= e('/agentes' . ($grupoAtual !== '' ? '?grupo=' . rawurlencode($grupoAtual) : '') . '#historico') ?>">ver de todos os agentes</a></p>
+<?php endif; ?>
 
 <?php if ($pedidos === []): ?>
   <p class="historico-vazio">Nenhum pedido aqui ainda. Os pedidos feitos pela Rotina e os que o OpenClaw registrar a partir do WhatsApp aparecem nesta lista.</p>
