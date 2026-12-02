@@ -312,6 +312,37 @@ Tema escuro (padrão) e claro, com botão no menu; segue o sistema na primeira v
 13. Checklist: título "Check List do Dia", tudo à mostra, separado em Manhã e Tarde. Removidos os botões de filtro de turno.
 14. Login trocado para `admin` / `1`: o campo passou a aceitar login simples e a senha mínima virou configurável (padrão 1).
 
+## 10b. PROJETO EM ANDAMENTO (02/12/2026): esteiras Designer/Video Maker e nova Rotina do gestor
+
+Origem: mapa mental do dono (MindMeister 4128763064, lido via `app/api/maps/content.json` com Playwright). Fluxo:
+formulário do cliente → Comercial (vai ao ClickUp) → contrato assinado → Onboarding (1ª reunião) → **Onboarding feito** →
+cliente entra na rotina do gestor com dados e entregáveis → **a depender do entregável** (todos têm Tráfego):
+- todos: tarefas 1. Resolver acessos 2. Preparar kickoff 3. Solicitar criativo 4. Criar task padrão "Analisar cliente";
+- "Completo" ou contém "LP": + 5. Solicitar site;
+- "Completo" ou contém "Social Media": entra na **Esteira de Social Media** (cliente novo começa em Re-Branding, que some após a 1ª conclusão);
+- contém "Video Maker": entra na **Esteira de Video Maker** e o Agente Diretor manda mensagem (template a definir) no grupo de Video Maker;
+- concluído → gestor: cliente ganha dia e turno na rotina dele; Designer: ganha um dia na rotina do designer;
+  Video Maker: ganha um dia na agenda; ao concluir a gravação e anexar o link na esteira, ganha próxima data 30 dias depois
+  (horário a definir) e lembretes no grupo faltando 15, 10 e 5 dias.
+
+Respostas do dono (02/12/2026):
+- Designer e Video Maker são **pessoas com login** (conta na Equipe, abas liberadas por pessoa).
+- As tarefas do onboarding nascem num **botão "Onboarding feito"** na ficha (mudar situação não cria nada).
+- Avisos do grupo do Video Maker saem **pelo OpenClaw da chave geral do Escritório** (fila de avisos lida pelo MCP; template depois).
+- Na rotina do gestor, a coluna/tarefa de criativo **abre a ficha de pedido** (mesmo formulário da aba Agentes, já preenchido com a ficha)
+  e envia ao agente responsável: **Criativo → agente "criativos"; Site → "dev_sites"**.
+- Esteira de Social Media: colunas **Re-Branding → A fazer → Feito → Alteração → Aprovado** (Re-Branding some após a 1ª conclusão);
+  cliente aparece **1 dia por semana** na rotina do designer (dia mais vazio).
+- Esteira de Video Maker: **A agendar → Gravação marcada → Gravado (link do material) → Em edição → Entregue**, colunas **totalmente editáveis**;
+  ao marcar Gravado com link, próxima gravação em 30 dias.
+- Nova Rotina do gestor **igual ao ClickUp, otimizada**: Kanban/Lista com as fases do cliente (no ClickUp: cliente novo, clientes ativos,
+  clientes sem resposta, clientes em churn, kickoff pendente, resolver acessos, alinhamento mensal, cliente encerrado) e as tarefas
+  (a fazer, em execução, aguardando cliente, complete) + checklist 08h/13h/17h ("rotina gestor"). Campos da lista Rotina no ClickUp:
+  Plataforma, Gravação Videomaker (Tem/Nosso, Tem/Terceirizado, Não tem), Alinhamento (Feita/Agendada/Não feita), Otimização
+  (Feita/Aguardando/Não feita/Analisar), Site, Domínio de site, Traqueamento do site, Investimento, Observação, botão "Reset Semanal".
+- Entrega **por partes, cada uma no ar**: 1) nova Rotina do gestor + botão Onboarding feito com as tarefas automáticas;
+  2) aba Designer (Esteira SM); 3) aba Video Maker com lembretes; 4) avisos pelo OpenClaw.
+
 ## 11. Pendências e pontos de atenção
 
 ### Perguntas feitas ao dono, ainda sem resposta
