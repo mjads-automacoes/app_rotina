@@ -55,7 +55,7 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 
     // ---- login
-    await ir('/');
+    await ir('/?r=' + Date.now() + '#dia');
     assert.equal(await ev('location.pathname'), '/login', 'sem sessao cai no login');
     await ev("(() => { const c = document.querySelector('form [name=email]'); c.focus(); c.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); })()");
     assert.equal(await ev("!document.querySelector('.emoji-botao') || document.querySelector('.emoji-botao').hidden"), true, 'sem emoji na tela de login');
@@ -64,6 +64,10 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     assert.ok(await esperar("location.pathname === '/'"), 'entrou');
     assert.ok(await esperar("!!document.querySelector('.menu .marca')"), 'menu carregou');
     assert.equal(await texto('.menu .marca'), 'RRotina', 'nome do produto (logo + nome) vem da configuracao');
+    // a Rotina abre no Quadro (02/12/2026); a tela antiga do dia (testada abaixo) fica em /#dia
+    assert.ok(await esperar("!document.getElementById('tarefas').hidden && document.getElementById('painelRotina').hidden"), 'Rotina abre no Quadro');
+    await ir('/?r=' + Date.now() + '#dia');
+    await ev("location.reload()"); await sleep(600); await esperar("document.readyState === 'complete'");
 
     await ev("window.localStorage.setItem('rotina_tema', 'escuro')");
     await tema('escuro');
@@ -113,7 +117,7 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     await clicar('[data-cab="cor"][data-cor="rosa"]');
     assert.ok(await esperar("(() => { const h = document.querySelector('#rotinaClientes .rotina-cabecalho'); return h.textContent.includes('Meus clientes') && rotinaClientes.classList.contains('cor-rosa') && [...rotinaClientes.querySelectorAll('.rotina-grupo-topo')].every(g => getComputedStyle(g).borderLeftColor === 'rgb(236, 72, 153)'); })()"), 'nome e cor mudam, e os cabecalhos de turno acompanham');
     await sleep(500);
-    await ir('/');
+    await ir('/?r=' + Date.now() + '#dia');
     assert.ok(await esperar("(() => { const h = document.querySelector('#rotinaClientes .rotina-cabecalho'); return h && h.textContent.includes('Meus clientes') && rotinaClientes.classList.contains('cor-rosa'); })()"), 'cabecalho continua depois de recarregar');
     assert.equal(await ev("getComputedStyle(document.querySelector('#rotinaChecklist .rotina-cabecalho h3'), '::before').display"), 'none', 'sem a barrinha antes do titulo');
     await clicar('[data-cab="menu"][data-bloco="foco"]');
@@ -190,7 +194,7 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     await clicar('#rotinaChecklist .check-da-vez .rotina-concluir');
     assert.ok(await esperar(`document.querySelector('#rotinaChecklist .check-da-vez .rotina-item-texto').textContent === ${JSON.stringify(previa)} && document.querySelector('#rotinaChecklist .contagem').textContent.startsWith('1 de')`), 'concluir esconde o feito e passa para o proximo');
     await sleep(700);
-    await ir('/');
+    await ir('/?r=' + Date.now() + '#dia');
     assert.ok(await esperar("document.querySelector('#rotinaDias strong') && document.querySelector('#rotinaChecklist .contagem')"));
     assert.ok((await texto('#rotinaChecklist .contagem')).startsWith('1 de'), 'o check sobrevive ao recarregar');
     // lapis: renomeia o item
@@ -213,7 +217,7 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     assert.ok(await esperar(`document.querySelectorAll('#rotinaChecklist .rotina-item').length > ${itensAntes} && document.getElementById('rotinaChecklist').textContent.includes('Item novo do teste')`), 'Add + cria item no checklist');
     assert.ok(await ev("[...document.querySelectorAll('#rotinaChecklist .rotina-subtitulo')].some(x => x.textContent === 'Fechamento')"), 'checklist mostra o Fechamento');
     await sleep(700);
-    await ir('/');
+    await ir('/?r=' + Date.now() + '#dia');
     await esperar("!!document.querySelector('[data-check=ver-todos]')");
     await clicar('[data-check="ver-todos"]');
     assert.ok(await esperar("document.getElementById('rotinaChecklist').textContent.includes('Item renomeado') && document.getElementById('rotinaChecklist').textContent.includes('Item novo do teste')"), 'nome e item novo continuam depois de recarregar');
@@ -226,7 +230,7 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     await clicar('[data-confirmar-ok]');
     assert.ok(await esperar(`document.querySelectorAll('#rotinaChecklist .rotina-item').length === ${itensAntesExcluir} - 1 && !document.getElementById('rotinaChecklist').textContent.includes('Item novo do teste')`), 'Excluir tira o item');
     await sleep(600);
-    await ir('/');
+    await ir('/?r=' + Date.now() + '#dia');
     assert.ok(await esperar("!!document.querySelector('#rotinaChecklist .rotina-item') && !document.getElementById('rotinaChecklist').textContent.includes('Item novo do teste')"), 'item excluido nao volta ao recarregar');
     await tema('claro');
     await shot('2-rotina-claro.png');
@@ -430,7 +434,7 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
 
     // ---- Tema: escolha fica salva (parte do escuro: o navegador pode abrir claro, conforme o sistema)
     await ev("window.localStorage.setItem('rotina_tema', 'escuro')");
-    await ir('/');
+    await ir('/?r=' + Date.now() + '#dia');
     assert.equal(await ev('document.documentElement.dataset.tema'), 'escuro', 'tema escolhido anteriormente e respeitado ao abrir');
     await clicar('.menu [data-theme-toggle]');
     assert.equal(await ev('document.documentElement.dataset.tema'), 'neon', 'trocou para o neon');
@@ -443,7 +447,7 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
 
     // ---- celular
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 2, mobile: true });
-    await ir('/');
+    await ir('/?r=' + Date.now() + '#dia');
     assert.ok(await esperar("document.querySelector('#rotinaDias strong')"));
     assert.ok(await ev('document.documentElement.scrollWidth <= window.innerWidth + 1'), 'sem rolagem horizontal no celular');
     await shot('12-rotina-celular.png');

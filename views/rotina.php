@@ -1,6 +1,6 @@
 <?php /** @var Request $r @var array $usuario @var array $gestores @var DateTimeImmutable $hoje */ ?>
 <section id="rotina" data-papel="<?= e((string) $usuario['papel']) ?>" data-eu="<?= (int) $usuario['id'] ?>" data-hoje="<?= e($hoje->format('Y-m-d')) ?>" data-hora="<?= e($hoje->format('G')) ?>">
-<div id="painelRotina">
+<div id="painelRotina" hidden>
   <header class="pagina-topo">
     <div class="titulo-abas">
       <h1>Rotina</h1>
@@ -12,11 +12,7 @@
           <?php endforeach; ?>
         </select>
       <?php endif; ?>
-      <?php // nova Rotina (02/12/2026): a vista Quadro e Lista das tarefas (estilo ClickUp) fica a um clique ?>
-      <div class="segmentado rotina-secoes" role="tablist" aria-label="Seção">
-        <button type="button" class="seg is-ativo" data-aba="rotina" role="tab" title="Rotina do dia">Dia</button>
-        <button type="button" class="seg" data-aba="tarefas" role="tab" title="Quadro e Lista das tarefas">Quadro</button>
-      </div>
+      
     </div>
     <div class="rotina-controles">
       <div class="rotina-data" id="rotinaDias" aria-label="Dia"></div>
@@ -33,7 +29,7 @@
   </div>
 </div>
 
-<div id="tarefas" hidden>
+<div id="tarefas">
   <header class="pagina-topo">
     <?php // titulo "Tarefas" e "Rotina do dia | Quadro e Lista" sairam (pedido do dono 02/12/2026); volta ao Dia pelo menu Rotina ?>
     <div class="topo-acoes">

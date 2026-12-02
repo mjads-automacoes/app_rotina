@@ -228,11 +228,14 @@
     const mostrar = (aba) => {
       painelRotina.hidden = aba === "tarefas";
       painelTarefas.hidden = aba !== "tarefas";
-      try { history.replaceState(null, "", aba === "tarefas" ? "#tarefas" : location.pathname + location.search); } catch (e) { /* sem historico */ }
+      try { history.replaceState(null, "", location.pathname + location.search + (aba === "tarefas" ? "" : "#dia")); } catch (e) { /* sem historico */ }
     };
     document.querySelectorAll("[data-aba]").forEach((b) => b.addEventListener("click", () => mostrar(b.dataset.aba)));
-    window.addEventListener("hashchange", () => mostrar(location.hash === "#tarefas" ? "tarefas" : "rotina"));
-    if (location.hash === "#tarefas") mostrar("tarefas");
+    // a Rotina agora e so o Quadro estilo ClickUp (pedido do dono 02/12/2026); a tela antiga do dia so abre por /#dia
+    const qual = () => (location.hash === "#dia" ? "rotina" : "tarefas");
+    window.addEventListener("hashchange", () => mostrar(qual()));
+    painelRotina.hidden = qual() !== "rotina";
+    painelTarefas.hidden = qual() !== "tarefas";
   })();
 
   // ---- CNPJ: formata enquanto digita (00.000.000/0000-00)
