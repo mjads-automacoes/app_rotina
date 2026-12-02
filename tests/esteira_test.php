@@ -14,20 +14,20 @@ t('esteira de Social Media: onboarding de cliente com Social Media entra em Re-B
     $n->onboarding->concluir($ana, $c, new DateTimeImmutable('2026-12-02 09:00'));
     $cartoes = $n->esteira->cartoes($admin, 'social');
     eq(1, count($cartoes));
-    eq(['rebranding', true, (int) $dsg['id'], 'segunda'], [$cartoes[0]['coluna'], $cartoes[0]['rebranding'], $cartoes[0]['responsavel_id'], $cartoes[0]['dia']]);
+    eq(['a_produzir', true, (int) $dsg['id'], 'segunda'], [$cartoes[0]['coluna'], $cartoes[0]['rebranding'], $cartoes[0]['responsavel_id'], $cartoes[0]['dia']], 'comeca em A produzir com o selo Re-Branding');
     // o designer so ve/mexe nos dele; outro gestor nao mexe
     eq(1, count($n->esteira->cartoes($dsg, 'social')));
     $id = $cartoes[0]['id'];
-    $n->esteira->mover($dsg, $id, 'feito');
+    $n->esteira->mover($dsg, $id, 'em_producao');
     lanca(fn () => $n->esteira->mover($dsg, $id, 'nao_existe'), 'Coluna');
-    $n->esteira->mover($dsg, $id, 'aprovado');
+    $n->esteira->mover($dsg, $id, 'publicado');
     $e = $n->esteira->cartoes($admin, 'social')[0];
-    eq(['aprovado', false], [$e['coluna'], $e['rebranding']], 'Re-Branding some apos a primeira aprovacao');
+    eq(['publicado', false], [$e['coluna'], $e['rebranding']], 'Re-Branding some no primeiro Publicado');
     // novo ciclo: na proxima segunda (dia do cliente) volta para "A fazer"
     $n->pdo->exec("UPDATE esteira SET aprovado_em = '2026-12-02T10:00:00-03:00'");
     eq(0, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-03 06:00')), 'quarta nao e o dia dele');
     eq(1, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-07 06:00')));
-    eq('a_fazer', $n->esteira->cartoes($admin, 'social')[0]['coluna']);
+    eq('a_produzir', $n->esteira->cartoes($admin, 'social')[0]['coluna'], 'post da semana seguinte volta para A produzir');
     // editar: dia, link
     $n->esteira->editar($dsg, $id, ['dia' => 'quarta', 'link' => 'https://exemplo.com/artes']);
     eq(['quarta', 'https://exemplo.com/artes'], [$n->esteira->cartoes($admin, 'social')[0]['dia'], $n->esteira->cartoes($admin, 'social')[0]['link']]);
@@ -39,7 +39,7 @@ t('esteira de Social Media: onboarding de cliente com Social Media entra em Re-B
     lanca(fn () => $n->esteira->puxarPelosEntregaveis($ana, 'social'), 'administrador');
     eq(1, $n->esteira->puxarPelosEntregaveis($admin, 'social'));
     $velhoCartao = array_column($n->esteira->cartoes($admin, 'social'), null, 'cliente_id')[$velho];
-    eq(['a_fazer', false], [$velhoCartao['coluna'], $velhoCartao['rebranding']]);
+    eq(['a_produzir', false], [$velhoCartao['coluna'], $velhoCartao['rebranding']]);
 });
 
 t('esteira de Video Maker: colunas editaveis; Gravado exige link e marca a proxima em 30 dias; lembretes 15/10/5 e avisos para o OpenClaw', function (): void {
@@ -56,7 +56,7 @@ t('esteira de Video Maker: colunas editaveis; Gravado exige link e marca a proxi
     ok(str_contains($avisos[0]['texto'], 'Oficina Video'), 'aviso de entrada para o grupo');
     // colunas editaveis
     lanca(fn () => $n->esteira->salvarColunas($ana, 'video', []), 'administrador');
-    lanca(fn () => $n->esteira->salvarColunas($admin, 'social', [['nome' => 'x'], ['nome' => 'y']]), 'Video Maker');
+    lanca(fn () => $n->esteira->salvarColunas($admin, 'social', [['nome' => 'x'], ['nome' => 'y']]), 'tem clientes');
     $cols = $n->esteira->colunas('video');
     $cols[2]['nome'] = 'Captado';
     $cols[] = ['id' => '', 'nome' => 'Postado', 'cor' => '#123456'];

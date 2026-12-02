@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 28;
+    public const VERSAO = 29;
 
     public static function open(string $caminho): PDO
     {
@@ -163,6 +163,10 @@ final class Db
                 self::v28($pdo);
             }
 
+            if ($atual < 29) {
+                self::v29($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -175,6 +179,16 @@ final class Db
     }
 
     /** v20 (01/12/2026): pedido do dono, uma vez so: todos os clientes em Alerta passam para Ativo. */
+    /** v29 (02/12/2026): Esteira de Social Media com as etapas do ClickUp; os cartoes vao para a etapa equivalente. */
+    private static function v29(PDO $pdo): void
+    {
+        foreach (['rebranding' => 'a_produzir', 'a_fazer' => 'a_produzir', 'feito' => 'aprovacao', 'alteracao' => 'ajuste', 'aprovado' => 'publicado'] as $de => $para) {
+            $pdo->prepare("UPDATE esteira SET coluna = ? WHERE tipo = 'social' AND coluna = ?")->execute([$para, $de]);
+        }
+
+        $pdo->exec("DELETE FROM meta WHERE chave = 'esteira_colunas:social'");
+    }
+
     /** v28 (02/12/2026, pedido do dono): coluna que so aparece no Quadro quando tem tarefa (Kickoff pendente e Resolver acessos). */
     private static function v28(PDO $pdo): void
     {

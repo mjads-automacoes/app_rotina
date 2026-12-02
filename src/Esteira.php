@@ -15,11 +15,16 @@ final class Esteira
     public const ABA = ['social' => 'designer', 'video' => 'video_maker'];
     private const COLUNAS_PADRAO = [
         'social' => [
-            ['id' => 'rebranding', 'nome' => 'Re-Branding', 'cor' => '#9b59b6'],
-            ['id' => 'a_fazer', 'nome' => 'A fazer', 'cor' => '#8f99a3'],
-            ['id' => 'feito', 'nome' => 'Feito', 'cor' => '#3b82f6'],
-            ['id' => 'alteracao', 'nome' => 'Alteração', 'cor' => '#f5a524'],
-            ['id' => 'aprovado', 'nome' => 'Aprovado', 'cor' => '#2ecc71'],
+            // igual ao "Kanban · Social Media" do ClickUp (campo "Etapa social"), pedido do dono 02/12/2026
+            ['id' => 'a_produzir', 'nome' => 'A produzir', 'cor' => '#b6b6ff'],
+            ['id' => 'em_producao', 'nome' => 'Em produção', 'cor' => '#edadc8'],
+            ['id' => 'falta_dado', 'nome' => 'Falta dado', 'cor' => '#cecece'],
+            ['id' => 'aprovacao', 'nome' => 'Aprovação do designer', 'cor' => '#aec0f5'],
+            ['id' => 'com_cliente', 'nome' => 'Com o cliente', 'cor' => '#96c7f2'],
+            ['id' => 'ajuste', 'nome' => 'Ajuste', 'cor' => '#92ceac'],
+            ['id' => 'agendado', 'nome' => 'Agendado', 'cor' => '#646464'],
+            ['id' => 'publicado', 'nome' => 'Publicado', 'cor' => '#2ecc71'],
+            ['id' => 'cancelado', 'nome' => 'Cancelado', 'cor' => '#6647f0'],
         ],
         'video' => [
             ['id' => 'a_agendar', 'nome' => 'A agendar', 'cor' => '#8f99a3'],
@@ -109,7 +114,8 @@ final class Esteira
         }
 
         $responsavel ??= $this->menosOcupado($tipo);
-        $coluna = $tipo === 'social' ? ($novo ? 'rebranding' : 'a_fazer') : $this->colunas($tipo)[0]['id'];
+        // Social Media: sempre comeca em "A produzir"; cliente novo leva o selo Re-Branding ate o 1o "Publicado"
+        $coluna = $this->colunas($tipo)[0]['id'];
         $agora = date(DATE_ATOM);
         $this->pdo->prepare('INSERT INTO esteira (tipo, cliente_id, coluna, responsavel_id, dia, rebranding, link, observacao, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, \'\', \'\', ?, ?)')
             ->execute([$tipo, $clienteId, $coluna, $responsavel, $responsavel !== null ? $this->diaMaisVazio($tipo, $responsavel) : '', $tipo === 'social' && $novo ? 1 : 0, $agora, $agora]);
@@ -171,9 +177,7 @@ final class Esteira
     {
         self::exigirAdmin($actor);
 
-        if (self::tipo($tipo) !== 'video') {
-            throw new InvalidArgumentException('Só as colunas do Video Maker são editáveis.');
-        }
+        self::tipo($tipo);
 
         $atuais = array_column($this->colunas($tipo), null, 'id');
         $nova = [];
@@ -308,7 +312,7 @@ final class Esteira
             $this->pdo->prepare('UPDATE esteira SET proxima_data = ? WHERE id = ?')->execute([(new DateTimeImmutable('today'))->modify('+30 days')->format('Y-m-d'), $id]);
         }
 
-        $aprovado = $e['tipo'] === 'social' && $coluna === 'aprovado';
+        $aprovado = $e['tipo'] === 'social' && $coluna === 'publicado';
         $this->pdo->prepare('UPDATE esteira SET coluna = ?, rebranding = CASE WHEN ? THEN 0 ELSE rebranding END, aprovado_em = CASE WHEN ? THEN ? ELSE aprovado_em END, atualizado_em = ? WHERE id = ?')
             ->execute([$coluna, $aprovado ? 1 : 0, $aprovado ? 1 : 0, date(DATE_ATOM), date(DATE_ATOM), $id]);
     }
@@ -370,8 +374,9 @@ final class Esteira
             return 0;
         }
 
-        $st = $this->pdo->prepare("UPDATE esteira SET coluna = 'a_fazer', atualizado_em = ? WHERE tipo = 'social' AND coluna = 'aprovado' AND dia = ? AND (aprovado_em IS NULL OR substr(aprovado_em, 1, 10) < ?)");
-        $st->execute([date(DATE_ATOM), Rotina::DIAS[$n - 1], $agora->format('Y-m-d')]);
+        // o post da semana: no dia do cliente, o publicado da semana passada volta para a primeira coluna
+        $st = $this->pdo->prepare("UPDATE esteira SET coluna = ?, link = '', atualizado_em = ? WHERE tipo = 'social' AND coluna = 'publicado' AND dia = ? AND (aprovado_em IS NULL OR substr(aprovado_em, 1, 10) < ?)");
+        $st->execute([$this->colunas('social')[0]['id'], date(DATE_ATOM), Rotina::DIAS[$n - 1], $agora->format('Y-m-d')]);
 
         return $st->rowCount();
     }

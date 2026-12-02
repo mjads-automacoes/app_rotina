@@ -11,7 +11,8 @@
   const admin = raiz.dataset.papel === "admin";
   const DIAS = [["segunda", "Seg"], ["terca", "Ter"], ["quarta", "Qua"], ["quinta", "Qui"], ["sexta", "Sex"]];
   const nomeDia = (d) => (DIAS.find((x) => x[0] === d) || [0, "sem dia"])[1];
-  const state = { cartoes: [], colunas: [], pessoas: [], arrastando: null };
+  // Social Media mostra so os clientes do dia (pedido do dono 02/12/2026); Seg a Sex troca o dia, comecando em hoje
+  const state = { cartoes: [], colunas: [], pessoas: [], arrastando: null, dia: raiz.dataset.hoje || "segunda" };
   const ui = { quadro: $("esteiraQuadro"), hoje: $("esteiraHoje"), pessoa: $("esteiraPessoa"), gaveta: $("gaveta"), fundo: $("gavetaFundo") };
   const url = "/api/esteira/" + tipo;
 
@@ -40,6 +41,7 @@
   }
 
   function desenhar() {
+    if (tipo === "social") return desenharDoDia();
     // de hoje: os clientes do dia (que nao estao na ultima coluna)
     const hoje = state.cartoes.filter((c) => c.dia === raiz.dataset.hoje && c.coluna !== ultima());
     ui.hoje.replaceChildren(el("h2", { text: "Hoje" + (raiz.dataset.hoje ? " · " + nomeDia(raiz.dataset.hoje) : "") }),
@@ -50,6 +52,31 @@
       const sec = el("section", { class: "kanban-coluna esteira-coluna", "data-coluna": col.id }, [
         el("header", { class: "kanban-topo" }, [el("span", { class: "kanban-ponto" }), el("strong", { text: col.nome }), el("span", { class: "kanban-qtd", text: String(lista.length) })]),
         el("div", { class: "kanban-cartoes", "data-soltar": "" }, lista.length ? lista.map(cartao) : [el("p", { class: "kanban-vazio muted", text: "Arraste um cliente para cá" })]),
+      ]);
+      sec.style.setProperty("--col", col.cor);
+      return sec;
+    }));
+  }
+
+  // Social Media (igual ao Kanban · Social Media do ClickUp, mas so o dia escolhido): botoes Seg a Sex + colunas das etapas
+  function desenharDoDia() {
+    const doDia = state.cartoes.filter((c) => c.dia === state.dia);
+    ui.hoje.replaceChildren(
+      el("div", { class: "esteira-dias segmentado", role: "tablist", "aria-label": "Dia" }, DIAS.map(([d, t]) => {
+        const qtd = state.cartoes.filter((c) => c.dia === d).length;
+        const b = el("button", { type: "button", class: "seg" + (d === state.dia ? " is-ativo" : ""), role: "tab", "aria-selected": d === state.dia ? "true" : "false" }, [
+          el("span", { text: t + (d === raiz.dataset.hoje ? " · hoje" : "") }), el("small", { class: "esteira-dia-qtd", text: String(qtd) }),
+        ]);
+        b.addEventListener("click", () => { state.dia = d; desenhar(); });
+        return b;
+      })),
+      el("small", { class: "muted", text: doDia.length + " cliente(s) de " + nomeDia(state.dia) + (state.cartoes.some((c) => !c.dia) ? " · " + state.cartoes.filter((c) => !c.dia).length + " sem dia (abra o cliente e escolha o dia)" : "") }),
+    );
+    ui.quadro.replaceChildren(...state.colunas.map((col) => {
+      const lista = doDia.filter((c) => c.coluna === col.id);
+      const sec = el("section", { class: "kanban-coluna esteira-coluna", "data-coluna": col.id }, [
+        el("header", { class: "kanban-topo" }, [el("span", { class: "kanban-ponto" }), el("strong", { text: col.nome }), el("span", { class: "kanban-qtd", text: String(lista.length) })]),
+        el("div", { class: "kanban-cartoes", "data-soltar": "" }, lista.length ? lista.map(cartao) : [el("p", { class: "kanban-vazio muted", text: "—" })]),
       ]);
       sec.style.setProperty("--col", col.cor);
       return sec;
@@ -69,7 +96,7 @@
     if (!c || c.coluna === col.dataset.coluna) return;
     const antes = c.coluna;
     c.coluna = col.dataset.coluna;
-    if (tipo === "social" && c.coluna === "aprovado") c.rebranding = false;
+    if (tipo === "social" && c.coluna === "publicado") c.rebranding = false;
     desenhar();
     try { await chamar("POST", url + "/" + id + "/mover", { coluna: c.coluna }, { silencioso: true }); }
     catch (e) { c.coluna = antes; desenhar(); toast(e.message, true); }
@@ -151,8 +178,8 @@
     });
     const x = el("button", { type: "button", class: "btn btn-icone", "aria-label": "Fechar", text: "✕" });
     x.addEventListener("click", fechar);
-    ui.gaveta.replaceChildren(el("div", { class: "gaveta-topo" }, [el("h2", { text: "Colunas do Video Maker" }), x]),
-      el("p", { class: "muted", text: "Renomeie, mude a cor e a ordem. Só dá para excluir coluna vazia. A coluna que era \"Gravado\" continua pedindo o link e marcando a próxima gravação, mesmo com outro nome." }),
+    ui.gaveta.replaceChildren(el("div", { class: "gaveta-topo" }, [el("h2", { text: tipo === "video" ? "Colunas do Video Maker" : "Colunas do Social Media" }), x]),
+      el("p", { class: "muted", text: tipo === "video" ? "Renomeie, mude a cor e a ordem. Só dá para excluir coluna vazia. A coluna que era \"Gravado\" continua pedindo o link e marcando a próxima gravação, mesmo com outro nome." : "Renomeie, mude a cor e a ordem. Só dá para excluir coluna vazia. A primeira coluna é onde o post da semana começa; a coluna \"Publicado\" tira o selo Re-Branding e, na semana seguinte, volta o cliente para a primeira coluna (mesmo renomeada)." }),
       linhas, nova, salvar);
     ui.gaveta.hidden = false;
     ui.fundo.hidden = false;
