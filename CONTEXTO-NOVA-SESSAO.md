@@ -357,6 +357,16 @@ as listas numa coluna por nome de status (A fazer, Em andamento, Aguardando clie
 status de mesmo nome da lista da tarefa. v23: status **"Aguardando cliente"** (tipo andamento) antes do Concluído em cada lista.
 Filtros do painel numa linha só. As fases do cliente (Novo, Ativo, Churn, Desligado...) continuam na aba Clientes (Quadro/Lista).
 
+Parte 2 (02/12/2026): **aba Designer = Esteira de Social Media** (`src/Esteira.php`, tabela `esteira` v24 com tipo social|video,
+cliente, coluna, responsavel, dia, rebranding, link, observacao, proxima_data, aprovado_em; `views/esteira.php`, `public/assets/esteira.js`,
+`GET/POST /api/esteira/{social|video}[/{id}[/mover|/excluir]|/puxar|/adicionar]`). Aba `designer` em `Auth::ABAS` (fora do padrão do gestor).
+Responsáveis = pessoas ativas com a aba Designer (admin só se tiver abas escolhidas); entra com a pessoa menos ocupada e o dia mais vazio dela.
+Onboarding feito com "Completo"/"Social" → cartão em **Re-Branding**; Aprovado tira o Re-Branding (`aprovado_em`); `Esteira::novoCiclo`
+(roda a cada requisição, junto do tick) volta o aprovado para "A fazer" no dia do cliente da semana seguinte. Admin: "Puxar N cliente(s)
+pelos entregáveis" (clientes que já existem entram em "A fazer"), trocar responsável, tirar da esteira. Designer vê e mexe só nos dele
+(quem tem a aba Clientes vê todos). Tela: faixa "Hoje" + quadro arrastável + gaveta (responsável, dia, link, observação).
+Colunas do Video Maker já definidas em `COLUNAS_PADRAO` (Parte 3: tela, colunas editáveis, link/30 dias, lembretes).
+
 ## 11. Pendências e pontos de atenção
 
 ### Perguntas feitas ao dono, ainda sem resposta

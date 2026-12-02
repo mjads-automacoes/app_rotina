@@ -88,6 +88,7 @@ final class App
         // As automacoes rodam aqui dentro: a cada requisicao (no maximo 1 vez por minuto) o sistema ve o que esta na hora.
         try {
             $this->n->automacoes->tickSeNecessario($this->agora());
+            $this->n->esteira->novoCiclo($this->agora());
         } catch (Throwable $e) {
             error_log('[rotina] tick falhou: ' . $e->getMessage());
         }
@@ -250,6 +251,12 @@ final class App
 
         if ($caminho === '/tarefas' && $r->metodo === 'GET') {
             return Response::redirect('/#tarefas');
+        }
+
+        // aba Designer = Esteira de Social Media (mapa do dono, 02/12/2026)
+        if ($caminho === '/designer' && $r->metodo === 'GET') {
+            return $this->tela($r, $u, 'esteira', ['tipo' => 'social', 'colunas' => $this->n->esteira->colunas('social'), 'pessoas' => $this->n->esteira->pessoas('social'),
+                'faltando' => $u['papel'] === 'admin' ? $this->n->esteira->faltando('social') : [], 'hoje' => $this->agora()]);
         }
 
         // Visao geral (pedido do dono 01/12/2026): quem ve e decidido pelas abas da Equipe
@@ -460,6 +467,8 @@ final class App
             str_starts_with($c, '/agentes') || str_starts_with($c, '/api/pedidos') || str_starts_with($c, '/api/agentes') => 'agentes',
             str_starts_with($c, '/automacoes') || str_starts_with($c, '/api/automacoes') => 'automacoes',
             $c === '/visao-geral' => 'visao_geral',
+            $c === '/designer' || str_starts_with($c, '/api/esteira/social') => 'designer',
+            $c === '/video-maker' || str_starts_with($c, '/api/esteira/video') => 'video_maker',
             str_starts_with($c, '/integracoes') || str_starts_with($c, '/importar') => 'integracoes',
             $c === '/equipe' || str_starts_with($c, '/equipe/') => 'equipe',
             default => null,
@@ -921,6 +930,32 @@ final class App
             ($m[2] ?? '') === 'excluir' ? $n->tarefas->itemExcluir($u, (int) $m[1]) : $n->tarefas->itemAlternar($u, (int) $m[1], ($p['feito'] ?? '') === '1' || ($p['feito'] ?? false) === true);
 
             return $ok();
+        }
+
+        // ---- esteiras (Designer / Video Maker), 02/12/2026
+        if (preg_match('#^/api/esteira/(social|video)(?:/(\d+)(?:/(mover|excluir))?|/(puxar|adicionar))?$#', $caminho, $m)) {
+            $tipo = $m[1];
+            $id = (int) ($m[2] ?? 0);
+            $acao = ($m[3] ?? '') !== '' ? $m[3] : ($m[4] ?? '');
+
+            if ($get && $id === 0 && $acao === '') {
+                $resp = isset($r->query['responsavel']) && (int) $r->query['responsavel'] > 0 ? (int) $r->query['responsavel'] : null;
+
+                return $ok(['cartoes' => $n->esteira->cartoes($u, $tipo, $resp), 'colunas' => $n->esteira->colunas($tipo), 'pessoas' => array_map(static fn (array $x): array => ['id' => (int) $x['id'], 'nome' => $x['nome']], $n->esteira->pessoas($tipo))]);
+            }
+
+            if ($post) {
+                $res = match (true) {
+                    $acao === 'puxar' => ['adicionados' => $n->esteira->puxarPelosEntregaveis($u, $tipo)],
+                    $acao === 'adicionar' => $u['papel'] === 'admin' ? ['id' => $n->esteira->adicionar($tipo, (int) ($p['cliente_id'] ?? 0))] : throw new AcessoNegado('Só o administrador adiciona.'),
+                    $acao === 'mover' => $n->esteira->mover($u, $id, (string) ($p['coluna'] ?? '')),
+                    $acao === 'excluir' => $n->esteira->remover($u, $id),
+                    $id > 0 => $n->esteira->editar($u, $id, $p),
+                    default => throw new InvalidArgumentException('Ação inválida.'),
+                };
+
+                return $ok(is_array($res) ? $res : []);
+            }
         }
 
         // ---- automacoes

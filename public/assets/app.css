@@ -1866,3 +1866,23 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 /* Quadro e Lista da Rotina: filtros numa linha so (o menu proprio ocupava a largura toda), 02/12/2026 */
 .filtros-barra > .selecao { width: auto; flex: 0 1 190px; min-width: 150px; }
 .filtros-barra .busca { flex: 1 1 220px; max-width: 320px; }
+
+/* Esteiras (Designer / Video Maker), 02/12/2026 */
+.esteira-quadro { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 280px; overflow-x: auto; }
+.esteira-coluna .kanban-cartoes { display: grid; gap: 10px; padding: 10px; min-height: 120px; }
+.esteira-coluna.is-alvo { outline: 2px dashed var(--col); outline-offset: -2px; }
+.esteira-card { display: grid; gap: 8px; width: 100%; padding: 12px; text-align: left; font: inherit; color: var(--texto); cursor: grab; }
+.esteira-card.is-hoje { box-shadow: inset 3px 0 0 var(--acento); }
+.esteira-card.is-arrastando { opacity: 0.5; }
+.esteira-linha { display: flex; flex-wrap: wrap; gap: 6px; }
+.esteira-selo { padding: 2px 8px; border-radius: 999px; background: var(--panel-2); color: var(--muted); font-size: 0.74rem; font-weight: 700; }
+.esteira-selo.is-rebranding { background: color-mix(in srgb, #9b59b6 22%, transparent); color: #b57edc; }
+.esteira-selo.is-link { color: var(--acento-texto); background: var(--acento-fundo); }
+.esteira-resp { font-size: 0.8rem; }
+.esteira-hoje { display: grid; gap: 10px; margin-bottom: 16px; padding: 14px 16px; }
+.esteira-hoje h2 { margin: 0; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.esteira-hoje-lista { display: flex; flex-wrap: wrap; gap: 8px; }
+.esteira-hoje-item { display: grid; gap: 2px; padding: 8px 12px; border: 1px solid var(--borda-forte); border-left: 3px solid var(--acento); border-radius: 10px; background: var(--panel-2); color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
+.esteira-hoje-item small { color: var(--muted); font-size: 0.75rem; }
+.esteira-form { display: grid; gap: 12px; margin: 12px 0; }
+.esteira-form label { display: grid; gap: 6px; }

@@ -14,7 +14,7 @@ final class Onboarding
 {
     public const TAREFAS = ['acessos' => 'RESOLVER ACESSOS', 'kickoff' => 'PREPARAR KICKOFF', 'criativo' => 'SOLICITAR CRIATIVO', 'analisar' => 'ANALISAR CLIENTE', 'site' => 'SOLICITAR SITE'];
 
-    public function __construct(private PDO $pdo, private Tarefas $tarefas, private Clientes $clientes)
+    public function __construct(private PDO $pdo, private Tarefas $tarefas, private Clientes $clientes, private ?Esteira $esteira = null)
     {
     }
 
@@ -79,6 +79,11 @@ final class Onboarding
             'feito_em' => $agora->format(DATE_ATOM), 'por' => (int) $actor['id'], 'entregavel' => $entregavel, 'tarefas' => $chaves,
             'esteira_social' => $cam['social'], 'esteira_video' => $cam['video'], 'concluido_em' => null,
         ], JSON_UNESCAPED_UNICODE)]);
+
+        // "Completo" ou com "Social Media": entra na Esteira de Social Media, em Re-Branding (cliente novo)
+        if ($cam['social'] && $this->esteira !== null) {
+            $this->esteira->adicionar('social', $clienteId, true);
+        }
 
         return $criadas;
     }

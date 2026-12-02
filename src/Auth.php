@@ -66,9 +66,10 @@ final class Auth
      * Abas novas (Comercial, Financeiro, Gestao, CS...) entram aqui quando forem criadas.
      */
     public const ABAS = ['visao_geral' => ['Visão geral', '/visao-geral'], 'rotina' => ['Rotina', '/'], 'clientes' => ['Clientes', '/clientes'], 'agentes' => ['Agentes', '/agentes'],
-        'automacoes' => ['Automações', '/automacoes'], 'integracoes' => ['Integrações', '/integracoes'], 'equipe' => ['Equipe', '/equipe']];
+        'automacoes' => ['Automações', '/automacoes'], 'designer' => ['Designer', '/designer'],
+        'integracoes' => ['Integrações', '/integracoes'], 'equipe' => ['Equipe', '/equipe']];
     /** Abas que o gestor so ve se o admin liberar (fora do padrao dele). */
-    private const ABAS_FORA_DO_PADRAO_GESTOR = ['visao_geral', 'integracoes', 'equipe'];
+    private const ABAS_FORA_DO_PADRAO_GESTOR = ['visao_geral', 'integracoes', 'equipe', 'designer', 'video_maker'];
 
     /** Abas que podem ser marcadas para essa pessoa: todas, para qualquer nivel (pedido do dono 01/12/2026). */
     public static function abasPossiveis(array $u): array

@@ -9,6 +9,8 @@ $menu = [
         'rotina' => ['/', 'Rotina', 'rotina'],
         'clientes' => ['/clientes', 'Clientes', 'clientes'],
         'agentes' => ['/agentes', 'Agentes', 'robo'],
+        // Designer = Esteira de Social Media (mapa do dono, 02/12/2026)
+        'designer' => ['/designer', 'Designer', 'lapis'],
     ],
     'Sistema' => [
         'automacoes' => ['/automacoes', 'Automações', 'automacoes'],
@@ -36,7 +38,7 @@ if ($usuario !== null) {
 }
 
 $ativoMenu = $ativo === 'cliente' ? 'clientes' : (str_starts_with((string) $ativo, 'agentes') ? 'agentes' : $ativo);
-$scriptsDaPagina = ['rotina' => ['rotina.js', 'tarefas.js'], 'automacoes' => ['automacoes.js'], 'clientes' => ['clientes.js'], 'cliente' => ['entregaveis.js', 'ficha-plataformas.js'], 'agentes-novo' => ['agentes.js']][$ativo] ?? [];
+$scriptsDaPagina = ['esteira' => ['esteira.js'], 'rotina' => ['rotina.js', 'tarefas.js'], 'automacoes' => ['automacoes.js'], 'clientes' => ['clientes.js'], 'cliente' => ['entregaveis.js', 'ficha-plataformas.js'], 'agentes-novo' => ['agentes.js']][$ativo] ?? [];
 ?><!doctype html>
 <html lang="pt-BR" data-tema="escuro">
 <head>

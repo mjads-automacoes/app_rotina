@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 23;
+    public const VERSAO = 24;
 
     public static function open(string $caminho): PDO
     {
@@ -143,6 +143,10 @@ final class Db
                 self::v23($pdo);
             }
 
+            if ($atual < 24) {
+                self::v24($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -155,6 +159,28 @@ final class Db
     }
 
     /** v20 (01/12/2026): pedido do dono, uma vez so: todos os clientes em Alerta passam para Ativo. */
+    /** v24 (02/12/2026): esteiras de Social Media (aba Designer) e de Video Maker, um cartao por cliente em cada. */
+    private static function v24(PDO $pdo): void
+    {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS esteira (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tipo TEXT NOT NULL,
+            cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+            coluna TEXT NOT NULL,
+            responsavel_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+            dia TEXT NOT NULL DEFAULT '',
+            rebranding INTEGER NOT NULL DEFAULT 0,
+            link TEXT NOT NULL DEFAULT '',
+            observacao TEXT NOT NULL DEFAULT '',
+            proxima_data TEXT,
+            aprovado_em TEXT,
+            criado_em TEXT NOT NULL,
+            atualizado_em TEXT NOT NULL,
+            UNIQUE (tipo, cliente_id)
+        )");
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_esteira_resp ON esteira(tipo, responsavel_id)');
+    }
+
     /** v23 (02/12/2026, nova Rotina do gestor igual ao ClickUp): status "Aguardando cliente" (tipo andamento) antes do Concluido em cada lista. */
     private static function v23(PDO $pdo): void
     {
