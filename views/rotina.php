@@ -48,7 +48,8 @@
     <select id="fResponsavel" aria-label="Responsável"><option value="">Responsável</option></select>
     <select id="fPrioridade" aria-label="Prioridade"><option value="">Prioridade</option></select>
     <select id="fCliente" aria-label="Cliente"><option value="">Cliente</option></select>
-    <label class="check"><input type="checkbox" id="fAbertas" checked> Só abertas</label>
+    <?php // "So abertas" saiu da tela (pedido do dono 02/12/2026): o quadro mostra sempre so as abertas ?>
+    <label class="check" hidden><input type="checkbox" id="fAbertas" checked> Só abertas</label>
   </div>
 
   <div id="tarefasConteudo" aria-live="polite"></div>
