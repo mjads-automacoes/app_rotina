@@ -409,7 +409,7 @@ Esteira de Social Media igual ao "Kanban · Social Media" do ClickUp (view 8chng
 Em produção → Falta dado → Aprovação do designer (no ClickUp "Aprovação Pablo") → Com o cliente → Ajuste → Agendado → Publicado → Cancelado**
 (cartões antigos mapeados: rebranding/a_fazer→a_produzir, feito→aprovacao, alteracao→ajuste, aprovado→publicado). Re-Branding virou só
 selo (cliente novo) até o 1º "Publicado"; `novoCiclo` volta o publicado da semana passada para a 1ª coluna no dia do cliente (e limpa o link).
-Colunas do Social Media também editáveis. Tela: **só os clientes do dia** (botões Seg–Sex com contagem, começa em hoje; `desenharDoDia`).
+Colunas do Social Media também editáveis. Tela: **só os clientes do dia** (botões Seg–Sex com contagem, começa em hoje; `desenharDoDia`). MCP do agente de Social Media (e do Escritório): `listar_posts_do_dia` (dia, padrão hoje; com a ficha), `comecar_post` (→ Em produção), `post_falta_dado` (→ Falta dado, anota), `entregar_post` (link https + legenda → Aprovação do designer); só nas etapas A produzir/Em produção/Falta dado/Ajuste (`Esteira::paraAgente`, `Esteira::agente`). Instruções refeitas em `docs/openclaw-instrucoes.md`.
 
 ## 11. Pendências e pontos de atenção
 

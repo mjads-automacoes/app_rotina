@@ -111,3 +111,23 @@ t('acompanhamento do cliente (campos da Rotina do ClickUp): salva por campo; oti
     $n->esteira->adicionar('video', $c, true);
     ok((bool) preg_match('/^Chegou Acomp \((a definir|[a-zç]+-feira)\)!$/u', $n->esteira->avisos()[0]['texto']), 'usa o texto salvo');
 });
+
+t('agente de Social Media pelo MCP: ve os posts do dia, comeca, avisa falta de dado e entrega para aprovacao; nao mexe no que esta com a equipe', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $mcp = static fn (string $agente, string $f, array $a = []): array => (fn (array $r): array => $r['structuredContent'] ?? $r)($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => $f, 'arguments' => $a]], $agente)['result']);
+    $c = $n->clientes->criar($ana, ['nome' => 'Post Cliente', 'cores' => '#ff0000']);
+    $id = $n->esteira->adicionar('social', $c, true);
+    $n->esteira->editar($admin, $id, ['dia' => 'quarta']);
+    $lista = $mcp('social_media', 'listar_posts_do_dia', ['dia' => 'quarta'])['posts'];
+    eq(['Post Cliente', 'A produzir', true, '#ff0000'], [$lista[0]['cliente'], $lista[0]['etapa'], $lista[0]['pode_trabalhar'], $lista[0]['ficha']['cores']]);
+    eq([], $mcp('social_media', 'listar_posts_do_dia', ['dia' => 'sexta'])['posts']);
+    ok(!empty($mcp('criativos', 'listar_posts_do_dia')['isError']), 'outros agentes nao tem');
+    eq('Em produção', $mcp('social_media', 'comecar_post', ['id' => $id])['etapa']);
+    eq('Falta dado', $mcp('social_media', 'post_falta_dado', ['id' => $id, 'o_que_falta' => 'Fotos da loja'])['etapa']);
+    ok(str_contains($n->esteira->cartoes($admin, 'social')[0]['observacao'], 'Fotos da loja'));
+    ok(!empty($mcp('social_media', 'entregar_post', ['id' => $id, 'link_arte' => 'drive', 'legenda' => 'x'])['isError']), 'link precisa ser https');
+    eq('Aprovação do designer', $mcp('social_media', 'entregar_post', ['id' => $id, 'link_arte' => 'https://drive.exemplo.com/a', 'legenda' => 'Legenda pronta'])['etapa']);
+    $cartao = $n->esteira->cartoes($admin, 'social')[0];
+    eq(['aprovacao', 'https://drive.exemplo.com/a', 'Legenda pronta'], [$cartao['coluna'], $cartao['link'], $cartao['observacao']]);
+    ok(!empty($mcp('social_media', 'comecar_post', ['id' => $id])['isError']), 'ja esta com a equipe: o agente nao mexe');
+});

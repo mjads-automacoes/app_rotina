@@ -198,6 +198,18 @@ final class Mcp
                 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer', 'description' => 'Id do aviso (de listar_avisos).']], 'required' => ['id']]],
         ] : [];
 
+        // Esteira de Social Media (02/12/2026): o agente de Social Media (e o Escritorio) veem os posts do dia e entregam
+        $esteira = in_array($agente, [self::ESCRITORIO, 'social_media'], true) ? [
+            ['name' => 'listar_posts_do_dia', 'title' => 'Posts do dia (Esteira de Social Media)', 'description' => 'Os posts da semana dos clientes de um dia (padrão: hoje), com a etapa e a ficha do cliente (cores, logo, endereço, horário, WhatsApp, site). Trabalhe só nos que vierem com pode_trabalhar = true.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['dia' => ['type' => 'string', 'enum' => Rotina::DIAS, 'description' => 'Padrão: hoje.']]], 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'comecar_post', 'title' => 'Começar post', 'description' => 'Move o post para "Em produção".',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer']], 'required' => ['id']]],
+            ['name' => 'post_falta_dado', 'title' => 'Falta dado', 'description' => 'Move o post para "Falta dado" e anota o que falta para a equipe ver.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'o_que_falta' => ['type' => 'string']], 'required' => ['id', 'o_que_falta']]],
+            ['name' => 'entregar_post', 'title' => 'Entregar post para aprovação', 'description' => 'Manda o post para "Aprovação do designer" com o link da arte (Google Drive) e a legenda. Nada é publicado: a equipe aprova, manda ao cliente, agenda e publica.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'link_arte' => ['type' => 'string'], 'legenda' => ['type' => 'string', 'description' => 'Legenda pronta, com data e horário sugeridos no topo.']], 'required' => ['id', 'link_arte', 'legenda']]],
+        ] : [];
+
         $whats = ['name' => 'registrar_pedido_whatsapp', 'title' => 'Registrar pedido do WhatsApp', 'description' => 'Lança na Rotina um pedido que chegou pelo WhatsApp, para aparecer na aba Agentes (fila, aprovação, entregues). Serve também para pedidos antigos: informe o status e a data. Cliente só é vinculado se o nome bater com um cadastrado.',
             'inputSchema' => ['type' => 'object', 'properties' => ($geral ? ['agente' => ['type' => 'string', 'enum' => $agentes, 'description' => 'Agente que vai fazer.']] : []) + [
                 'pedido' => ['type' => 'string', 'description' => 'O que foi pedido, como veio no WhatsApp.'],
@@ -210,7 +222,7 @@ final class Mcp
                 'status' => ['type' => 'string', 'enum' => ['a_fazer', 'fazendo', 'para_aprovacao', 'concluido'], 'description' => 'Situação atual (padrão: a_fazer).'],
             ], 'required' => $geral ? ['agente', 'pedido'] : ['pedido']]];
 
-        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$extras];
+        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$esteira, ...$extras];
     }
 
     private function ferramentasPedidos(array $idPedido, bool $geral, array $agentes): array
@@ -240,6 +252,23 @@ final class Mcp
         ];
     }
 
+    /** Ferramentas da Esteira de Social Media: so o agente de Social Media e o Escritorio. */
+    private function soSocial(string $agente, callable $fn): array
+    {
+        if (!in_array($agente, [self::ESCRITORIO, 'social_media'], true) || $this->esteira === null) {
+            throw new InvalidArgumentException('Ferramenta só do agente de Social Media.');
+        }
+
+        return $fn();
+    }
+
+    private function diaDeHoje(): string
+    {
+        $n = (int) (new DateTimeImmutable('now', new DateTimeZone('America/Sao_Paulo')))->format('N');
+
+        return $n <= 5 ? Rotina::DIAS[$n - 1] : 'segunda';
+    }
+
     private function chamar(array $params, string $agente): array
     {
         $args = is_array($params['arguments'] ?? null) ? $params['arguments'] : [];
@@ -264,6 +293,10 @@ final class Mcp
 
                     return ['ok' => true, 'pedido' => $p['codigo'], 'status' => $p['status'], 'cliente' => $p['cliente_nome'], 'cliente_vinculado' => $p['cliente_id'] !== null];
                 })(),
+                'listar_posts_do_dia' => $this->soSocial($agente, fn (): array => ['dia' => (string) ($args['dia'] ?? $this->diaDeHoje()), 'posts' => $this->esteira?->paraAgente((string) ($args['dia'] ?? $this->diaDeHoje())) ?? []]),
+                'comecar_post' => $this->soSocial($agente, fn (): array => $this->esteira->agente((int) ($args['id'] ?? 0), 'comecar')),
+                'post_falta_dado' => $this->soSocial($agente, fn (): array => $this->esteira->agente((int) ($args['id'] ?? 0), 'falta_dado', (string) ($args['o_que_falta'] ?? ''))),
+                'entregar_post' => $this->soSocial($agente, fn (): array => $this->esteira->agente((int) ($args['id'] ?? 0), 'entregar', (string) ($args['legenda'] ?? ''), (string) ($args['link_arte'] ?? ''))),
                 'listar_avisos' => ['avisos' => $this->esteira?->avisos(empty($args['todos'])) ?? []],
                 'marcar_aviso_enviado' => ['ok' => (bool) $this->esteira?->marcarAvisoEnviado((int) ($args['id'] ?? 0)), 'id' => (int) ($args['id'] ?? 0)],
                 'listar_chaves' => ['chaves' => array_map(fn (array $c): array => $c + ['chave' => $c['ativa'] ? $this->lerChave($c['agente']) : null],

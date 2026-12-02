@@ -365,6 +365,74 @@ final class Esteira
         $this->pdo->prepare('DELETE FROM esteira WHERE id = ?')->execute([$id]);
     }
 
+    // ---------- agente de Social Media pelo MCP (02/12/2026) ----------
+    // O agente so trabalha nas etapas de producao: pega (Em producao), avisa que falta dado (Falta dado) e entrega para a
+    // aprovacao do designer (link da arte + legenda). Daí em diante (cliente, agendar, publicar) e com a equipe.
+    private const ETAPAS_DO_AGENTE = ['a_produzir', 'em_producao', 'falta_dado', 'ajuste'];
+
+    /** Posts da semana de um dia (padrao: hoje), com a ficha do cliente para criar o post. */
+    public function paraAgente(string $dia): array
+    {
+        $dia = in_array($dia, Rotina::DIAS, true) ? $dia : '';
+        $st = $this->pdo->prepare("SELECT e.id, e.coluna, e.dia, e.rebranding, e.link, e.observacao, c.id AS cliente_id, c.nome, c.cores, c.logo, c.endereco, c.horario,
+            c.whatsapp_comercial, c.dominio, c.descricao, c.observacoes FROM esteira e JOIN clientes c ON c.id = e.cliente_id
+            WHERE e.tipo = 'social' AND c.status != 'desligado'" . ($dia !== '' ? ' AND e.dia = ?' : '') . ' ORDER BY c.nome COLLATE NOCASE');
+        $st->execute($dia !== '' ? [$dia] : []);
+        $nomes = array_column($this->colunas('social'), 'nome', 'id');
+
+        return array_map(static fn (array $e): array => ['id' => (int) $e['id'], 'cliente' => $e['nome'], 'etapa' => $nomes[$e['coluna']] ?? $e['coluna'],
+            'pode_trabalhar' => in_array($e['coluna'], self::ETAPAS_DO_AGENTE, true), 'dia' => $e['dia'], 're_branding' => (int) $e['rebranding'] === 1,
+            'link' => $e['link'], 'observacao' => $e['observacao'], 'ficha' => array_filter(['cores' => $e['cores'], 'logo' => $e['logo'], 'endereco' => $e['endereco'],
+                'horario' => $e['horario'], 'whatsapp' => $e['whatsapp_comercial'], 'site' => $e['dominio'], 'descricao' => $e['descricao'], 'observacoes' => $e['observacoes']])], $st->fetchAll());
+    }
+
+    /** Acao do agente num post: comecar | falta_dado | entregar. */
+    public function agente(int $id, string $acao, string $texto = '', string $link = ''): array
+    {
+        $e = $this->obter($id);
+
+        if ($e === null || $e['tipo'] !== 'social') {
+            throw new InvalidArgumentException('Post não encontrado na esteira de Social Media.');
+        }
+
+        if (!in_array($e['coluna'], self::ETAPAS_DO_AGENTE, true)) {
+            throw new InvalidArgumentException('Esse post já está com a equipe (etapa "' . ($this->colunas('social')[array_search($e['coluna'], array_column($this->colunas('social'), 'id'), true)]['nome'] ?? $e['coluna']) . '"). Não mexa.');
+        }
+
+        $cols = array_column($this->colunas('social'), 'id');
+        $para = ['comecar' => 'em_producao', 'falta_dado' => 'falta_dado', 'entregar' => 'aprovacao'][$acao] ?? null;
+
+        if ($para === null || !in_array($para, $cols, true)) {
+            throw new InvalidArgumentException('Ação inválida.');
+        }
+
+        $obs = (string) $e['observacao'];
+        $linkNovo = (string) $e['link'];
+
+        if ($acao === 'falta_dado') {
+            if (trim($texto) === '') {
+                throw new InvalidArgumentException('Escreva o que está faltando.');
+            }
+            $obs = trim('FALTA DADO (' . date('d/m H:i') . '): ' . trim($texto) . "\n\n" . $obs);
+        }
+
+        if ($acao === 'entregar') {
+            if (!preg_match('#^https?://#i', trim($link))) {
+                throw new InvalidArgumentException('Mande o link da arte (Google Drive), começando com https://');
+            }
+            if (trim($texto) === '') {
+                throw new InvalidArgumentException('Mande a legenda do post.');
+            }
+            $linkNovo = mb_substr(trim($link), 0, 500);
+            $obs = trim($texto);
+        }
+
+        $this->pdo->prepare('UPDATE esteira SET coluna = ?, link = ?, observacao = ?, atualizado_em = ? WHERE id = ?')
+            ->execute([$para, $linkNovo, mb_substr($obs, 0, 2000), date(DATE_ATOM), $id]);
+
+        return ['ok' => true, 'id' => $id, 'etapa' => $this->colunas('social')[array_search($para, $cols, true)]['nome']];
+    }
+
     /** Novo ciclo semanal (Social Media): no dia do cliente, o cartao aprovado antes de hoje volta para "A fazer". */
     public function novoCiclo(DateTimeImmutable $agora): int
     {
