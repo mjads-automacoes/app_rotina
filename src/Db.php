@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 30;
+    public const VERSAO = 31;
 
     public static function open(string $caminho): PDO
     {
@@ -171,6 +171,10 @@ final class Db
                 self::v30($pdo);
             }
 
+            if ($atual < 31) {
+                self::v31($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -183,6 +187,46 @@ final class Db
     }
 
     /** v20 (01/12/2026): pedido do dono, uma vez so: todos os clientes em Alerta passam para Ativo. */
+    /**
+     * v31 (02/12/2026, pedido do dono): os clientes do dia entram em "A fazer" como "❗REVISAR CLIENTE - {cliente}".
+     * Troca o titulo nas automacoes "uma para cada cliente do dia" e nas tarefas de revisar cliente ainda abertas.
+     */
+    private static function v31(PDO $pdo): void
+    {
+        $velho = '/^\W*revisar cliente\s*[-–:]\s*/iu';
+        $up = $pdo->prepare('UPDATE automacoes SET acoes = ? WHERE id = ?');
+
+        foreach ($pdo->query('SELECT id, acoes FROM automacoes')->fetchAll() as $a) {
+            $acoes = json_decode((string) $a['acoes'], true);
+
+            if (!is_array($acoes)) {
+                continue;
+            }
+
+            $mudou = false;
+
+            foreach ($acoes as &$acao) {
+                if (($acao['tipo'] ?? '') === 'criar_tarefa' && ($acao['por'] ?? '') === 'cliente_agendado' && preg_match($velho, (string) ($acao['titulo'] ?? ''))) {
+                    $acao['titulo'] = (string) preg_replace($velho, '❗REVISAR CLIENTE - ', (string) $acao['titulo']);
+                    $mudou = true;
+                }
+            }
+            unset($acao);
+
+            if ($mudou) {
+                $up->execute([json_encode($acoes, JSON_UNESCAPED_UNICODE), $a['id']]);
+            }
+        }
+
+        $upT = $pdo->prepare('UPDATE tarefas SET titulo = ? WHERE id = ?');
+
+        foreach ($pdo->query("SELECT t.id, t.titulo FROM tarefas t JOIN status s ON s.id = t.status_id WHERE s.tipo != 'fechado' AND t.titulo LIKE '%revisar cliente%'")->fetchAll() as $t) {
+            if (preg_match($velho, (string) $t['titulo'])) {
+                $upT->execute([mb_substr((string) preg_replace($velho, '❗REVISAR CLIENTE - ', (string) $t['titulo']), 0, 200), $t['id']]);
+            }
+        }
+    }
+
     /** v30 (02/12/2026, pedido do dono): niveis de acesso criados pelo admin (usuarios.nivel; a lista fica em meta "niveis"). */
     private static function v30(PDO $pdo): void
     {

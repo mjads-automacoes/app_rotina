@@ -374,6 +374,11 @@ final class Automacoes
 
             $turno = ($acao['turno'] ?? null) === 'cliente' ? $alvo['turno_cliente'] : ($acao['turno'] ?? null);
             $titulo = $this->texto((string) $acao['titulo'], $tarefa, $alvo, $agora);
+
+            // cliente do dia: se outra automacao (ex.: a copia de uma conta) ja criou a mesma tarefa hoje, nao repete
+            if ($por === 'cliente_agendado' && $this->jaTemNoDia((int) $alvo['cliente_id'], $prazo, $titulo)) {
+                continue;
+            }
             $this->tarefas->criar(Nucleo::sistema(), $base + ['titulo' => mb_substr($titulo, 0, 200), 'cliente_id' => $alvo['cliente_id'], 'responsavel_id' => $alvo['responsavel_id'], 'turno' => $turno, 'origem_chave' => $chave]);
             $criadas++;
         }
@@ -382,6 +387,20 @@ final class Automacoes
     }
 
     // ---------- apoio ----------
+
+    private function jaTemNoDia(int $clienteId, ?string $prazo, string $titulo): bool
+    {
+        $st = $this->pdo->prepare('SELECT titulo FROM tarefas WHERE cliente_id = ? AND prazo IS ?');
+        $st->execute([$clienteId, $prazo]);
+
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $t) {
+            if (mb_strtolower(trim((string) $t)) === mb_strtolower(trim(mb_substr($titulo, 0, 200)))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private function gestorDoCliente(?int $clienteId): ?int
     {

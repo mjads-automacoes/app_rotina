@@ -149,7 +149,7 @@ final class Importacao
                     . '&due_date_gt=' . ($de->getTimestamp() * 1000 - 1) . '&due_date_lt=' . ($ate->getTimestamp() * 1000));
 
                 foreach ($resp['tasks'] ?? [] as $t) {
-                    if (!preg_match('/^\s*revisar cliente\s*[-–:]\s*(.+)$/iu', (string) ($t['name'] ?? ''), $mm) || empty($t['due_date'])) {
+                    if (!preg_match('/^\W*revisar cliente\s*[-–:]\s*(.+)$/iu', (string) ($t['name'] ?? ''), $mm) || empty($t['due_date'])) {
                         continue;
                     }
 

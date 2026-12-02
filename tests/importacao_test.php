@@ -329,15 +329,15 @@ t('CNPJ / CPF: CNPJ completo; sem ele, o CPF do formulario ou dos campos do Clic
     lanca(fn () => $n->clientes->atualizar($admin, $id, ['nome' => 'X', 'cnpj' => '6660300012']), 'CPF');
 });
 
-t('dias da rotina: tarefas "Revisar Cliente - Nome" da ultima semana nas listas "Rotina X" viram os dias do cliente', function (): void {
+t('dias da rotina: tarefas "❗REVISAR CLIENTE - Nome" da ultima semana nas listas "Rotina X" viram os dias do cliente', function (): void {
     [$n, $admin, $ana, $beto] = nucleo_teste();
     $seg = (new DateTimeImmutable('2026-11-23 10:00', new DateTimeZone('America/Sao_Paulo')))->getTimestamp() * 1000;
     $qui = $seg + 3 * 86400000;
     $tarefas = [
-        ['name' => 'Revisar Cliente - Oficina do Zé', 'due_date' => (string) $seg],
-        ['name' => 'Revisar Cliente - Oficina do Zé', 'due_date' => (string) $qui],
-        ['name' => 'Revisar Cliente - Bill Borracha', 'due_date' => (string) $qui],
-        ['name' => 'Revisar Cliente - Ninguem Cadastrado', 'due_date' => (string) $seg],
+        ['name' => '❗REVISAR CLIENTE - Oficina do Zé', 'due_date' => (string) $seg],
+        ['name' => '❗REVISAR CLIENTE - Oficina do Zé', 'due_date' => (string) $qui],
+        ['name' => '❗REVISAR CLIENTE - Bill Borracha', 'due_date' => (string) $qui],
+        ['name' => '❗REVISAR CLIENTE - Ninguem Cadastrado', 'due_date' => (string) $seg],
         ['name' => 'BILL - subir campanha', 'due_date' => (string) $seg],
     ];
     $http = static function (string $url) use ($tarefas): array {

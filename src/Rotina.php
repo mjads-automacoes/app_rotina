@@ -101,7 +101,7 @@ final class Rotina
             // "Tarefas do cliente". A principal e a "Revisar Cliente" (se houver); senao, a primeira.
             if ($t['cliente_id'] !== null) {
                 $chave = $t['prazo'] . '|' . $t['turno'] . '|' . $t['cliente_id'];
-                $revisar = (bool) preg_match('/^\s*revisar cliente/i', (string) $t['titulo']);
+                $revisar = (bool) preg_match('/^\W*revisar cliente/iu', (string) $t['titulo']);
 
                 if (isset($posCliente[$chave])) {
                     [$pos, $eraRevisar] = $posCliente[$chave];

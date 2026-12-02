@@ -217,7 +217,7 @@ t('API da rotina: gera o dia, mostra, inicia, conclui com nota e reabre', functi
     eq(200, $r['status']);
     $dia = $r['semana']['2026-11-09'];
     $cliente = $dia['turnos']['manha']['clientes'][0];
-    eq('Revisar Cliente - BILL BORRACHA', $cliente['titulo'], 'a agenda (tick preguicoso) ja gerou a rotina de hoje');
+    eq('❗REVISAR CLIENTE - BILL BORRACHA', $cliente['titulo'], 'a agenda (tick preguicoso) ja gerou a rotina de hoje');
     eq(4, count($dia['turnos']['manha']['checklist']));
     eq(200, api($app, $ana, '/api/rotina/iniciar', ['tarefa_id' => $cliente['id']])['status']);
     eq(200, api($app, $ana, '/api/rotina/concluir', ['tarefa_id' => $cliente['id'], 'nota' => 'Ajustei o orçamento'])['status']);

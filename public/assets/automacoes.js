@@ -152,7 +152,7 @@
     ])])];
 
     if (destino === "clientes") {
-      itens.push(texto("Título (use {cliente} para o nome do cliente)", "titulo", "Ex.: Revisar Cliente - {cliente}"));
+      itens.push(texto("Título (use {cliente} para o nome do cliente)", "titulo", "Ex.: ❗REVISAR CLIENTE - {cliente}"));
       itens.push(escolha("Turno", "turno", [["cliente", "O turno da ficha do cliente"], ...TURNOS_CHECK], x.turno || "cliente"));
     } else if (destino === "checklist") {
       itens.push(texto("Item do checklist", "titulo", "Ex.: Atenção nos grupos"));
@@ -205,7 +205,7 @@
       campos.push(...destinoCriarTarefa(x, texto, escolha));
     } else if (x.tipo === "criar_tarefa") {
       campos.push(escolha("Lista", "lista_id", state.meta.listas.map((l) => [l.id, l.nome]), x.lista_id));
-      campos.push(texto("Título (use {cliente}, {tarefa}, {data}, {gestor})", "titulo", "Ex.: Revisar Cliente - {cliente}"));
+      campos.push(texto("Título (use {cliente}, {tarefa}, {data}, {gestor})", "titulo", "Ex.: ❗REVISAR CLIENTE - {cliente}"));
       if (rascunho.gatilho === "agenda") campos.push(escolha("Para quem criar", "por", POR, x.por || "unica"));
       campos.push(escolha("Turno", "turno", TURNOS, x.turno || ""));
       campos.push(escolha("Prazo", "prazo", PRAZOS, x.prazo || ""));

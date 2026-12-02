@@ -8,12 +8,24 @@ t('segunda 06h: a rotina diaria cria uma analise por cliente ativo agendado, com
     [$n, , $ana, $beto, $ids] = cenario_auto();
     $r = $n->automacoes->tick(new DateTimeImmutable(SEGUNDA_6H));
     $analises = tarefas_de_origem($n, "t.cliente_id IS NOT NULL");
-    eq(['Revisar Cliente - BILL BORRACHA', 'Revisar Cliente - LAVANDERIA'], array_column($analises, 'titulo'), 'so ativos agendados para segunda');
+    eq(['❗REVISAR CLIENTE - BILL BORRACHA', '❗REVISAR CLIENTE - LAVANDERIA'], array_column($analises, 'titulo'), 'so ativos agendados para segunda');
     eq(['manha', 'tarde'], array_column($analises, 'turno'), 'turno vem do cliente');
     eq([$ana['id'], $ana['id']], array_map('intval', array_column($analises, 'responsavel_id')), 'responsavel = gestor do cliente');
     eq(['2026-11-09', '2026-11-09'], array_column($analises, 'prazo'));
     eq([1, 1], array_map('intval', array_column($analises, 'lista_id')));
     ok($r['tarefas_criadas'] >= 2);
+});
+
+t('clientes do dia entram em "A fazer" como ❗REVISAR CLIENTE; uma copia da automacao na conta do gestor nao repete a tarefa', function (): void {
+    [$n, , $ana] = cenario_auto();
+    $pdo = $n->pdo;
+    $pdo->exec("INSERT INTO automacoes (nome, ativa, gatilho, gatilho_config, condicoes, acoes, criado_em, dono_id)
+        SELECT nome, ativa, gatilho, gatilho_config, condicoes, acoes, criado_em, " . (int) $ana['id'] . " FROM automacoes WHERE nome = 'Rotina diária dos clientes'");
+    $n->automacoes->tick(new DateTimeImmutable(SEGUNDA_6H));
+    $analises = tarefas_de_origem($n, "t.cliente_id IS NOT NULL");
+    eq(['❗REVISAR CLIENTE - BILL BORRACHA', '❗REVISAR CLIENTE - LAVANDERIA'], array_column($analises, 'titulo'), 'sem repetir');
+    $col = $pdo->query("SELECT DISTINCT s.nome FROM tarefas t JOIN status s ON s.id = t.status_id WHERE t.cliente_id IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN);
+    eq(['A fazer'], $col);
 });
 
 t('rotina diaria: clientes em Alerta e Churn tambem entram; so Novo fica de fora (pedido do dono)', function (): void {
@@ -23,8 +35,8 @@ t('rotina diaria: clientes em Alerta e Churn tambem entram; so Novo fica de fora
     $n->clientes->criar($ana, ['nome' => 'INATIVO', 'dias' => ['segunda'], 'status' => 'inativo']);
     $n->automacoes->tick(new DateTimeImmutable(SEGUNDA_6H));
     $titulos = array_column(tarefas_de_origem($n, 't.cliente_id IS NOT NULL'), 'titulo');
-    ok(in_array('Revisar Cliente - EM ALERTA', $titulos, true) && in_array('Revisar Cliente - EM CHURN', $titulos, true), 'alerta e churn entram');
-    ok(!in_array('Revisar Cliente - PAUSADO', $titulos, true) && !in_array('Revisar Cliente - NOVO', $titulos, true) && !in_array('Revisar Cliente - INATIVO', $titulos, true), 'novo e inativo ficam de fora');
+    ok(in_array('❗REVISAR CLIENTE - EM ALERTA', $titulos, true) && in_array('❗REVISAR CLIENTE - EM CHURN', $titulos, true), 'alerta e churn entram');
+    ok(!in_array('❗REVISAR CLIENTE - PAUSADO', $titulos, true) && !in_array('❗REVISAR CLIENTE - NOVO', $titulos, true) && !in_array('❗REVISAR CLIENTE - INATIVO', $titulos, true), 'novo e inativo ficam de fora');
 });
 
 t('o checklist do turno nasce para cada usuario ativo (admin e gestores), sem cliente', function (): void {
@@ -193,7 +205,7 @@ t('colunas do quadro: so o admin cria e reordena; cliente numa coluna nova entra
     $n->clientes->criar($ana, ['nome' => 'NA COLUNA NOVA', 'dias' => ['segunda'], 'status' => $nova['id']]);
     lanca(fn () => $n->clientes->criar($ana, ['nome' => 'X', 'status' => 'nao_existe']), 'status');
     $n->automacoes->tick(new DateTimeImmutable(SEGUNDA_6H));
-    ok(in_array('Revisar Cliente - NA COLUNA NOVA', array_column(tarefas_de_origem($n, 't.cliente_id IS NOT NULL'), 'titulo'), true), 'coluna nova entra na rotina');
+    ok(in_array('❗REVISAR CLIENTE - NA COLUNA NOVA', array_column(tarefas_de_origem($n, 't.cliente_id IS NOT NULL'), 'titulo'), true), 'coluna nova entra na rotina');
 });
 
 t('automacao agendada "Checklist do dia" so para uma pessoa: um item sem cliente, no turno escolhido, so na rotina dela', function (): void {
