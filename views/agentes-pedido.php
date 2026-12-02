@@ -65,7 +65,7 @@ $rotuloEvento = ['criado' => 'Pedido enviado', 'status' => 'Status', 'pergunta' 
   <div class="pedido-aviso"><?= e((string) $esquema['agents'][$p['agente']]['notice']) ?></div>
 <?php endif; ?>
 
-<div class="ficha-grade pedido-grade">
+<div class="ficha-grade pedido-detalhe">
   <section class="cartao">
     <h2>Linha do tempo</h2>
     <ol class="pedido-linha">

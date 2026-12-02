@@ -1996,3 +1996,8 @@ html:has(#rotina)::-webkit-scrollbar, body:has(#rotina)::-webkit-scrollbar, #rot
 .nivel-renomear { display: flex; gap: 8px; align-items: center; }
 .nivel-renomear input[type=text] { width: 220px; max-width: 52vw; }
 .nivel-qtd { flex: 1; font-size: 0.82rem; min-width: 160px; }
+/* detalhe do pedido (pedido do dono 02/12/2026): linha do tempo e "O que foi pedido" lado a lado, ocupando a largura */
+.pedido-detalhe { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+.pedido-detalhe .pedido-campos { grid-template-columns: minmax(120px, 170px) minmax(0, 1fr); }
+.pedido-detalhe .pedido-campos dd { overflow-wrap: break-word; word-break: normal; }
+@media (max-width: 900px) { .pedido-detalhe { grid-template-columns: 1fr; } }
