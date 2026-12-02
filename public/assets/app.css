@@ -1901,3 +1901,9 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .acomp-campo[data-valor="nao_feita"] span, .acomp-campo[data-valor="nao_feito"] span { color: var(--vermelho); }
 .esteira-modelos { display: grid; gap: 10px; margin: 10px 0; }
 .esteira-modelos label { display: grid; gap: 4px; font-size: 0.85rem; }
+/* Quadro de tarefas: "+ Adicionar tarefa" no rodape de cada coluna, como no ClickUp (02/12/2026) */
+.coluna-quadro-rodape { margin-top: 4px; }
+.coluna-add { width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 0.86rem; font-weight: 600; text-align: left; cursor: pointer; }
+.coluna-add:hover { background: var(--panel-2); color: var(--texto); }
+.coluna-add-form input { width: 100%; }
+#tarefaNova[hidden] { display: none; }

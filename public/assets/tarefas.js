@@ -125,11 +125,40 @@
           el("div", { class: "tarefa-meta" }, [prioridade(t), prazo(t), ...etiquetas(t)]),
           el("div", { class: "tarefa-meta" }, [responsavel(t), t.itens_total ? el("span", { text: "☑ " + t.itens_feitos + "/" + t.itens_total }) : null]),
         ])),
+        adicionarNaColuna(s),
       ]);
     })));
   }
 
-  function desenhar() { return state.vista === "quadro" ? vistaQuadro() : vistaLista(); }
+  // "+ Adicionar tarefa" no rodape de cada coluna, como no ClickUp (pedido do dono 02/12/2026): nasce nessa coluna,
+  // com o responsavel e o cliente que estao no filtro
+  function adicionarNaColuna(s) {
+    const lista = state.meta.listas.find((l) => l.status.some((x) => x.id === s.id));
+    const botao = el("button", { type: "button", class: "coluna-add", text: "+ Adicionar tarefa" });
+    const titulo = el("input", { type: "text", maxlength: "200", placeholder: "Nome da tarefa e Enter", "aria-label": "Nome da tarefa" });
+    const form = el("form", { class: "coluna-add-form", hidden: true }, [titulo]);
+    botao.addEventListener("click", () => { botao.hidden = true; form.hidden = false; titulo.focus(); });
+    titulo.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { form.hidden = true; botao.hidden = false; } });
+    titulo.addEventListener("blur", () => { if (!titulo.value.trim()) { form.hidden = true; botao.hidden = false; } });
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      if (!titulo.value.trim() || !lista) return;
+      try {
+        const r = await chamar("POST", "/api/tarefas", { titulo: titulo.value.trim(), lista_id: lista.id, responsavel_id: ui.resp.value, cliente_id: ui.cliente.value, prazo: hoje() });
+        if (lista.status[0].id !== s.id) await chamar("POST", "/api/tarefas/" + r.id + "/status", { status_id: s.id }, { silencioso: true });
+        toast("Tarefa criada.");
+        await recarregar();
+      } catch (e) { toast(e.message, true); }
+    });
+    return el("div", { class: "coluna-quadro-rodape" }, [botao, form]);
+  }
+
+  function desenhar() {
+    // no Quadro, adicionar fica no rodape de cada coluna; o botao do topo so aparece na Lista
+    const nova = $("tarefaNova");
+    if (nova) nova.hidden = state.vista === "quadro";
+    return state.vista === "quadro" ? vistaQuadro() : vistaLista();
+  }
 
   // ---------- gaveta ----------
   function fechar() { ui.gaveta.hidden = true; ui.fundo.hidden = true; state.aberta = null; }

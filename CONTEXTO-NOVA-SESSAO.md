@@ -382,6 +382,10 @@ Fechamento (02/12/2026): textos dos avisos **editáveis** pelo admin na aba Vide
 O "Reset Semanal" do ClickUp virou automático: `Clientes::resetAcompanhamento` (a cada requisição) põe Otimização em "Não feita"
 toda segunda e Alinhamento todo dia 1 (só nos clientes que já têm valor; uma vez por semana/mês, `meta reset_*`).
 Ainda fora do sistema: configurar o OpenClaw para chamar `listar_avisos` de tempos em tempos e mandar no grupo.
+Quadro de tarefas mais "cara de ClickUp" (02/12/2026): sem o título "Tarefas" e sem "Rotina do dia | Quadro e Lista" no painel
+(volta ao Dia pelo menu Rotina ou pelo botão "Dia" no topo da Rotina); **"+ Adicionar tarefa" no rodapé de cada coluna**
+(`adicionarNaColuna` em tarefas.js: cria na lista da coluna com o responsável/cliente do filtro e prazo hoje, e move para aquele status);
+o botão "Nova tarefa" do topo só aparece na Lista.
 
 ## 11. Pendências e pontos de atenção
 

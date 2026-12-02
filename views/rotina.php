@@ -35,13 +35,7 @@
 
 <div id="tarefas" hidden>
   <header class="pagina-topo">
-    <div class="titulo-abas">
-      <h1>Tarefas</h1>
-      <div class="segmentado" role="tablist" aria-label="Seção">
-        <button type="button" class="seg" data-aba="rotina" role="tab">Rotina do dia</button>
-        <button type="button" class="seg is-ativo" data-aba="tarefas" role="tab">Quadro e Lista</button>
-      </div>
-    </div>
+    <?php // titulo "Tarefas" e "Rotina do dia | Quadro e Lista" sairam (pedido do dono 02/12/2026); volta ao Dia pelo menu Rotina ?>
     <div class="topo-acoes">
       <div class="segmentado" role="tablist" aria-label="Visualização">
         <button type="button" class="seg is-ativo" data-vista="quadro" role="tab">Quadro</button>
