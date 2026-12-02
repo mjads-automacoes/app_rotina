@@ -208,3 +208,13 @@ t('colunas do Quadro iguais as do ClickUp e editaveis em todas as listas: renome
     lanca(fn () => $n->listas->salvarPipeline($admin, array_map(static fn (array $c): array => ['tipo' => 'andamento'] + $c, $cols)), 'pelo menos');
     eq('A fazer', $n->listas->obter(1)['status'][0]['nome'], 'erro nao muda nada');
 });
+
+t('coluna "so aparece com tarefas": Kickoff pendente e Resolver acessos ja vem marcadas; o admin liga/desliga em qualquer coluna', function (): void {
+    [$n, $admin] = nucleo_teste();
+    $flag = static fn (Nucleo $n): array => array_column($n->listas->obter(1)['status'], 'so_com_tarefas', 'nome');
+    eq([true, true, false], [$flag($n)['Kickoff pendente'], $flag($n)['Resolver acessos'], $flag($n)['A fazer']]);
+    $cols = array_map(static fn (array $s): array => ['nome_antigo' => $s['nome'], 'nome' => $s['nome'], 'cor' => $s['cor'], 'tipo' => $s['tipo'], 'so_com_tarefas' => $s['nome'] === 'Gravações' ? 1 : 0], $n->listas->obter(1)['status']);
+    $n->listas->salvarPipeline($admin, $cols);
+    eq([false, true], [$flag($n)['Kickoff pendente'], $flag($n)['Gravações']]);
+    eq(true, array_column($n->listas->obter(2)['status'], 'so_com_tarefas', 'nome')['Gravações'], 'vale para todas as listas');
+});

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 27;
+    public const VERSAO = 28;
 
     public static function open(string $caminho): PDO
     {
@@ -159,6 +159,10 @@ final class Db
                 self::v27($pdo);
             }
 
+            if ($atual < 28) {
+                self::v28($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -171,6 +175,16 @@ final class Db
     }
 
     /** v20 (01/12/2026): pedido do dono, uma vez so: todos os clientes em Alerta passam para Ativo. */
+    /** v28 (02/12/2026, pedido do dono): coluna que so aparece no Quadro quando tem tarefa (Kickoff pendente e Resolver acessos). */
+    private static function v28(PDO $pdo): void
+    {
+        if (!in_array('so_com_tarefas', array_column($pdo->query('PRAGMA table_info(status)')->fetchAll(), 'name'), true)) {
+            $pdo->exec('ALTER TABLE status ADD COLUMN so_com_tarefas INTEGER NOT NULL DEFAULT 0');
+        }
+
+        $pdo->exec("UPDATE status SET so_com_tarefas = 1 WHERE lower(nome) IN ('kickoff pendente', 'resolver acessos')");
+    }
+
     /**
      * v27 (02/12/2026): colunas das listas iguais as da Rotina no ClickUp. "Em andamento" vira "Em execução" e "Em revisão"
      * vira "Rever task - criativo" (as tarefas ficam onde estavam); status criados pelo admin vao para o fim.

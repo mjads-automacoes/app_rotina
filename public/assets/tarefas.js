@@ -126,7 +126,9 @@
       })();
     // itens de checklist (sem cliente, com turno) ficam so no Checklist do dia, fora das colunas
     const doQuadro = state.tarefas.filter((t) => !(t.cliente_id == null && t.turno));
-    ui.conteudo.replaceChildren(el("div", { class: "quadro" }, [checklistDoDia(), ...colunas.map(({ s, casa }) => {
+    // coluna marcada "so aparece com tarefas" some quando esta vazia (pedido do dono 02/12/2026)
+    const visiveis = colunas.filter(({ s, casa }) => !s.so_com_tarefas || doQuadro.some(casa));
+    ui.conteudo.replaceChildren(el("div", { class: "quadro" }, [checklistDoDia(), ...visiveis.map(({ s, casa }) => {
       const ts = doQuadro.filter(casa);
       return el("div", { class: "coluna-quadro", "data-status": s.id, "data-status-nome": s.nome, "data-status-tipo": s.tipo }, [
         el("div", { class: "coluna-quadro-topo" }, [el("i", { class: "ponto", cor: s.cor }), el("span", { text: s.nome }), el("span", { class: "contagem", text: String(ts.length) })]),
@@ -208,7 +210,10 @@
       const sobe = el("button", { type: "button", class: "btn btn-icone btn-mini", "aria-label": "Subir", text: "↑" });
       const desce = el("button", { type: "button", class: "btn btn-icone btn-mini", "aria-label": "Descer", text: "↓" });
       const tira = el("button", { type: "button", class: "btn btn-icone btn-mini", "aria-label": "Excluir coluna", text: "✕" });
-      const l = el("div", { class: "esteira-col-linha quadro-col-linha", "data-antigo": s.nome || "" }, [cor, nome, tipo, sobe, desce, tira]);
+      const so = el("input", { type: "checkbox", class: "quadro-col-so" });
+      so.checked = !!s.so_com_tarefas;
+      const soRot = el("label", { class: "quadro-col-so-rot", title: "A coluna só aparece no quadro quando tiver tarefa" }, [so, el("span", { text: "Só aparece com tarefas" })]);
+      const l = el("div", { class: "esteira-col-linha quadro-col-linha", "data-antigo": s.nome || "" }, [cor, nome, tipo, sobe, desce, tira, soRot]);
       sobe.addEventListener("click", () => { if (l.previousElementSibling) linhas.insertBefore(l, l.previousElementSibling); });
       desce.addEventListener("click", () => { if (l.nextElementSibling) linhas.insertBefore(l.nextElementSibling, l); });
       tira.addEventListener("click", () => l.remove());
@@ -220,7 +225,7 @@
     nova.addEventListener("click", () => { const l = linha({ nome: "", cor: "#94a3b8", tipo: "andamento" }); l.dataset.antigo = ""; l.querySelector("input[type=text]").value = "Nova coluna"; linhas.append(l); });
     const salvar = el("button", { type: "button", class: "btn btn-primario", text: "Salvar colunas" });
     salvar.addEventListener("click", async () => {
-      const colunas = [...linhas.children].map((l) => ({ nome_antigo: l.dataset.antigo, nome: l.querySelector("input[type=text]").value, cor: l.querySelector("input[type=color]").value, tipo: l.querySelector("select").value }));
+      const colunas = [...linhas.children].map((l) => ({ nome_antigo: l.dataset.antigo, nome: l.querySelector("input[type=text]").value, cor: l.querySelector("input[type=color]").value, tipo: l.querySelector("select").value, so_com_tarefas: l.querySelector(".quadro-col-so").checked ? 1 : 0 }));
       try { const r = await chamar("POST", "/api/listas/colunas", { colunas }); state.meta.listas = r.listas; toast("Colunas salvas."); fechar(); await recarregar(); } catch (e) { toast(e.message, true); }
     });
     const x = el("button", { type: "button", class: "btn btn-icone", "aria-label": "Fechar", text: "✕" });

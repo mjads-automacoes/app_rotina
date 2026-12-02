@@ -403,7 +403,7 @@ checklist do quadro muda — evento `rotina-atualizar` — e segue o responsáve
 "Em revisão"→"Rever task - criativo"); só "A fazer" é tipo aberto (onde a tarefa nasce) e só "Concluído" é fechado;
 `Tarefas::moverPorTipo('andamento')` prefere "Em execução". **Editáveis** pelo admin no botão "Editar colunas" do quadro
 (`Listas::salvarPipeline`, `POST /api/listas/colunas`: nome, cor, tipo, ordem, nova, excluir só sem tarefas; vale para todas as listas).
-O quadro junta as listas pela ordem das colunas.
+O quadro junta as listas pela ordem das colunas. v28: `status.so_com_tarefas` — coluna que só aparece no Quadro quando tem tarefa (no filtro atual); já ligada em "Kickoff pendente" e "Resolver acessos"; o admin liga/desliga no editor ("Só aparece com tarefas").
 
 ## 11. Pendências e pontos de atenção
 

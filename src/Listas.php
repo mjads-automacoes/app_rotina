@@ -14,7 +14,7 @@ final class Listas
     public function listar(): array
     {
         $listas = $this->pdo->query('SELECT id, nome, cor FROM listas ORDER BY id')->fetchAll();
-        $status = $this->pdo->query('SELECT id, lista_id, nome, cor, tipo, ordem FROM status ORDER BY lista_id, ordem')->fetchAll();
+        $status = $this->pdo->query('SELECT * FROM status ORDER BY lista_id, ordem')->fetchAll();
 
         foreach ($listas as &$l) {
             $l['id'] = (int) $l['id'];
@@ -22,7 +22,7 @@ final class Listas
 
             foreach ($status as $s) {
                 if ((int) $s['lista_id'] === $l['id']) {
-                    $l['status'][] = ['id' => (int) $s['id'], 'nome' => $s['nome'], 'cor' => $s['cor'], 'tipo' => $s['tipo'], 'ordem' => (int) $s['ordem']];
+                    $l['status'][] = ['id' => (int) $s['id'], 'nome' => $s['nome'], 'cor' => $s['cor'], 'tipo' => $s['tipo'], 'ordem' => (int) $s['ordem'], 'so_com_tarefas' => (int) ($s['so_com_tarefas'] ?? 0) === 1];
                 }
             }
         }
@@ -70,7 +70,8 @@ final class Listas
             }
 
             $vistos[mb_strtolower($nome)] = true;
-            $limpas[] = ['antigo' => mb_strtolower(trim((string) ($c['nome_antigo'] ?? ''))), 'nome' => $nome, 'tipo' => $tipo, 'cor' => preg_match('/^#[0-9a-f]{6}$/', $cor) ? $cor : '#94a3b8'];
+            $limpas[] = ['antigo' => mb_strtolower(trim((string) ($c['nome_antigo'] ?? ''))), 'nome' => $nome, 'tipo' => $tipo, 'cor' => preg_match('/^#[0-9a-f]{6}$/', $cor) ? $cor : '#94a3b8',
+                'so_com_tarefas' => !empty($c['so_com_tarefas']) && $c['so_com_tarefas'] !== '0' ? 1 : 0];
         }
 
         $tipos = array_column($limpas, 'tipo');
@@ -116,6 +117,11 @@ final class Listas
             } else {
                 $pdo->prepare('INSERT INTO status (lista_id, nome, cor, tipo, ordem) VALUES (?, ?, ?, ?, ?)')->execute([$listaId, $c['nome'], $c['cor'], $c['tipo'], $i + 1]);
                 $id = (int) $pdo->lastInsertId();
+            }
+
+            // "so aparece com tarefas" (v28): so quando vem na edicao (a v27 roda antes da coluna existir)
+            if (array_key_exists('so_com_tarefas', $c)) {
+                $pdo->prepare('UPDATE status SET so_com_tarefas = ? WHERE id = ?')->execute([$c['so_com_tarefas'], $id]);
             }
 
             $usados[] = $id;

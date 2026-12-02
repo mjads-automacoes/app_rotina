@@ -1925,3 +1925,4 @@ a.seg { text-decoration: none; display: inline-flex; align-items: center; }
 .quadro-col-linha { grid-template-columns: 40px 1fr 150px auto auto auto; }
 .quadro-col-tipo { min-width: 0; }
 #quadroColunas { flex: none; }
+.quadro-col-so-rot { grid-column: 2 / -1; display: flex; align-items: center; gap: 6px; margin: -2px 0 6px; font-size: 0.78rem; color: var(--muted); cursor: pointer; }
