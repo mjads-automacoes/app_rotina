@@ -25,6 +25,18 @@ $clickup = $c['clickup_dados'] ? (json_decode((string) $c['clickup_dados'], true
     </div>
   </div>
   <div class="topo-acoes">
+    <?php // "Onboarding feito" (mapa do dono, 02/12/2026): cria as tarefas do inicio para o gestor, a depender do entregavel
+    $onb = $onboarding ?? null; ?>
+    <?php if ($onb === null): ?>
+      <form method="post" action="/clientes/<?= (int) $c['id'] ?>/onboarding">
+        <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+        <button class="btn btn-primario" type="submit" data-confirmar="Marcar o onboarding de <?= e((string) $c['nome']) ?> como feito? Serão criadas as tarefas Resolver acessos, Preparar kickoff, Solicitar criativo, Analisar cliente<?= Onboarding::caminhos((string) (array_column($entregaveis, 'nome', 'id')[$c['entregaveis'] ?? ''] ?? ''))['lp'] ? ' e Solicitar site' : '' ?> para o responsável.">✓ Onboarding feito</button>
+      </form>
+    <?php else: ?>
+      <span class="onb-selo<?= empty($onb['concluido_em']) ? '' : ' is-ok' ?>" title="Onboarding marcado em <?= e(date('d/m/Y', (int) strtotime((string) $onb['feito_em']))) ?>">
+        <?= empty($onb['concluido_em']) ? 'Onboarding feito · tarefas do início em andamento' : 'Onboarding concluído · cliente na rotina' ?>
+      </span>
+    <?php endif; ?>
   </div>
 </header>
 

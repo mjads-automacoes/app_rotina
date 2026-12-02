@@ -439,6 +439,12 @@
     const titulo = () => el("h3", { text: "Tarefas do cliente" });
     // pedido do dono (23/11/2026): so as tarefas de hoje; cada uma com um botao de certo que so libera depois de "Iniciar"
     const liberado = cliente.status_tipo !== "aberto";
+    // "Solicitar criativo/site" (onboarding, 02/12/2026): abre a ficha de pedido do agente certo, ja com o cliente escolhido
+    const pedidoDe = (t) => {
+      const agente = /^\s*solicitar criativo/i.test(t.titulo) ? "criativos" : /^\s*solicitar site/i.test(t.titulo) ? "dev_sites" : null;
+      if (!agente || !cliente.cliente_id || t.status_tipo === "fechado") return null;
+      return el("a", { class: "btn btn-contorno btn-mini rotina-tarefa-pedido", href: "/agentes/novo?agente=" + agente + "&cliente=" + cliente.cliente_id, title: "Abrir a ficha de pedido para o agente", text: "Abrir ficha" });
+    };
     const desenhar = (todas) => {
       const lista = todas === null ? null : todas.filter((t) => t.prazo === raiz.dataset.hoje);
       const itens = lista === null ? [el("p", { class: "muted", text: "Carregando…" })]
@@ -464,7 +470,7 @@
                 t.prazo ? el("small", { class: "muted", text: t.prazo.slice(8, 10) + "/" + t.prazo.slice(5, 7) }) : null,
                 t.descricao ? el("small", { class: "rotina-tarefa-detalhe", text: t.descricao }) : null,
               ].filter(Boolean)),
-              el("span", { class: "rotina-tarefa-fim" }, [mais, el("span", { class: "pilula is-" + st.tipo, text: st.nome }), certo]),
+              el("span", { class: "rotina-tarefa-fim" }, [pedidoDe(t), mais, el("span", { class: "pilula is-" + st.tipo, text: st.nome }), certo].filter(Boolean)),
             ]);
           }))];
       const antiga = lado.querySelector(".rotina-tarefas-lista");

@@ -343,6 +343,14 @@ Respostas do dono (02/12/2026):
 - Entrega **por partes, cada uma no ar**: 1) nova Rotina do gestor + botão Onboarding feito com as tarefas automáticas;
   2) aba Designer (Esteira SM); 3) aba Video Maker com lembretes; 4) avisos pelo OpenClaw.
 
+Feito (02/12/2026), Parte 1A: **botão "✓ Onboarding feito"** na ficha (`src/Onboarding.php`, `POST /clientes/{id}/onboarding`,
+`Nucleo::$onboarding`). Cria para o gestor, hoje, no turno do cliente, prioridade alta, origem `onboarding`, `origem_chave onb:{cliente}:{chave}`:
+RESOLVER ACESSOS, PREPARAR KICKOFF, SOLICITAR CRIATIVO, ANALISAR CLIENTE (+ SOLICITAR SITE se "Completo" ou com "LP"),
+com o nome do cliente em maiúsculas. Guarda `meta onboarding:{id}` (feito_em, entregavel, esteira_social, esteira_video, concluido_em).
+`Tarefas::mover` → `Onboarding::aoConcluirTarefa`: concluída a última, o cliente ganha o dia mais vazio do gestor (`Clientes::diaMaisVazio`)
+se não tinha e sai de Novo para Ativo. Na Rotina, as tarefas SOLICITAR CRIATIVO/SITE têm "Abrir ficha" → `/agentes/novo?agente=criativos|dev_sites&cliente=`.
+Falta da Parte 1: a nova tela da Rotina do gestor (Kanban/Lista de fases + tarefas); hoje "Clientes do dia" repete o cliente uma vez por tarefa.
+
 ## 11. Pendências e pontos de atenção
 
 ### Perguntas feitas ao dono, ainda sem resposta

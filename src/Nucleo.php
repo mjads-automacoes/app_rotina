@@ -15,6 +15,7 @@ final class Nucleo
     public Pedidos $pedidos;
     public Mcp $mcp;
     public Plataformas $plataformas;
+    public Onboarding $onboarding;
 
     private function __construct(public PDO $pdo)
     {
@@ -28,6 +29,7 @@ final class Nucleo
         $this->importacao = new Importacao($pdo, $this->clientes);
         $this->pedidos = new Pedidos($pdo, $this->clientes);
         $this->plataformas = new Plataformas($pdo, $this->importacao);
+        $this->onboarding = new Onboarding($pdo, $this->tarefas, $this->clientes);
         $this->mcp = new Mcp($pdo, $this->pedidos, $this->clientes, $this->importacao);
     }
 

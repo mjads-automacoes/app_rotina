@@ -110,6 +110,25 @@ final class Clientes
         return $r;
     }
 
+    /** O dia da semana em que o gestor tem menos clientes na rotina (empate: o mais cedo). */
+    public static function diaMaisVazio(PDO $pdo, int $gestorId): string
+    {
+        $naRotina = self::situacoesNaRotina($pdo) ?: ['-'];
+        $st = $pdo->prepare('SELECT dias FROM clientes WHERE gestor_id = ? AND status IN (' . implode(',', array_fill(0, count($naRotina), '?')) . ')');
+        $st->execute([$gestorId, ...$naRotina]);
+        $conta = array_fill_keys(Rotina::DIAS, 0);
+
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $dias) {
+            foreach (array_filter(explode(',', (string) $dias)) as $d) {
+                if (isset($conta[$d])) {
+                    $conta[$d]++;
+                }
+            }
+        }
+
+        return (string) array_keys($conta, min($conta), true)[0];
+    }
+
     /** Aplica a previa acima (so admin). Devolve quantos clientes ganharam dia. */
     public function distribuirDiasQueFaltam(array $actor): int
     {

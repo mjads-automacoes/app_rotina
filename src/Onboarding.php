@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * "Onboarding feito" (mapa do dono, 02/12/2026): ao clicar na ficha, nascem para o gestor do cliente as tarefas do inicio,
+ * a depender do entregavel (todos tem Trafego):
+ * - todos: Resolver acessos, Preparar kickoff, Solicitar criativo, Analisar cliente;
+ * - "Completo" ou com "LP": + Solicitar site;
+ * - "Completo" ou com "Social Media" / com "Video Maker": ficam marcados para as esteiras (partes 2 e 3 do projeto).
+ * Quando todas essas tarefas sao concluidas, o cliente ganha um dia (o mais vazio do gestor) e passa a fazer parte da rotina.
+ */
+final class Onboarding
+{
+    public const TAREFAS = ['acessos' => 'RESOLVER ACESSOS', 'kickoff' => 'PREPARAR KICKOFF', 'criativo' => 'SOLICITAR CRIATIVO', 'analisar' => 'ANALISAR CLIENTE', 'site' => 'SOLICITAR SITE'];
+
+    public function __construct(private PDO $pdo, private Tarefas $tarefas, private Clientes $clientes)
+    {
+    }
+
+    /** O que o entregavel pede: lp (site), social (esteira de Social Media), video (esteira de Video Maker). */
+    public static function caminhos(string $entregavel): array
+    {
+        $e = mb_strtolower($entregavel);
+        $completo = str_starts_with($e, 'completo');
+
+        return [
+            'lp' => $completo || (bool) preg_match('/\blp\b/u', $e),
+            'social' => $completo || str_contains($e, 'social'),
+            'video' => str_contains(str_replace(' ', '', $e), 'videomaker') || str_contains($e, 'video maker'),
+        ];
+    }
+
+    /** Situacao do onboarding do cliente (null = ainda nao clicado). */
+    public function estado(int $clienteId): ?array
+    {
+        $st = $this->pdo->prepare('SELECT valor FROM meta WHERE chave = ?');
+        $st->execute(['onboarding:' . $clienteId]);
+        $v = json_decode((string) ($st->fetchColumn() ?: ''), true);
+
+        return is_array($v) ? $v : null;
+    }
+
+    /** Botao "Onboarding feito": cria as tarefas (uma vez so). Devolve os titulos criados. */
+    public function concluir(array $actor, int $clienteId, DateTimeImmutable $agora): array
+    {
+        $c = $this->clientes->buscar($actor, $clienteId);
+
+        if ((int) ($c['gestor_id'] ?? 0) <= 0) {
+            throw new InvalidArgumentException('Escolha o responsável do cliente antes de marcar o onboarding como feito.');
+        }
+
+        if ($this->estado($clienteId) !== null) {
+            throw new InvalidArgumentException('O onboarding deste cliente já foi marcado como feito.');
+        }
+
+        $nomes = array_column($this->clientes->entregaveis(), 'nome', 'id');
+        $entregavel = (string) ($nomes[$c['entregaveis'] ?? ''] ?? '');
+        $cam = self::caminhos($entregavel);
+        $chaves = ['acessos', 'kickoff', 'criativo', 'analisar', ...($cam['lp'] ? ['site'] : [])];
+        $lista = (int) $this->pdo->query('SELECT MIN(id) FROM listas')->fetchColumn();
+        $hoje = $agora->format('Y-m-d');
+        $criadas = [];
+
+        foreach ($chaves as $k) {
+            $origem = 'onb:' . $clienteId . ':' . $k;
+
+            if ($this->tarefas->existeOrigem($origem)) {
+                continue;
+            }
+
+            $titulo = self::TAREFAS[$k] . ' - ' . mb_strtoupper((string) $c['nome']);
+            $this->tarefas->criar(Nucleo::sistema(), ['lista_id' => $lista, 'titulo' => mb_substr($titulo, 0, 200), 'cliente_id' => $clienteId,
+                'responsavel_id' => (int) $c['gestor_id'], 'prazo' => $hoje, 'turno' => $c['turno'] ?: 'manha', 'prioridade' => 2, 'origem' => 'onboarding', 'origem_chave' => $origem]);
+            $criadas[] = $titulo;
+        }
+
+        $this->pdo->prepare('INSERT OR REPLACE INTO meta (chave, valor) VALUES (?, ?)')->execute(['onboarding:' . $clienteId, json_encode([
+            'feito_em' => $agora->format(DATE_ATOM), 'por' => (int) $actor['id'], 'entregavel' => $entregavel, 'tarefas' => $chaves,
+            'esteira_social' => $cam['social'], 'esteira_video' => $cam['video'], 'concluido_em' => null,
+        ], JSON_UNESCAPED_UNICODE)]);
+
+        return $criadas;
+    }
+
+    /**
+     * Chamado quando uma tarefa vai para "concluido": se era do onboarding e todas as do cliente terminaram, o cliente ganha o
+     * dia mais vazio do gestor (se ainda nao tiver) e sai de "Novo" para "Ativo".
+     */
+    public static function aoConcluirTarefa(PDO $pdo, int $tarefaId): void
+    {
+        $t = $pdo->prepare('SELECT origem_chave, cliente_id FROM tarefas WHERE id = ?');
+        $t->execute([$tarefaId]);
+        $tarefa = $t->fetch();
+
+        if ($tarefa === false || !str_starts_with((string) $tarefa['origem_chave'], 'onb:') || empty($tarefa['cliente_id'])) {
+            return;
+        }
+
+        $clienteId = (int) $tarefa['cliente_id'];
+        $abertas = $pdo->prepare("SELECT COUNT(*) FROM tarefas t JOIN status s ON s.id = t.status_id WHERE t.origem_chave LIKE ? AND s.tipo != 'fechado'");
+        $abertas->execute(['onb:' . $clienteId . ':%']);
+
+        if ((int) $abertas->fetchColumn() > 0) {
+            return;
+        }
+
+        $c = $pdo->prepare('SELECT gestor_id, dias, status FROM clientes WHERE id = ?');
+        $c->execute([$clienteId]);
+        $c = $c->fetch();
+
+        if ($c === false) {
+            return;
+        }
+
+        $dias = (string) $c['dias'];
+
+        if ($dias === '' && $c['gestor_id'] !== null) {
+            $dias = Clientes::diaMaisVazio($pdo, (int) $c['gestor_id']);
+        }
+
+        $status = $c['status'] === 'novo' ? 'ativo' : $c['status'];
+        $pdo->prepare('UPDATE clientes SET dias = ?, status = ?, atualizado_em = ? WHERE id = ?')->execute([$dias, $status, date(DATE_ATOM), $clienteId]);
+
+        $st = $pdo->prepare('SELECT valor FROM meta WHERE chave = ?');
+        $st->execute(['onboarding:' . $clienteId]);
+        $v = json_decode((string) ($st->fetchColumn() ?: ''), true);
+
+        if (is_array($v) && empty($v['concluido_em'])) {
+            $v['concluido_em'] = date(DATE_ATOM);
+            $pdo->prepare('UPDATE meta SET valor = ? WHERE chave = ?')->execute([json_encode($v, JSON_UNESCAPED_UNICODE), 'onboarding:' . $clienteId]);
+        }
+    }
+}

@@ -1855,3 +1855,8 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .membro-acoes:has(.membro-editar[open]) .membro-editar { flex-basis: auto; display: block; }
 .membro-editar[open] .membro-editar-form { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 6px); width: auto; margin: 0; padding: 16px; border: 1px solid var(--borda-forte); border-radius: 16px; background: var(--panel); box-shadow: var(--sombra); }
 .membro:has(.membro-editar[open]) { z-index: 40; }
+
+/* Ficha: botao/selo do Onboarding feito (02/12/2026) */
+.onb-selo { display: inline-flex; align-items: center; padding: 7px 12px; border-radius: 999px; background: color-mix(in srgb, var(--amarelo) 16%, transparent); color: var(--amarelo); font-size: 0.85rem; font-weight: 700; }
+.onb-selo.is-ok { background: color-mix(in srgb, var(--verde) 16%, transparent); color: var(--verde); }
+.rotina-tarefa-pedido { white-space: nowrap; }

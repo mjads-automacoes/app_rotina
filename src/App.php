@@ -285,6 +285,14 @@ final class App
             return Response::redirect('/clientes/' . (int) $m[1]);
         }
 
+        // botao "Onboarding feito" (mapa do dono, 02/12/2026): cria as tarefas do inicio para o gestor, a depender do entregavel
+        if ($r->metodo === 'POST' && preg_match('#^/clientes/(\d+)/onboarding$#', $caminho, $m)) {
+            $criadas = $this->n->onboarding->concluir($u, (int) $m[1], $this->agora());
+            $this->flash($r, 'ok', 'Onboarding feito: ' . count($criadas) . ' tarefa(s) criada(s) na rotina do gestor.');
+
+            return Response::redirect('/clientes/' . (int) $m[1]);
+        }
+
         if (preg_match('#^/clientes/(\d+)(?:/(excluir|notas|tarefas)|/tarefas/(\d+)/(excluir))?$#', $caminho, $m)) {
             $id = (int) $m[1];
             $acao = ($m[4] ?? '') !== '' ? 'tarefa-excluir' : ($m[2] ?? '');
@@ -358,6 +366,7 @@ final class App
                 'entregaveis' => $this->n->clientes->entregaveis(),
                 'situacoes' => $this->n->clientes->situacoes(),
                 'contasPlataformas' => $this->n->plataformas->contas(),
+                'onboarding' => $this->n->onboarding->estado($id),
             ]);
         }
 

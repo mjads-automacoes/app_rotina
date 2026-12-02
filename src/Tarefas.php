@@ -275,6 +275,11 @@ final class Tarefas
             throw $e;
         }
 
+        // tarefa do onboarding concluida: quando todas terminam, o cliente ganha dia e entra na rotina (mapa do dono, 02/12/2026)
+        if ($novo['tipo'] === 'fechado') {
+            Onboarding::aoConcluirTarefa($this->pdo, $id);
+        }
+
         $this->automacoes?->disparar('status_mudou', ['tarefa' => $this->obter(Nucleo::sistema(), $id), 'de_status_id' => $t['status_id'], 'para_status_id' => $statusId, 'para_tipo' => $novo['tipo']]);
     }
 
