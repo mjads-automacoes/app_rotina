@@ -1958,3 +1958,5 @@ a.seg { text-decoration: none; display: inline-flex; align-items: center; }
 #tarefas .cq-info { display: flex; align-items: center; gap: 4px; flex: none; min-width: 0; overflow: hidden; white-space: nowrap; }
 #tarefas .cq-info .cq-cliente { flex: 0 1 auto; min-width: 0; }
 #tarefas .cq-info .etiqueta { flex: none; font-size: 0.68rem; padding: 1px 7px; }
+/* Quadro da Rotina: filtros de lista, prioridade e cliente sairam da tela (pedido do dono 02/12/2026) */
+#filtros .selecao:has(#fLista), #filtros .selecao:has(#fPrioridade), #filtros .selecao:has(#fCliente), #fLista, #fPrioridade, #fCliente { display: none !important; }
