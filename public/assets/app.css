@@ -1969,3 +1969,7 @@ a.seg { text-decoration: none; display: inline-flex; align-items: center; }
 #tarefas .qc-certo svg { width: 15px; height: 15px; }
 #tarefas .qc-certo:hover { border-color: var(--verde); color: var(--verde); }
 #tarefas .qc-certo.is-feito { border-color: var(--verde); background: var(--verde); color: #fff; }
+/* cartao do Quadro: responsavel a esquerda e botao de concluir no canto (02/12/2026) */
+#tarefas .cq-certo { width: 26px; height: 26px; margin: 0; }
+#tarefas .cq-certo svg { width: 13px; height: 13px; }
+#tarefas .cq-card.is-feita .cq-titulo { color: var(--muted); text-decoration: line-through; }

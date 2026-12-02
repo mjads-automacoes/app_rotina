@@ -179,11 +179,15 @@
   function cartaoQuadro(t) {
     const titulo = t.titulo || "";
     const cli = t.cliente_nome && !titulo.toLocaleLowerCase("pt-BR").includes(t.cliente_nome.toLocaleLowerCase("pt-BR")) ? t.cliente_nome : "";
-    const tags = (t.etiquetas || []).filter((e) => !/^atrasad/i.test(e.nome)).map((e) => el("span", { class: "etiqueta", cor: e.cor, text: e.nome }));
+    const tags = (t.etiquetas || []).filter((e) => !/atrasad/i.test(e.nome)).map((e) => el("span", { class: "etiqueta", cor: e.cor, text: e.nome }));
+    // botao de concluir no canto do cartao (pedido do dono 02/12/2026); clicar de novo reabre
+    const feita = t.status_tipo === "fechado";
+    const certo = el("button", { type: "button", class: "qc-certo cq-certo" + (feita ? " is-feito" : ""), "data-concluir": t.id, "aria-label": feita ? "Reabrir tarefa" : "Concluir tarefa", title: feita ? "Reabrir" : "Concluir" });
+    certo.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
     return el("div", { class: "card-tarefa cq-card" + (atrasada(t) ? " is-atrasada" : ""), draggable: "true", "data-id": t.id, role: "button", tabindex: "0", title: titulo }, [
       el("div", { class: "tarefa-titulo cq-titulo", text: titulo }),
       cli || tags.length ? el("div", { class: "cq-info" }, [cli ? el("span", { class: "cq-cliente", text: cli }) : null, ...tags]) : null,
-      el("div", { class: "cq-rodape" }, [prioridade(t), prazo(t), el("span", { class: "cq-espaco" }), t.itens_total ? el("span", { class: "cq-itens", text: "☑ " + t.itens_feitos + "/" + t.itens_total }) : null, responsavel(t)]),
+      el("div", { class: "cq-rodape" }, [responsavel(t), prioridade(t), prazo(t), t.itens_total ? el("span", { class: "cq-itens", text: "☑ " + t.itens_feitos + "/" + t.itens_total }) : null, el("span", { class: "cq-espaco" }), certo]),
     ]);
   }
 
