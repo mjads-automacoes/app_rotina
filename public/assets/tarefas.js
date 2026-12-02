@@ -254,6 +254,16 @@
     ui.fundo.hidden = false;
   });
 
+  // sem barra de rolagem: Shift + rolar o mouse em cima do quadro desliza as colunas para o lado (02/12/2026)
+  ui.conteudo.addEventListener("wheel", (ev) => {
+    const q = ev.target.closest(".quadro");
+    if (!q || !ev.shiftKey) return;
+    const passo = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY;
+    if (!passo) return;
+    ev.preventDefault();
+    q.scrollLeft += passo * (ev.deltaMode === 1 ? 40 : 1);
+  }, { passive: false });
+
   function desenhar() {
     // no Quadro, adicionar fica no rodape de cada coluna; o botao do topo so aparece na Lista
     const nova = $("tarefaNova");

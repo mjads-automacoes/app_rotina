@@ -1973,3 +1973,6 @@ a.seg { text-decoration: none; display: inline-flex; align-items: center; }
 #tarefas .cq-certo { width: 26px; height: 26px; margin: 0; }
 #tarefas .cq-certo svg { width: 13px; height: 13px; }
 #tarefas .cq-card.is-feita .cq-titulo { color: var(--muted); text-decoration: line-through; }
+/* Rotina: barras de rolagem escondidas (pedido do dono 02/12/2026); continua rolando com o mouse/touchpad, Shift + rolar vai para o lado */
+html:has(#rotina), body:has(#rotina), #rotina, #rotina * { scrollbar-width: none; }
+html:has(#rotina)::-webkit-scrollbar, body:has(#rotina)::-webkit-scrollbar, #rotina ::-webkit-scrollbar, #rotina::-webkit-scrollbar { display: none; width: 0; height: 0; }
