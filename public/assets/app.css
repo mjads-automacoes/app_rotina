@@ -1926,3 +1926,35 @@ a.seg { text-decoration: none; display: inline-flex; align-items: center; }
 .quadro-col-tipo { min-width: 0; }
 #quadroColunas { flex: none; }
 .quadro-col-so-rot { grid-column: 2 / -1; display: flex; align-items: center; gap: 6px; margin: -2px 0 6px; font-size: 0.78rem; color: var(--muted); cursor: pointer; }
+
+/* Quadro da Rotina (pedido do dono 02/12/2026): checklist mais largo e organizado, cartoes padronizados e compactos,
+   titulos das colunas em caixa alta */
+#tarefas .quadro { grid-template-columns: 340px; grid-auto-columns: 272px; }
+#tarefas .coluna-quadro-topo { text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.8rem; }
+#tarefas .coluna-quadro-topo .contagem { margin-left: auto; padding: 1px 8px; border-radius: 999px; background: var(--panel); font-size: 0.72rem; }
+#tarefas .cq-card { display: flex; flex-direction: column; gap: 4px; height: 112px; padding: 10px 12px; margin-bottom: 8px; overflow: hidden; border-left: 3px solid var(--borda-forte); }
+#tarefas .cq-card.is-atrasada { border-left-color: var(--vermelho); }
+#tarefas .cq-titulo { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; flex: none; max-height: 2.6em; font-size: 0.88rem; font-weight: 700; line-height: 1.3; }
+#tarefas .cq-cliente { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.78rem; color: var(--muted); }
+#tarefas .cq-tags { display: flex; gap: 4px; overflow: hidden; white-space: nowrap; }
+#tarefas .cq-tags .etiqueta { font-size: 0.68rem; padding: 1px 7px; }
+#tarefas .cq-rodape { display: flex; align-items: center; gap: 6px; margin-top: auto; min-width: 0; font-size: 0.74rem; }
+#tarefas .cq-rodape .prio { font-size: 0.68rem; padding: 1px 7px; }
+#tarefas .cq-rodape .prazo { white-space: nowrap; font-size: 0.72rem; }
+#tarefas .cq-rodape .avatar { width: 24px; height: 24px; font-size: 0.62rem; flex: none; }
+#tarefas .cq-espaco { flex: 1; }
+#tarefas .cq-itens { color: var(--muted); white-space: nowrap; }
+/* checklist */
+#tarefas .quadro-checklist { display: grid; gap: 12px; padding: 14px; background: linear-gradient(180deg, var(--acento-fundo), transparent 120px), var(--panel-2); }
+#tarefas .quadro-checklist .coluna-quadro-topo { padding-bottom: 0; }
+#tarefas .qc-progresso { display: grid; gap: 4px; }
+#tarefas .qc-progresso .vg-barra { height: 6px; }
+#tarefas .qc-progresso small { font-size: 0.72rem; color: var(--muted); }
+#tarefas .qc-turno { display: grid; gap: 0; border: 1px solid var(--borda); border-radius: 12px; overflow: hidden; background: var(--panel); }
+#tarefas .qc-turno h4 { display: flex; justify-content: space-between; margin: 0; padding: 8px 12px; background: var(--panel-2); border-bottom: 1px solid var(--borda); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+#tarefas .qc-turno-qtd { font-weight: 800; color: var(--acento-texto); }
+#tarefas .qc-item { border-radius: 0; background: transparent; padding: 9px 12px; font-size: 0.88rem; }
+#tarefas .qc-item + .qc-item { border-top: 1px solid var(--borda); }
+#tarefas .cq-info { display: flex; align-items: center; gap: 4px; flex: none; min-width: 0; overflow: hidden; white-space: nowrap; }
+#tarefas .cq-info .cq-cliente { flex: 0 1 auto; min-width: 0; }
+#tarefas .cq-info .etiqueta { flex: none; font-size: 0.68rem; padding: 1px 7px; }

@@ -132,12 +132,7 @@
       const ts = doQuadro.filter(casa);
       return el("div", { class: "coluna-quadro", "data-status": s.id, "data-status-nome": s.nome, "data-status-tipo": s.tipo }, [
         el("div", { class: "coluna-quadro-topo" }, [el("i", { class: "ponto", cor: s.cor }), el("span", { text: s.nome }), el("span", { class: "contagem", text: String(ts.length) })]),
-        ...ts.map((t) => el("div", { class: "card-tarefa", draggable: "true", "data-id": t.id, role: "button", tabindex: "0" }, [
-          el("div", { class: "tarefa-titulo", text: t.titulo }),
-          t.cliente_nome ? el("span", { class: "muted", text: t.cliente_nome }) : null,
-          el("div", { class: "tarefa-meta" }, [prioridade(t), prazo(t), ...etiquetas(t)]),
-          el("div", { class: "tarefa-meta" }, [responsavel(t), t.itens_total ? el("span", { text: "☑ " + t.itens_feitos + "/" + t.itens_total }) : null]),
-        ])),
+        ...ts.map(cartaoQuadro),
         adicionarNaColuna(s),
       ]);
     })]));
@@ -152,7 +147,7 @@
     const corpo = state.check === null ? [el("p", { class: "muted", text: "Não foi possível carregar o checklist." })]
       : !todos.length ? [el("p", { class: "muted", text: "Nenhum item de checklist hoje." })]
       : grupos.map(([t, itens]) => el("div", { class: "qc-turno" }, [
-        el("h4", { text: NOMES[t] }),
+        el("h4", {}, [el("span", { text: NOMES[t] }), el("span", { class: "qc-turno-qtd", text: itens.filter((i) => i.status_tipo === "fechado").length + "/" + itens.length })]),
         ...itens.map((i) => {
           const cb = el("input", { type: "checkbox", "aria-label": i.titulo });
           cb.checked = i.status_tipo === "fechado";
@@ -168,9 +163,23 @@
     const pct = todos.length ? Math.round(feitos * 100 / todos.length) : 0;
     const barra = el("progress", { class: "vg-barra", max: "100", value: String(pct) });
     return el("div", { class: "coluna-quadro quadro-checklist" }, [
-      el("div", { class: "coluna-quadro-topo" }, [el("span", { text: "✅" }), el("span", { text: "Checklist do dia" }), el("span", { class: "contagem", text: feitos + "/" + todos.length })]),
-      barra,
+      el("div", { class: "coluna-quadro-topo" }, [el("span", { text: "Checklist do dia" }), el("span", { class: "contagem qc-total", text: feitos + "/" + todos.length })]),
+      el("div", { class: "qc-progresso" }, [barra, el("small", { text: pct + "% feito" })]),
       ...corpo,
+    ]);
+  }
+
+  // cartao do Quadro padronizado e compacto (pedido do dono 02/12/2026): titulo em ate 2 linhas, cliente em 1 linha (so se o
+  // titulo ja nao tiver o nome), e um rodape unico com prioridade, prazo, checklist e responsavel. A etiqueta "atrasada"
+  // nao repete, o prazo vermelho ja diz.
+  function cartaoQuadro(t) {
+    const titulo = t.titulo || "";
+    const cli = t.cliente_nome && !titulo.toLocaleLowerCase("pt-BR").includes(t.cliente_nome.toLocaleLowerCase("pt-BR")) ? t.cliente_nome : "";
+    const tags = (t.etiquetas || []).filter((e) => !/^atrasad/i.test(e.nome)).map((e) => el("span", { class: "etiqueta", cor: e.cor, text: e.nome }));
+    return el("div", { class: "card-tarefa cq-card" + (atrasada(t) ? " is-atrasada" : ""), draggable: "true", "data-id": t.id, role: "button", tabindex: "0", title: titulo }, [
+      el("div", { class: "tarefa-titulo cq-titulo", text: titulo }),
+      cli || tags.length ? el("div", { class: "cq-info" }, [cli ? el("span", { class: "cq-cliente", text: cli }) : null, ...tags]) : null,
+      el("div", { class: "cq-rodape" }, [prioridade(t), prazo(t), el("span", { class: "cq-espaco" }), t.itens_total ? el("span", { class: "cq-itens", text: "☑ " + t.itens_feitos + "/" + t.itens_total }) : null, responsavel(t)]),
     ]);
   }
 
