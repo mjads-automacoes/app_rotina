@@ -1,5 +1,5 @@
 <?php /** @var Request $r @var array $usuario @var array $gestores @var DateTimeImmutable $hoje */ ?>
-<section id="rotina" data-papel="<?= e((string) $usuario['papel']) ?>" data-hoje="<?= e($hoje->format('Y-m-d')) ?>" data-hora="<?= e($hoje->format('G')) ?>">
+<section id="rotina" data-papel="<?= e((string) $usuario['papel']) ?>" data-eu="<?= (int) $usuario['id'] ?>" data-hoje="<?= e($hoje->format('Y-m-d')) ?>" data-hora="<?= e($hoje->format('G')) ?>">
 <div id="painelRotina">
   <header class="pagina-topo">
     <div class="titulo-abas">
@@ -12,6 +12,11 @@
           <?php endforeach; ?>
         </select>
       <?php endif; ?>
+      <?php // nova Rotina (02/12/2026): a vista Quadro e Lista das tarefas (estilo ClickUp) fica a um clique ?>
+      <div class="segmentado rotina-secoes" role="tablist" aria-label="Seção">
+        <button type="button" class="seg is-ativo" data-aba="rotina" role="tab" title="Rotina do dia">Dia</button>
+        <button type="button" class="seg" data-aba="tarefas" role="tab" title="Quadro e Lista das tarefas">Quadro</button>
+      </div>
     </div>
     <div class="rotina-controles">
       <div class="rotina-data" id="rotinaDias" aria-label="Dia"></div>
@@ -33,14 +38,14 @@
     <div class="titulo-abas">
       <h1>Tarefas</h1>
       <div class="segmentado" role="tablist" aria-label="Seção">
-        <button type="button" class="seg is-ativo" data-aba="rotina" role="tab">Rotina do dia</button>
-        <button type="button" class="seg" data-aba="tarefas" role="tab">Tarefas</button>
+        <button type="button" class="seg" data-aba="rotina" role="tab">Rotina do dia</button>
+        <button type="button" class="seg is-ativo" data-aba="tarefas" role="tab">Quadro e Lista</button>
       </div>
     </div>
     <div class="topo-acoes">
       <div class="segmentado" role="tablist" aria-label="Visualização">
-        <button type="button" class="seg is-ativo" data-vista="lista" role="tab">Lista</button>
-        <button type="button" class="seg" data-vista="quadro" role="tab">Quadro</button>
+        <button type="button" class="seg is-ativo" data-vista="quadro" role="tab">Quadro</button>
+        <button type="button" class="seg" data-vista="lista" role="tab">Lista</button>
       </div>
       <button class="btn btn-primario" type="button" id="tarefaNova"><?= icone('mais') ?> Nova tarefa</button>
     </div>

@@ -234,6 +234,10 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
 
     // ---- Tarefas: lista, tarefa rapida, gaveta, quadro
     await ir('/#tarefas');
+    // a nova Rotina (02/12/2026) abre o painel no Quadro, filtrado pelo gestor; o teste usa a Lista com todos
+    assert.ok(await esperar("!!document.querySelector('#tarefas .coluna-quadro')"), 'abre no quadro');
+    await clicar('#tarefas [data-vista="lista"]');
+    await ev("(() => { const s = document.getElementById('fResponsavel'); s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
     assert.ok(await esperar("document.querySelectorAll('.tarefa-linha').length > 3"), 'lista de tarefas');
     await ev("document.getElementById('fLista').value = '2'; document.getElementById('fLista').dispatchEvent(new Event('change'))");
     await sleep(500);
@@ -248,7 +252,7 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     await shot('3-tarefa-gaveta-escuro.png');
     await ev("document.querySelector('#gaveta .gaveta-topo .btn-icone').click()");
     await clicar('[data-vista="quadro"]');
-    assert.ok(await esperar("document.querySelectorAll('.coluna-quadro').length === 4"), 'quadro com as 4 colunas da lista Geral');
+    assert.ok(await esperar("[...document.querySelectorAll('.coluna-quadro')].map(c => c.dataset.statusNome).join('|') === 'A fazer|Em andamento|Em revisão|Aguardando cliente|Concluído'"), 'quadro com as colunas da lista, com Aguardando cliente antes do Concluido');
     assert.ok((await n('.card-tarefa')) >= 3, 'cartoes no quadro');
     await shot('4-quadro-escuro.png');
     await tema('claro');

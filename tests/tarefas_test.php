@@ -8,8 +8,8 @@ t('o banco ja nasce com duas listas, status e as automacoes padrao', function ()
     [$n] = nucleo_teste();
     $listas = $n->listas->listar();
     eq(['Rotina diária', 'Geral'], array_column($listas, 'nome'));
-    eq(['A fazer', 'Em andamento', 'Concluído'], array_column($listas[0]['status'], 'nome'));
-    eq(['aberto', 'andamento', 'andamento', 'fechado'], array_column($listas[1]['status'], 'tipo'));
+    eq(['A fazer', 'Em andamento', 'Aguardando cliente', 'Concluído'], array_column($listas[0]['status'], 'nome'), 'v23: Aguardando cliente antes do Concluido');
+    eq(['aberto', 'andamento', 'andamento', 'andamento', 'fechado'], array_column($listas[1]['status'], 'tipo'));
     ok(count($n->automacoes->listar()) >= 4, 'automacoes padrao existem');
 });
 
@@ -52,7 +52,7 @@ t('mover entre status: concluir grava a data e reabrir limpa; status de outra li
     $ls = $n->listas->obter(2)['status'];
     $n->tarefas->mover($ana, $id, (int) $ls[1]['id']);
     eq('Em andamento', $n->tarefas->obter($ana, $id)['status_nome']);
-    $n->tarefas->mover($ana, $id, (int) $ls[3]['id']);
+    $n->tarefas->mover($ana, $id, (int) $ls[array_key_last($ls)]['id']);
     $t = $n->tarefas->obter($ana, $id);
     ok($t['concluida_em'] !== null, 'concluida_em preenchida');
     eq('status', $t['atividades'][array_key_last($t['atividades'])]['tipo']);
@@ -157,7 +157,7 @@ t('filtros: lista, status, cliente, responsavel, prioridade, etiqueta, busca, pr
     eq(['Revisar campanha do Bill'], $titulos(['ate' => '2026-11-15', 'de' => '2026-11-01']));
     eq(['Revisar campanha do Bill', 'Outra coisa'], $titulos(['abertas' => true]), 'abertas = sem as concluidas');
     eq(['Relatório mensal'], $titulos(['concluidas' => true]));
-    eq(1, count($n->tarefas->listar($admin, ['status_id' => $n->listas->obter(1)['status'][2]['id']])));
+    eq(1, count($n->tarefas->listar($admin, ['status_id' => $n->listas->obter(1)['status'][array_key_last($n->listas->obter(1)['status'])]['id']])));
 });
 
 t('excluir tarefa remove checklist, comentarios e etiquetas', function (): void {

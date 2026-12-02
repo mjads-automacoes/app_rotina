@@ -351,7 +351,11 @@ com o nome do cliente em maiúsculas. Guarda `meta onboarding:{id}` (feito_em, e
 se não tinha e sai de Novo para Ativo. Na Rotina, as tarefas SOLICITAR CRIATIVO/SITE têm "Abrir ficha" → `/agentes/novo?agente=criativos|dev_sites&cliente=`.
 Parte 1B (02/12/2026): "Clientes do dia" mostra o cliente **uma vez por turno** (`Rotina::dia`, `$posCliente`): a principal é a
 "Revisar Cliente" (se houver), as outras viram `outras` → selo "+N tarefas"; o progresso continua contando todas.
-Falta da Parte 1: a nova tela da Rotina do gestor em Kanban/Lista (fases do cliente + tarefas por status).
+Parte 1C (02/12/2026): **"Rotina do dia | Quadro e Lista"** no topo da Rotina (antes o painel de Tarefas só abria por `/#tarefas`).
+O Quadro e Lista abre já filtrado pelo gestor da Rotina (`rotinaGestor` ou `data-eu`) e em Quadro; com "Todas as listas" o quadro junta
+as listas numa coluna por nome de status (A fazer, Em andamento, Aguardando cliente, Em revisão, Concluído); soltar o cartão usa o
+status de mesmo nome da lista da tarefa. v23: status **"Aguardando cliente"** (tipo andamento) antes do Concluído em cada lista.
+Filtros do painel numa linha só. As fases do cliente (Novo, Ativo, Churn, Desligado...) continuam na aba Clientes (Quadro/Lista).
 
 ## 11. Pendências e pontos de atenção
 

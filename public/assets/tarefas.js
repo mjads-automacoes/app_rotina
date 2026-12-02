@@ -8,7 +8,7 @@
   const $ = (id) => document.getElementById(id);
   const ui = { conteudo: $("tarefasConteudo"), gaveta: $("gaveta"), fundo: $("gavetaFundo"), busca: $("fBusca"), lista: $("fLista"), resp: $("fResponsavel"), prio: $("fPrioridade"), cliente: $("fCliente"), abertas: $("fAbertas") };
   const TURNOS = { "": "Sem turno", manha: "08h · Manhã", tarde: "13h · Tarde", fechamento: "17h · Fechamento" };
-  const state = { meta: null, tarefas: [], vista: "lista", aberta: null, arrastando: null };
+  const state = { meta: null, tarefas: [], vista: "quadro", aberta: null, arrastando: null };
 
   const listaPor = (id) => state.meta.listas.find((l) => l.id === id);
   const hoje = () => state.meta.hoje;
@@ -26,6 +26,12 @@
     selecionar(ui.resp, state.meta.usuarios.map((u) => [u.id, u.nome]), "", "Responsável");
     selecionar(ui.prio, state.meta.prioridades.map((p) => [p.id, p.nome]), "", "Prioridade");
     selecionar(ui.cliente, state.meta.clientes.map((c) => [c.id, c.nome]), "", "Cliente");
+    // nova Rotina (02/12/2026): abre nas tarefas do gestor que esta na Rotina (o escolhido no topo, ou quem entrou)
+    const rotina = document.getElementById("rotina");
+    const gestorSel = document.getElementById("rotinaGestor");
+    const dono = gestorSel ? gestorSel.value : rotina ? rotina.dataset.eu : "";
+    if (dono && state.meta.usuarios.some((u) => String(u.id) === String(dono))) ui.resp.value = String(dono);
+    if (gestorSel) gestorSel.addEventListener("change", () => { ui.resp.value = gestorSel.value; ui.resp.dispatchEvent(new Event("change", { bubbles: true })); });
     await recarregar();
   }
 
@@ -99,11 +105,19 @@
   }
 
   function vistaQuadro() {
-    const l = ui.lista.value ? listaPor(parseInt(ui.lista.value, 10)) : (state.meta.listas.find((x) => x.id !== 1) || state.meta.listas[0]);
-    if (!ui.lista.value) { ui.lista.value = String(l.id); recarregar(); return; }
-    ui.conteudo.replaceChildren(el("div", { class: "quadro" }, l.status.map((s) => {
-      const ts = state.tarefas.filter((t) => t.status_id === s.id);
-      return el("div", { class: "coluna-quadro", "data-status": s.id }, [
+    // "Todas as listas" (nova Rotina, 02/12/2026): uma coluna por nome de status, juntando as listas (A fazer, Em andamento,
+    // Aguardando cliente, Concluido...); com uma lista escolhida, as colunas sao as dela
+    const l = ui.lista.value ? listaPor(parseInt(ui.lista.value, 10)) : null;
+    const colunas = l ? l.status.map((s) => ({ s, nome: s.nome, casa: (t) => t.status_id === s.id }))
+      : (() => {
+        const vistos = new Map();
+        state.meta.listas.flatMap((x) => x.status).sort((a, b) => ({ aberto: 0, andamento: 1, fechado: 2 }[a.tipo] - { aberto: 0, andamento: 1, fechado: 2 }[b.tipo]) || a.ordem - b.ordem)
+          .forEach((s) => { const k = s.nome.toLocaleLowerCase("pt-BR"); if (!vistos.has(k)) vistos.set(k, s); });
+        return [...vistos.values()].map((s) => ({ s, nome: s.nome, casa: (t) => (t.status_nome || "").toLocaleLowerCase("pt-BR") === s.nome.toLocaleLowerCase("pt-BR") }));
+      })();
+    ui.conteudo.replaceChildren(el("div", { class: "quadro" }, colunas.map(({ s, casa }) => {
+      const ts = state.tarefas.filter(casa);
+      return el("div", { class: "coluna-quadro", "data-status": s.id, "data-status-nome": s.nome, "data-status-tipo": s.tipo }, [
         el("div", { class: "coluna-quadro-topo" }, [el("i", { class: "ponto", cor: s.cor }), el("span", { text: s.nome }), el("span", { class: "contagem", text: String(ts.length) })]),
         ...ts.map((t) => el("div", { class: "card-tarefa", draggable: "true", "data-id": t.id, role: "button", tabindex: "0" }, [
           el("div", { class: "tarefa-titulo", text: t.titulo }),
@@ -260,8 +274,10 @@
     if (!col || !state.arrastando) return;
     ev.preventDefault();
     const t = state.tarefas.find((x) => x.id === state.arrastando);
-    const novo = parseInt(col.dataset.status, 10);
-    if (t && t.status_id !== novo) { const s = listaPor(t.lista_id).status.find((x) => x.id === novo); t.status_id = novo; t.status_tipo = s.tipo; desenhar(); mudarStatus(t.id, novo); }
+    // o status da propria lista da tarefa com o mesmo nome (ou, se nao tiver, o primeiro do mesmo tipo)
+    const daLista = listaPor(t.lista_id).status;
+    const alvo = daLista.find((x) => x.id === parseInt(col.dataset.status, 10)) || daLista.find((x) => x.nome.toLocaleLowerCase("pt-BR") === (col.dataset.statusNome || "").toLocaleLowerCase("pt-BR")) || daLista.find((x) => x.tipo === col.dataset.statusTipo);
+    if (t && alvo && t.status_id !== alvo.id) { t.status_id = alvo.id; t.status_tipo = alvo.tipo; t.status_nome = alvo.nome; desenhar(); mudarStatus(t.id, alvo.id); }
   });
 
   raiz.querySelectorAll("[data-vista]").forEach((b) => b.addEventListener("click", () => {

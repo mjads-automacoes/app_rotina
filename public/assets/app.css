@@ -1862,3 +1862,7 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .rotina-tarefa-pedido { white-space: nowrap; }
 /* Clientes do dia: cliente uma vez so, com quantas tarefas a mais ele tem hoje (02/12/2026) */
 .rotina-cliente-mais { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--acento-fundo); color: var(--acento-texto); font-size: 0.72rem; font-weight: 700; }
+
+/* Quadro e Lista da Rotina: filtros numa linha so (o menu proprio ocupava a largura toda), 02/12/2026 */
+.filtros-barra > .selecao { width: auto; flex: 0 1 190px; min-width: 150px; }
+.filtros-barra .busca { flex: 1 1 220px; max-width: 320px; }

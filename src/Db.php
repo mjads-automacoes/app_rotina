@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 22;
+    public const VERSAO = 23;
 
     public static function open(string $caminho): PDO
     {
@@ -139,6 +139,10 @@ final class Db
                 self::v22($pdo);
             }
 
+            if ($atual < 23) {
+                self::v23($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -151,6 +155,26 @@ final class Db
     }
 
     /** v20 (01/12/2026): pedido do dono, uma vez so: todos os clientes em Alerta passam para Ativo. */
+    /** v23 (02/12/2026, nova Rotina do gestor igual ao ClickUp): status "Aguardando cliente" (tipo andamento) antes do Concluido em cada lista. */
+    private static function v23(PDO $pdo): void
+    {
+        foreach ($pdo->query('SELECT id FROM listas')->fetchAll(PDO::FETCH_COLUMN) as $lista) {
+            $tem = $pdo->prepare("SELECT 1 FROM status WHERE lista_id = ? AND lower(nome) = 'aguardando cliente'");
+            $tem->execute([$lista]);
+
+            if ($tem->fetchColumn()) {
+                continue;
+            }
+
+            $min = $pdo->prepare("SELECT MIN(ordem) FROM status WHERE lista_id = ? AND tipo = 'fechado'");
+            $min->execute([$lista]);
+            $ordem = $min->fetchColumn();
+            $ordem = $ordem === null || $ordem === false ? 99 : (int) $ordem;
+            $pdo->prepare("UPDATE status SET ordem = ordem + 1 WHERE lista_id = ? AND ordem >= ?")->execute([$lista, $ordem]);
+            $pdo->prepare("INSERT INTO status (lista_id, nome, cor, tipo, ordem) VALUES (?, 'Aguardando cliente', '#e16b16', 'andamento', ?)")->execute([$lista, $ordem]);
+        }
+    }
+
     /** v22 (01/12/2026, pedido do dono): clientes sem responsavel vao para a situacao oculta "Desligado da operacao". */
     private static function v22(PDO $pdo): void
     {
