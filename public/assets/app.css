@@ -2001,3 +2001,13 @@ html:has(#rotina)::-webkit-scrollbar, body:has(#rotina)::-webkit-scrollbar, #rot
 .pedido-detalhe .pedido-campos { grid-template-columns: minmax(120px, 170px) minmax(0, 1fr); }
 .pedido-detalhe .pedido-campos dd { overflow-wrap: break-word; word-break: normal; }
 @media (max-width: 900px) { .pedido-detalhe { grid-template-columns: 1fr; } }
+/* cartoes dos agentes padronizados (pedido do dono 02/12/2026): mesma altura e cada parte na mesma linha em todos */
+.agentes-time { align-items: stretch; }
+.agente-card { grid-row: span 6; grid-template-rows: subgrid; row-gap: 8px; align-content: stretch; }
+.agente-card .agente-funcao { margin: 6px 0 0; align-self: end; line-height: 1.25; }
+.agente-card .agente-fala { margin: 6px 0 0; align-self: stretch; display: flex; align-items: center; }
+.agente-card .agente-status { align-self: center; }
+.agente-card .agente-numeros { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; align-self: stretch; }
+.agente-card .agente-numeros a { align-content: center; gap: 4px; padding: 8px 2px; }
+.agente-card .agente-numeros a span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.64rem; }
+.agente-card .agente-pedir { align-self: end; }
