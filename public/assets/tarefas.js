@@ -50,6 +50,13 @@
     try {
       const q = new URLSearchParams(filtros()).toString();
       state.tarefas = (await chamar("GET", "/api/tarefas" + (q ? "?" + q : ""))).tarefas;
+      // checklist do dia do gestor do filtro (coluna fixa a esquerda do Quadro, pedido do dono 02/12/2026)
+      try {
+        const g = ui.resp.value ? "&gestor=" + encodeURIComponent(ui.resp.value) : "";
+        const r = await chamar("GET", "/api/rotina?data=" + encodeURIComponent(hoje()) + g, undefined, { silencioso: true });
+        const d = r.semana[hoje()];
+        state.check = d ? ["manha", "tarde", "fechamento"].map((t) => [t, (d.turnos[t] || { checklist: [] }).checklist]) : [];
+      } catch (e) { state.check = null; }
       desenhar();
     } catch (e) { toast(e.message, true); }
   }
@@ -115,8 +122,10 @@
           .forEach((s) => { const k = s.nome.toLocaleLowerCase("pt-BR"); if (!vistos.has(k)) vistos.set(k, s); });
         return [...vistos.values()].map((s) => ({ s, nome: s.nome, casa: (t) => (t.status_nome || "").toLocaleLowerCase("pt-BR") === s.nome.toLocaleLowerCase("pt-BR") }));
       })();
-    ui.conteudo.replaceChildren(el("div", { class: "quadro" }, colunas.map(({ s, casa }) => {
-      const ts = state.tarefas.filter(casa);
+    // itens de checklist (sem cliente, com turno) ficam so no Checklist do dia, fora das colunas
+    const doQuadro = state.tarefas.filter((t) => !(t.cliente_id == null && t.turno));
+    ui.conteudo.replaceChildren(el("div", { class: "quadro" }, [checklistDoDia(), ...colunas.map(({ s, casa }) => {
+      const ts = doQuadro.filter(casa);
       return el("div", { class: "coluna-quadro", "data-status": s.id, "data-status-nome": s.nome, "data-status-tipo": s.tipo }, [
         el("div", { class: "coluna-quadro-topo" }, [el("i", { class: "ponto", cor: s.cor }), el("span", { text: s.nome }), el("span", { class: "contagem", text: String(ts.length) })]),
         ...ts.map((t) => el("div", { class: "card-tarefa", draggable: "true", "data-id": t.id, role: "button", tabindex: "0" }, [
@@ -127,7 +136,38 @@
         ])),
         adicionarNaColuna(s),
       ]);
-    })));
+    })]));
+  }
+
+  // Checklist do dia: simples, por turno, com caixinha para marcar (conclui/reabre na Rotina)
+  function checklistDoDia() {
+    const NOMES = { manha: "Manhã · 08h", tarde: "Tarde · 13h", fechamento: "Fechamento · 17h" };
+    const grupos = (state.check || []).filter(([, itens]) => itens.length);
+    const todos = grupos.flatMap(([, itens]) => itens);
+    const feitos = todos.filter((i) => i.status_tipo === "fechado").length;
+    const corpo = state.check === null ? [el("p", { class: "muted", text: "Não foi possível carregar o checklist." })]
+      : !todos.length ? [el("p", { class: "muted", text: "Nenhum item de checklist hoje." })]
+      : grupos.map(([t, itens]) => el("div", { class: "qc-turno" }, [
+        el("h4", { text: NOMES[t] }),
+        ...itens.map((i) => {
+          const cb = el("input", { type: "checkbox", "aria-label": i.titulo });
+          cb.checked = i.status_tipo === "fechado";
+          cb.addEventListener("change", async () => {
+            i.status_tipo = cb.checked ? "fechado" : "aberto";
+            desenhar();
+            try { await chamar("POST", "/api/rotina/" + (cb.checked ? "concluir" : "reabrir"), { tarefa_id: i.id }, { silencioso: true }); }
+            catch (e) { toast(e.message, true); recarregar(); }
+          });
+          return el("label", { class: "qc-item" + (cb.checked ? " is-feito" : "") }, [cb, el("span", { text: i.titulo })]);
+        }),
+      ]));
+    const pct = todos.length ? Math.round(feitos * 100 / todos.length) : 0;
+    const barra = el("progress", { class: "vg-barra", max: "100", value: String(pct) });
+    return el("div", { class: "coluna-quadro quadro-checklist" }, [
+      el("div", { class: "coluna-quadro-topo" }, [el("span", { text: "✅" }), el("span", { text: "Checklist do dia" }), el("span", { class: "contagem", text: feitos + "/" + todos.length })]),
+      barra,
+      ...corpo,
+    ]);
   }
 
   // "+ Adicionar tarefa" no rodape de cada coluna, como no ClickUp (pedido do dono 02/12/2026): nasce nessa coluna,
@@ -297,7 +337,7 @@
   // arrastar e soltar no quadro
   ui.conteudo.addEventListener("dragstart", (ev) => { const c = ev.target.closest(".card-tarefa"); if (c) { state.arrastando = parseInt(c.dataset.id, 10); c.classList.add("is-arrastando"); ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", c.dataset.id); } });
   ui.conteudo.addEventListener("dragend", () => { state.arrastando = null; ui.conteudo.querySelectorAll(".is-arrastando, .is-alvo").forEach((n) => n.classList.remove("is-arrastando", "is-alvo")); });
-  ui.conteudo.addEventListener("dragover", (ev) => { const col = ev.target.closest(".coluna-quadro"); if (col && state.arrastando) { ev.preventDefault(); ui.conteudo.querySelectorAll(".is-alvo").forEach((n) => n.classList.remove("is-alvo")); col.classList.add("is-alvo"); } });
+  ui.conteudo.addEventListener("dragover", (ev) => { const col = ev.target.closest(".coluna-quadro[data-status]"); if (col && state.arrastando) { ev.preventDefault(); ui.conteudo.querySelectorAll(".is-alvo").forEach((n) => n.classList.remove("is-alvo")); col.classList.add("is-alvo"); } });
   ui.conteudo.addEventListener("drop", (ev) => {
     const col = ev.target.closest(".coluna-quadro");
     if (!col || !state.arrastando) return;

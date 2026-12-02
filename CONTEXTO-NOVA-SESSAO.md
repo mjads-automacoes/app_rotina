@@ -385,7 +385,7 @@ Ainda fora do sistema: configurar o OpenClaw para chamar `listar_avisos` de temp
 Quadro de tarefas mais "cara de ClickUp" (02/12/2026): sem o título "Tarefas" e sem "Rotina do dia | Quadro e Lista" no painel
 (volta ao Dia pelo menu Rotina ou pelo botão "Dia" no topo da Rotina); **"+ Adicionar tarefa" no rodapé de cada coluna**
 (`adicionarNaColuna` em tarefas.js: cria na lista da coluna com o responsável/cliente do filtro e prazo hoje, e move para aquele status);
-o botão "Nova tarefa" do topo só aparece na Lista.
+o botão "Nova tarefa" do topo só aparece na Lista. **Checklist do dia** numa coluna fixa à esquerda do Quadro (`checklistDoDia` em tarefas.js; dados de `/api/rotina` do gestor do filtro, por turno, caixinha conclui/reabre via `/api/rotina/concluir|reabrir`, contador e barra); os itens de checklist (sem cliente, com turno) saem das colunas do quadro.
 
 ## 11. Pendências e pontos de atenção
 
