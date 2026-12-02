@@ -89,6 +89,7 @@ final class App
         try {
             $this->n->automacoes->tickSeNecessario($this->agora());
             $this->n->esteira->novoCiclo($this->agora());
+            $this->n->esteira->lembretes($this->agora());
         } catch (Throwable $e) {
             error_log('[rotina] tick falhou: ' . $e->getMessage());
         }
@@ -251,6 +252,12 @@ final class App
 
         if ($caminho === '/tarefas' && $r->metodo === 'GET') {
             return Response::redirect('/#tarefas');
+        }
+
+        // aba Video Maker = Esteira de Video Maker (colunas editaveis, link da gravacao, proxima em 30 dias, lembretes)
+        if ($caminho === '/video-maker' && $r->metodo === 'GET') {
+            return $this->tela($r, $u, 'esteira', ['tipo' => 'video', 'colunas' => $this->n->esteira->colunas('video'), 'pessoas' => $this->n->esteira->pessoas('video'),
+                'faltando' => $u['papel'] === 'admin' ? $this->n->esteira->faltando('video') : [], 'hoje' => $this->agora(), 'avisos' => $u['papel'] === 'admin' ? $this->n->esteira->avisos() : []]);
         }
 
         // aba Designer = Esteira de Social Media (mapa do dono, 02/12/2026)
@@ -933,6 +940,10 @@ final class App
         }
 
         // ---- esteiras (Designer / Video Maker), 02/12/2026
+        if ($post && $caminho === '/api/esteira/video/colunas') {
+            return $ok(['colunas' => $n->esteira->salvarColunas($u, 'video', (array) ($p['colunas'] ?? []))]);
+        }
+
         if (preg_match('#^/api/esteira/(social|video)(?:/(\d+)(?:/(mover|excluir))?|/(puxar|adicionar))?$#', $caminho, $m)) {
             $tipo = $m[1];
             $id = (int) ($m[2] ?? 0);

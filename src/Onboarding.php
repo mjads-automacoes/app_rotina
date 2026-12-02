@@ -85,6 +85,11 @@ final class Onboarding
             $this->esteira->adicionar('social', $clienteId, true);
         }
 
+        // com "Video Maker": entra na Esteira de Video Maker e o Agente Diretor avisa o grupo
+        if ($cam['video'] && $this->esteira !== null) {
+            $this->esteira->adicionar('video', $clienteId, true);
+        }
+
         return $criadas;
     }
 

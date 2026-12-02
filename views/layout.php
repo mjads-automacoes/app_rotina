@@ -11,6 +11,8 @@ $menu = [
         'agentes' => ['/agentes', 'Agentes', 'robo'],
         // Designer = Esteira de Social Media (mapa do dono, 02/12/2026)
         'designer' => ['/designer', 'Designer', 'lapis'],
+        // Video Maker = Esteira de Video Maker (mapa do dono, 02/12/2026)
+        'video_maker' => ['/video-maker', 'Video Maker', 'video'],
     ],
     'Sistema' => [
         'automacoes' => ['/automacoes', 'Automações', 'automacoes'],

@@ -114,7 +114,121 @@ final class Esteira
         $this->pdo->prepare('INSERT INTO esteira (tipo, cliente_id, coluna, responsavel_id, dia, rebranding, link, observacao, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, \'\', \'\', ?, ?)')
             ->execute([$tipo, $clienteId, $coluna, $responsavel, $responsavel !== null ? $this->diaMaisVazio($tipo, $responsavel) : '', $tipo === 'social' && $novo ? 1 : 0, $agora, $agora]);
 
-        return (int) $this->pdo->lastInsertId();
+        $id = (int) $this->pdo->lastInsertId();
+
+        // Video Maker: o Agente Diretor avisa o grupo (texto provisório, "template a definir" no mapa do dono)
+        // so para cliente novo (onboarding): puxar os clientes antigos pelos entregaveis nao enche o grupo de mensagens
+        if ($tipo === 'video' && $novo) {
+            $c = $this->pdo->prepare('SELECT nome FROM clientes WHERE id = ?');
+            $c->execute([$clienteId]);
+            $dia = (string) ($this->obter($id)['dia'] ?? '');
+            $this->avisar('entrada:' . $id, $clienteId, '🎬 Cliente novo na esteira de Video Maker: ' . (string) $c->fetchColumn() . ($dia !== '' ? '. Dia na agenda: ' . self::NOME_DIA[$dia] . '.' : '.'));
+        }
+
+        return $id;
+    }
+
+    private const NOME_DIA = ['segunda' => 'segunda-feira', 'terca' => 'terça-feira', 'quarta' => 'quarta-feira', 'quinta' => 'quinta-feira', 'sexta' => 'sexta-feira'];
+
+    /**
+     * Colunas editaveis da esteira de Video Maker (pedido do dono, 02/12/2026): renomear, cor, ordem, criar e excluir (so vazia).
+     * Os ids "gravado" (pede o link e marca a proxima gravacao em 30 dias) continuam valendo mesmo renomeados.
+     */
+    public function salvarColunas(array $actor, string $tipo, array $lista): array
+    {
+        self::exigirAdmin($actor);
+
+        if (self::tipo($tipo) !== 'video') {
+            throw new InvalidArgumentException('Só as colunas do Video Maker são editáveis.');
+        }
+
+        $atuais = array_column($this->colunas($tipo), null, 'id');
+        $nova = [];
+
+        foreach (array_slice($lista, 0, 15) as $c) {
+            $nome = trim((string) ($c['nome'] ?? ''));
+            $cor = strtolower(trim((string) ($c['cor'] ?? '#8f99a3')));
+
+            if ($nome === '' || mb_strlen($nome) > 30) {
+                throw new InvalidArgumentException('Cada coluna precisa de um nome (até 30 caracteres).');
+            }
+
+            $id = (string) ($c['id'] ?? '');
+            $id = isset($atuais[$id]) ? $id : 'c' . bin2hex(random_bytes(4));
+            $nova[] = ['id' => $id, 'nome' => $nome, 'cor' => preg_match('/^#[0-9a-f]{6}$/', $cor) ? $cor : '#8f99a3'];
+        }
+
+        if (count($nova) < 2) {
+            throw new InvalidArgumentException('A esteira precisa de pelo menos 2 colunas.');
+        }
+
+        foreach (array_diff(array_keys($atuais), array_column($nova, 'id')) as $saiu) {
+            $st = $this->pdo->prepare('SELECT COUNT(*) FROM esteira WHERE tipo = ? AND coluna = ?');
+            $st->execute([$tipo, $saiu]);
+
+            if ((int) $st->fetchColumn() > 0) {
+                throw new InvalidArgumentException('A coluna "' . $atuais[$saiu]['nome'] . '" tem clientes: mova-os antes de excluir.');
+            }
+        }
+
+        $this->pdo->prepare('INSERT OR REPLACE INTO meta (chave, valor) VALUES (?, ?)')->execute(['esteira_colunas:' . $tipo, json_encode($nova, JSON_UNESCAPED_UNICODE)]);
+
+        return $nova;
+    }
+
+    /** Aviso para o grupo (fila lida pelo OpenClaw da chave geral do Escritorio). Chave unica: o mesmo aviso nao repete. */
+    public function avisar(string $chave, ?int $clienteId, string $texto): void
+    {
+        $this->pdo->prepare('INSERT OR IGNORE INTO avisos (chave, grupo, cliente_id, texto, criado_em) VALUES (?, \'video_maker\', ?, ?, ?)')
+            ->execute([$chave, $clienteId, $texto, date(DATE_ATOM)]);
+    }
+
+    public function avisos(bool $soPendentes = true, int $limite = 50): array
+    {
+        $st = $this->pdo->query('SELECT a.id, a.grupo, a.cliente_id, c.nome AS cliente_nome, a.texto, a.criado_em, a.enviado_em FROM avisos a LEFT JOIN clientes c ON c.id = a.cliente_id'
+            . ($soPendentes ? ' WHERE a.enviado_em IS NULL' : '') . ' ORDER BY a.id DESC LIMIT ' . max(1, min(200, $limite)));
+
+        return array_map(static fn (array $a): array => ['id' => (int) $a['id'], 'grupo' => $a['grupo'], 'cliente' => $a['cliente_nome'], 'texto' => $a['texto'], 'criado_em' => $a['criado_em'], 'enviado_em' => $a['enviado_em']], $st->fetchAll());
+    }
+
+    public function marcarAvisoEnviado(int $id): bool
+    {
+        $st = $this->pdo->prepare('UPDATE avisos SET enviado_em = ? WHERE id = ? AND enviado_em IS NULL');
+        $st->execute([date(DATE_ATOM), $id]);
+
+        return $st->rowCount() === 1;
+    }
+
+    /**
+     * Video Maker: lembretes no grupo faltando 15, 10 e 5 dias para a proxima captacao (uma vez cada). Aos 15 dias o cartao
+     * que estava na ultima coluna volta para a primeira, para o video maker agendar. Devolve quantos avisos criou.
+     */
+    public function lembretes(DateTimeImmutable $agora): int
+    {
+        $hoje = $agora->format('Y-m-d');
+        $cols = array_column($this->colunas('video'), 'id');
+        $n = 0;
+        $st = $this->pdo->query("SELECT e.id, e.cliente_id, e.coluna, e.proxima_data, c.nome FROM esteira e JOIN clientes c ON c.id = e.cliente_id
+            WHERE e.tipo = 'video' AND e.proxima_data IS NOT NULL AND c.status != 'desligado'");
+
+        foreach ($st->fetchAll() as $e) {
+            $faltam = (int) (new DateTimeImmutable($hoje))->diff(new DateTimeImmutable((string) $e['proxima_data']))->format('%r%a');
+
+            foreach ([5, 10, 15] as $d) {
+                if ($faltam <= $d && $faltam > 0) {
+                    $this->avisar('lembrete:' . $e['id'] . ':' . $e['proxima_data'] . ':' . $d, (int) $e['cliente_id'],
+                        '⏰ Faltam ' . $faltam . ' dias para a próxima captação de ' . $e['nome'] . ' (' . date('d/m', (int) strtotime((string) $e['proxima_data'])) . ').');
+                    $n += (int) $this->pdo->query('SELECT changes()')->fetchColumn();
+                    break;
+                }
+            }
+
+            if ($faltam <= 15 && $e['coluna'] === end($cols)) {
+                $this->pdo->prepare('UPDATE esteira SET coluna = ?, atualizado_em = ? WHERE id = ?')->execute([$cols[0], date(DATE_ATOM), $e['id']]);
+            }
+        }
+
+        return $n;
     }
 
     /** Clientes com o entregavel da esteira que ainda nao estao nela (Social Media: "Completo" ou com "Social"; Video: com "Video Maker"). */
@@ -150,6 +264,15 @@ final class Esteira
 
         if (!in_array($coluna, array_column($this->colunas($e['tipo']), 'id'), true)) {
             throw new InvalidArgumentException('Coluna inválida.');
+        }
+
+        // Video Maker: "Gravado" so com o link do material; a proxima gravacao fica marcada para 30 dias depois
+        if ($e['tipo'] === 'video' && $coluna === 'gravado' && $e['coluna'] !== 'gravado') {
+            if (trim((string) $e['link']) === '') {
+                throw new InvalidArgumentException('Anexe o link do material gravado (clique no cliente) antes de mover para "Gravado".');
+            }
+
+            $this->pdo->prepare('UPDATE esteira SET proxima_data = ? WHERE id = ?')->execute([(new DateTimeImmutable('today'))->modify('+30 days')->format('Y-m-d'), $id]);
         }
 
         $aprovado = $e['tipo'] === 'social' && $coluna === 'aprovado';
@@ -188,8 +311,15 @@ final class Esteira
         }
 
         $obs = array_key_exists('observacao', $d) ? mb_substr(trim((string) $d['observacao']), 0, 2000) : (string) $e['observacao'];
-        $this->pdo->prepare('UPDATE esteira SET responsavel_id = ?, dia = ?, link = ?, observacao = ?, atualizado_em = ? WHERE id = ?')
-            ->execute([$responsavel, $dia, mb_substr($link, 0, 500), $obs, date(DATE_ATOM), $id]);
+        $proxima = $e['proxima_data'];
+
+        if (array_key_exists('proxima_data', $d)) {
+            $v = trim((string) $d['proxima_data']);
+            $proxima = preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : null;
+        }
+
+        $this->pdo->prepare('UPDATE esteira SET responsavel_id = ?, dia = ?, link = ?, observacao = ?, proxima_data = ?, atualizado_em = ? WHERE id = ?')
+            ->execute([$responsavel, $dia, mb_substr($link, 0, 500), $obs, $proxima, date(DATE_ATOM), $id]);
     }
 
     public function remover(array $actor, int $id): void

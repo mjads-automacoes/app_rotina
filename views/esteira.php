@@ -1,5 +1,6 @@
 <?php
-/** @var Request $r @var array $usuario @var string $tipo @var array $colunas @var array $pessoas @var array $faltando @var DateTimeImmutable $hoje */
+/** @var Request $r @var array $usuario @var string $tipo @var array $colunas @var array $pessoas @var array $faltando @var DateTimeImmutable $hoje @var array $avisos */
+$avisos ??= [];
 // Esteira (mapa do dono, 02/12/2026): Social Media (aba Designer) ou Video Maker. O quadro e desenhado pelo esteira.js.
 $admin = $usuario['papel'] === 'admin';
 $titulo = $tipo === 'social' ? 'Designer' : 'Video Maker';
@@ -9,7 +10,7 @@ $diaHoje = (int) $hoje->format('N') <= 5 ? Rotina::DIAS[(int) $hoje->format('N')
   <header class="pagina-topo">
     <div>
       <h1><?= e($titulo) ?></h1>
-      <p class="muted"><?= e(Esteira::TIPOS[$tipo]) ?><?= $tipo === 'social' ? ' · cliente novo começa em Re-Branding; toda semana, no dia do cliente, o aprovado volta para "A fazer"' : '' ?></p>
+      <p class="muted"><?= e(Esteira::TIPOS[$tipo]) ?><?= $tipo === 'social' ? ' · cliente novo começa em Re-Branding; toda semana, no dia do cliente, o aprovado volta para "A fazer"' : ' · ao mover para "Gravado" com o link do material, a próxima gravação fica marcada para 30 dias depois, com lembretes no grupo faltando 15, 10 e 5 dias' ?></p>
     </div>
     <div class="topo-acoes">
       <?php if ($admin || count($pessoas) > 1): ?>
@@ -17,6 +18,9 @@ $diaHoje = (int) $hoje->format('N') <= 5 ? Rotina::DIAS[(int) $hoje->format('N')
           <option value="">Todas as pessoas</option>
           <?php foreach ($pessoas as $p): ?><option value="<?= (int) $p['id'] ?>"><?= e((string) $p['nome']) ?></option><?php endforeach; ?>
         </select>
+      <?php endif; ?>
+      <?php if ($admin && $tipo === 'video'): ?>
+        <button class="btn btn-contorno" type="button" id="esteiraColunas">Editar colunas</button>
       <?php endif; ?>
       <?php if ($admin && $faltando !== []): ?>
         <button class="btn btn-primario" type="button" id="esteiraPuxar" title="<?= e(implode(', ', array_column($faltando, 'nome'))) ?>">Puxar <?= count($faltando) ?> cliente(s) pelos entregáveis</button>
@@ -30,6 +34,16 @@ $diaHoje = (int) $hoje->format('N') <= 5 ? Rotina::DIAS[(int) $hoje->format('N')
 
   <section class="esteira-hoje cartao" id="esteiraHoje" aria-label="Clientes de hoje"></section>
   <div class="kanban esteira-quadro" id="esteiraQuadro" aria-live="polite"></div>
+
+  <?php // avisos que o OpenClaw (chave geral do Escritorio) vai mandar no grupo do Video Maker ?>
+  <?php if ($admin && $tipo === 'video'): ?>
+    <details class="cartao esteira-avisos">
+      <summary>Avisos para o grupo do Video Maker <span class="kanban-qtd"><?= count($avisos) ?></span></summary>
+      <p class="muted">O OpenClaw da chave geral do Escritório busca estes avisos pelo MCP (ferramenta <code>listar_avisos</code>), manda no grupo e marca como enviados.</p>
+      <?php if ($avisos === []): ?><p class="muted">Nenhum aviso esperando envio.</p><?php endif; ?>
+      <ul><?php foreach ($avisos as $a): ?><li><span><?= e($a['texto']) ?></span><small class="muted"><?= e(date('d/m H:i', (int) strtotime((string) $a['criado_em']))) ?></small></li><?php endforeach; ?></ul>
+    </details>
+  <?php endif; ?>
 
   <div class="gaveta-fundo" id="gavetaFundo" hidden></div>
   <aside class="gaveta" id="gaveta" hidden aria-label="Cliente na esteira"></aside>

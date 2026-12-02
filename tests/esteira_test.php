@@ -41,3 +41,48 @@ t('esteira de Social Media: onboarding de cliente com Social Media entra em Re-B
     $velhoCartao = array_column($n->esteira->cartoes($admin, 'social'), null, 'cliente_id')[$velho];
     eq(['a_fazer', false], [$velhoCartao['coluna'], $velhoCartao['rebranding']]);
 });
+
+t('esteira de Video Maker: colunas editaveis; Gravado exige link e marca a proxima em 30 dias; lembretes 15/10/5 e avisos para o OpenClaw', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $vm = $n->auth->buscar($n->auth->criar('Vini Video', 'vini@exemplo.com', 'senhaforte1', 'gestor'));
+    $n->auth->definirAbas((int) $vm['id'], ['video_maker']);
+    $ids = array_column($n->clientes->entregaveis(), 'id', 'nome');
+    $c = $n->clientes->criar($ana, ['nome' => 'Oficina Video', 'status' => 'novo', 'entregaveis' => $ids['Completo + Video Maker']]);
+    $n->onboarding->concluir($ana, $c, new DateTimeImmutable('2026-12-02 09:00'));
+    $cartao = $n->esteira->cartoes($admin, 'video')[0];
+    eq(['a_agendar', (int) $vm['id']], [$cartao['coluna'], $cartao['responsavel_id']]);
+    eq(1, count($n->esteira->cartoes($admin, 'social')), 'Completo tambem entra na de Social Media');
+    $avisos = $n->esteira->avisos();
+    ok(str_contains($avisos[0]['texto'], 'Oficina Video'), 'aviso de entrada para o grupo');
+    // colunas editaveis
+    lanca(fn () => $n->esteira->salvarColunas($ana, 'video', []), 'administrador');
+    lanca(fn () => $n->esteira->salvarColunas($admin, 'social', [['nome' => 'x'], ['nome' => 'y']]), 'Video Maker');
+    $cols = $n->esteira->colunas('video');
+    $cols[2]['nome'] = 'Captado';
+    $cols[] = ['id' => '', 'nome' => 'Postado', 'cor' => '#123456'];
+    $salvas = $n->esteira->salvarColunas($admin, 'video', $cols);
+    eq(['A agendar', 'Gravação marcada', 'Captado', 'Em edição', 'Entregue', 'Postado'], array_column($salvas, 'nome'));
+    lanca(fn () => $n->esteira->salvarColunas($admin, 'video', array_slice($salvas, 1)), 'tem clientes');
+    // Gravado (renomeado "Captado") exige link e marca a proxima em 30 dias
+    lanca(fn () => $n->esteira->mover($vm, $cartao['id'], 'gravado'), 'link');
+    $n->esteira->editar($vm, $cartao['id'], ['link' => 'https://drive.exemplo.com/video']);
+    $n->esteira->mover($vm, $cartao['id'], 'gravado');
+    eq((new DateTimeImmutable('today'))->modify('+30 days')->format('Y-m-d'), $n->esteira->cartoes($admin, 'video')[0]['proxima_data']);
+    // lembretes: faltando 15 (volta para a primeira coluna se estava na ultima), 10 e 5, uma vez cada
+    $n->esteira->editar($admin, $cartao['id'], ['proxima_data' => '2026-12-31']);
+    $n->esteira->mover($admin, $cartao['id'], array_column($salvas, 'id')[5]);
+    eq(1, $n->esteira->lembretes(new DateTimeImmutable('2026-12-16')));
+    eq('a_agendar', $n->esteira->cartoes($admin, 'video')[0]['coluna'], 'aos 15 dias volta para agendar');
+    eq(0, $n->esteira->lembretes(new DateTimeImmutable('2026-12-17')), 'nao repete');
+    eq(1, $n->esteira->lembretes(new DateTimeImmutable('2026-12-21')));
+    eq(1, $n->esteira->lembretes(new DateTimeImmutable('2026-12-26')));
+    eq(0, $n->esteira->lembretes(new DateTimeImmutable('2026-12-31')), 'no dia nao avisa mais');
+    eq(4, count($n->esteira->avisos()));
+    // OpenClaw (chave geral) le e marca como enviado; agente comum nao ve
+    $mcp = static fn (string $agente, string $f, array $a = []): array => (fn (array $r): array => $r['structuredContent'] ?? $r)($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => $f, 'arguments' => $a]], $agente)['result']);
+    $lidos = $mcp(Mcp::ESCRITORIO, 'listar_avisos');
+    eq(4, count($lidos['avisos']));
+    eq(true, $mcp(Mcp::ESCRITORIO, 'marcar_aviso_enviado', ['id' => $lidos['avisos'][0]['id']])['ok']);
+    eq(3, count($mcp(Mcp::ESCRITORIO, 'listar_avisos')['avisos']));
+    ok(!empty($mcp('criativos', 'listar_avisos')['isError']), 'agente comum nao tem a ferramenta');
+});

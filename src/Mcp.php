@@ -16,7 +16,7 @@ final class Mcp
     public const VERSOES = ['2025-06-18', '2025-03-26', '2024-11-05'];
     public const ESCRITORIO = 'escritorio';
 
-    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre)
+    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre, private ?Esteira $esteira = null)
     {
     }
 
@@ -191,6 +191,11 @@ final class Mcp
                 'inputSchema' => $soAgente],
             ['name' => 'revogar_chave', 'title' => 'Revogar chave', 'description' => 'Corta o acesso do agente (fica sem chave).',
                 'inputSchema' => $soAgente, 'annotations' => ['destructiveHint' => true]],
+            // Agente Diretor (mapa do dono, 02/12/2026): avisos para o grupo do Video Maker (entrada na esteira e lembretes de 15/10/5 dias)
+            ['name' => 'listar_avisos', 'title' => 'Avisos para os grupos', 'description' => 'Mensagens que a Rotina pede para mandar nos grupos do WhatsApp (hoje: grupo do Video Maker). Mande cada uma no grupo e depois chame marcar_aviso_enviado com o id.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['todos' => ['type' => 'boolean', 'description' => 'true = inclui os já enviados (histórico).']]], 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'marcar_aviso_enviado', 'title' => 'Marcar aviso como enviado', 'description' => 'Depois de mandar o aviso no grupo, marca como enviado para não repetir.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer', 'description' => 'Id do aviso (de listar_avisos).']], 'required' => ['id']]],
         ] : [];
 
         $whats = ['name' => 'registrar_pedido_whatsapp', 'title' => 'Registrar pedido do WhatsApp', 'description' => 'Lança na Rotina um pedido que chegou pelo WhatsApp, para aparecer na aba Agentes (fila, aprovação, entregues). Serve também para pedidos antigos: informe o status e a data. Cliente só é vinculado se o nome bater com um cadastrado.',
@@ -241,7 +246,7 @@ final class Mcp
         $geral = $agente === self::ESCRITORIO;
         $ferramenta = (string) ($params['name'] ?? '');
 
-        if (!$geral && in_array($ferramenta, ['listar_chaves', 'gerar_chave', 'revogar_chave'], true)) {
+        if (!$geral && in_array($ferramenta, ['listar_chaves', 'gerar_chave', 'revogar_chave', 'listar_avisos', 'marcar_aviso_enviado'], true)) {
             $ferramenta = '?';
         }
 
@@ -259,6 +264,8 @@ final class Mcp
 
                     return ['ok' => true, 'pedido' => $p['codigo'], 'status' => $p['status'], 'cliente' => $p['cliente_nome'], 'cliente_vinculado' => $p['cliente_id'] !== null];
                 })(),
+                'listar_avisos' => ['avisos' => $this->esteira?->avisos(empty($args['todos'])) ?? []],
+                'marcar_aviso_enviado' => ['ok' => (bool) $this->esteira?->marcarAvisoEnviado((int) ($args['id'] ?? 0)), 'id' => (int) ($args['id'] ?? 0)],
                 'listar_chaves' => ['chaves' => array_map(fn (array $c): array => $c + ['chave' => $c['ativa'] ? $this->lerChave($c['agente']) : null],
                     array_values(array_filter($this->chaves(), static fn (array $c): bool => $c['agente'] !== self::ESCRITORIO)))],
                 'gerar_chave' => ['agente' => $this->agenteDosArgs($args), 'chave' => $this->gerarChave(Nucleo::sistema(), $this->agenteDosArgs($args))],

@@ -33,6 +33,7 @@
         c.rebranding ? el("span", { class: "esteira-selo is-rebranding", text: "Re-Branding" }) : null,
         el("span", { class: "esteira-selo", text: nomeDia(c.dia) }),
         c.link ? el("span", { class: "esteira-selo is-link", title: c.link, text: "🔗 link" }) : null,
+        c.proxima_data ? el("span", { class: "esteira-selo", title: "Próxima gravação", text: "🎬 " + c.proxima_data.slice(8, 10) + "/" + c.proxima_data.slice(5, 7) }) : null,
       ]),
       el("span", { class: "muted esteira-resp", text: c.responsavel_nome || "Sem responsável" }),
     ]);
@@ -85,6 +86,7 @@
     const resp = opcoes(el("select", { name: "responsavel_id", disabled: !admin }), [["", "Sem responsável"], ...state.pessoas.map((p) => [p.id, p.nome])], c.responsavel_id || "");
     const dia = opcoes(el("select", { name: "dia" }), [["", "Sem dia"], ...DIAS], c.dia);
     const link = el("input", { type: "url", name: "link", value: c.link, placeholder: tipo === "video" ? "Link do material gravado" : "Link das artes (Drive, Canva...)" });
+    const proxima = el("input", { type: "date", name: "proxima_data", value: c.proxima_data || "" });
     const obs = el("textarea", { name: "observacao", rows: "4", placeholder: "Observação" });
     obs.value = c.observacao;
     const salvar = el("button", { type: "submit", class: "btn btn-primario", text: "Salvar" });
@@ -92,12 +94,14 @@
       el("label", {}, [el("span", { text: "Responsável" }), resp]),
       el("label", {}, [el("span", { text: "Dia na rotina" }), dia]),
       el("label", {}, [el("span", { text: "Link" }), link]),
+      tipo === "video" ? el("label", {}, [el("span", { text: "Próxima gravação" }), proxima]) : null,
       el("label", {}, [el("span", { text: "Observação" }), obs]),
       salvar,
     ]);
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const dados = { dia: dia.value, link: link.value, observacao: obs.value };
+      if (tipo === "video") dados.proxima_data = proxima.value;
       if (admin) dados.responsavel_id = resp.value;
       try { await chamar("POST", url + "/" + c.id, dados); toast("Salvo."); fechar(); carregar(); } catch (e) { toast(e.message, true); }
     });
@@ -119,6 +123,39 @@
   raiz.addEventListener("click", (ev) => {
     const alvo = ev.target.closest(".esteira-card, .esteira-hoje-item");
     if (alvo) abrir(parseInt(alvo.dataset.id, 10));
+  });
+
+  // ---- colunas editaveis (so Video Maker, admin): nome, cor, ordem, criar e excluir
+  const botaoColunas = $("esteiraColunas");
+  if (botaoColunas) botaoColunas.addEventListener("click", () => {
+    const linhas = el("div", { class: "esteira-col-lista" });
+    const linha = (c) => {
+      const nome = el("input", { type: "text", value: c.nome, maxlength: "30", "aria-label": "Nome da coluna", "data-sem-emoji": "" });
+      const cor = el("input", { type: "color", value: c.cor || "#8f99a3", "aria-label": "Cor" });
+      const sobe = el("button", { type: "button", class: "btn btn-icone btn-mini", "aria-label": "Subir", text: "↑" });
+      const desce = el("button", { type: "button", class: "btn btn-icone btn-mini", "aria-label": "Descer", text: "↓" });
+      const tira = el("button", { type: "button", class: "btn btn-icone btn-mini", "aria-label": "Excluir coluna", text: "✕" });
+      const l = el("div", { class: "esteira-col-linha", "data-id": c.id || "" }, [cor, nome, sobe, desce, tira]);
+      sobe.addEventListener("click", () => { if (l.previousElementSibling) linhas.insertBefore(l, l.previousElementSibling); });
+      desce.addEventListener("click", () => { if (l.nextElementSibling) linhas.insertBefore(l.nextElementSibling, l); });
+      tira.addEventListener("click", () => l.remove());
+      return l;
+    };
+    state.colunas.forEach((c) => linhas.append(linha(c)));
+    const nova = el("button", { type: "button", class: "btn btn-contorno btn-mini", text: "+ Nova coluna" });
+    nova.addEventListener("click", () => linhas.append(linha({ id: "", nome: "Nova coluna", cor: "#8f99a3" })));
+    const salvar = el("button", { type: "button", class: "btn btn-primario", text: "Salvar colunas" });
+    salvar.addEventListener("click", async () => {
+      const colunas = [...linhas.children].map((l) => ({ id: l.dataset.id, nome: l.querySelector("input[type=text]").value, cor: l.querySelector("input[type=color]").value }));
+      try { await chamar("POST", url + "/colunas", { colunas }); toast("Colunas salvas."); fechar(); carregar(); } catch (e) { toast(e.message, true); }
+    });
+    const x = el("button", { type: "button", class: "btn btn-icone", "aria-label": "Fechar", text: "✕" });
+    x.addEventListener("click", fechar);
+    ui.gaveta.replaceChildren(el("div", { class: "gaveta-topo" }, [el("h2", { text: "Colunas do Video Maker" }), x]),
+      el("p", { class: "muted", text: "Renomeie, mude a cor e a ordem. Só dá para excluir coluna vazia. A coluna que era \"Gravado\" continua pedindo o link e marcando a próxima gravação, mesmo com outro nome." }),
+      linhas, nova, salvar);
+    ui.gaveta.hidden = false;
+    ui.fundo.hidden = false;
   });
 
   if (ui.pessoa) ui.pessoa.addEventListener("change", carregar);

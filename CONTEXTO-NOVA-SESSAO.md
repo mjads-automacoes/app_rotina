@@ -365,7 +365,15 @@ Onboarding feito com "Completo"/"Social" → cartão em **Re-Branding**; Aprovad
 (roda a cada requisição, junto do tick) volta o aprovado para "A fazer" no dia do cliente da semana seguinte. Admin: "Puxar N cliente(s)
 pelos entregáveis" (clientes que já existem entram em "A fazer"), trocar responsável, tirar da esteira. Designer vê e mexe só nos dele
 (quem tem a aba Clientes vê todos). Tela: faixa "Hoje" + quadro arrastável + gaveta (responsável, dia, link, observação).
-Colunas do Video Maker já definidas em `COLUNAS_PADRAO` (Parte 3: tela, colunas editáveis, link/30 dias, lembretes).
+Partes 3 e 4 (02/12/2026): **aba Video Maker** (`/video-maker`, aba `video_maker`, mesma tela/JS da esteira com tipo video).
+Colunas **editáveis** pelo admin ("Editar colunas": nome, cor, ordem, nova, excluir só vazia; `Esteira::salvarColunas`,
+`POST /api/esteira/video/colunas`, `meta esteira_colunas:video`); o id `gravado` mantém a regra mesmo renomeado: mover para lá
+**exige o link** e marca `proxima_data` = hoje + 30 dias (editável na gaveta, "Próxima gravação"). `Esteira::lembretes` (a cada
+requisição): faltando 15, 10 e 5 dias cria um aviso (uma vez cada; chave `lembrete:{cartao}:{data}:{N}`) e, aos 15, o cartão que
+estava na última coluna volta para a primeira. Onboarding com "Video Maker" → cartão + aviso de entrada (só cliente novo; "Puxar
+pelos entregáveis" não avisa). **Avisos** (v25 `avisos`: chave única, grupo, cliente, texto, enviado_em): o OpenClaw da chave geral
+lê com a ferramenta MCP **`listar_avisos`** e marca com **`marcar_aviso_enviado`** (só a chave do Escritório). Textos provisórios
+(o "template a definir" do mapa). Na aba Video Maker o admin vê a lista "Avisos para o grupo do Video Maker".
 
 ## 11. Pendências e pontos de atenção
 

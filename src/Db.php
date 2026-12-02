@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 24;
+    public const VERSAO = 25;
 
     public static function open(string $caminho): PDO
     {
@@ -147,6 +147,10 @@ final class Db
                 self::v24($pdo);
             }
 
+            if ($atual < 25) {
+                self::v25($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -159,6 +163,20 @@ final class Db
     }
 
     /** v20 (01/12/2026): pedido do dono, uma vez so: todos os clientes em Alerta passam para Ativo. */
+    /** v25 (02/12/2026): fila de avisos para os grupos do WhatsApp (o OpenClaw da chave geral busca pelo MCP e envia). */
+    private static function v25(PDO $pdo): void
+    {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS avisos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            chave TEXT NOT NULL UNIQUE,
+            grupo TEXT NOT NULL,
+            cliente_id INTEGER REFERENCES clientes(id) ON DELETE SET NULL,
+            texto TEXT NOT NULL,
+            criado_em TEXT NOT NULL,
+            enviado_em TEXT
+        )");
+    }
+
     /** v24 (02/12/2026): esteiras de Social Media (aba Designer) e de Video Maker, um cartao por cliente em cada. */
     private static function v24(PDO $pdo): void
     {
