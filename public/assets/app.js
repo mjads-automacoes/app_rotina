@@ -15,6 +15,19 @@
       try { window.localStorage.setItem("rotina_tema", novo); } catch (e) { /* sem armazenamento: so vale nesta visita */ }
     }
     if (event.target.closest("[data-menu-toggle]")) document.body.classList.toggle("menu-aberto");
+    // Integracoes > OpenClaw: busca a chave do agente e copia (pedido do dono 02/12/2026)
+    const verChave = event.target.closest("[data-ver-chave]");
+    if (verChave) {
+      fetch("/integracoes/agentes/" + encodeURIComponent(verChave.dataset.verChave) + "/ver", { credentials: "same-origin", headers: { Accept: "application/json" } })
+        .then((r) => r.json())
+        .then((j) => {
+          if (!j.ok) { window.alert(j.message || "Não foi possível ler a chave."); return; }
+          const feito = () => { verChave.textContent = "Copiada ✓"; setTimeout(() => { verChave.textContent = "Copiar chave"; }, 1800); };
+          if (navigator.clipboard) navigator.clipboard.writeText(j.chave).then(feito, () => window.prompt("Copie a chave:", j.chave));
+          else window.prompt("Copie a chave:", j.chave);
+        })
+        .catch(() => window.alert("Não foi possível ler a chave."));
+    }
     const copiar = event.target.closest("[data-copiar]");
     if (copiar) {
       // copia o endereco do MCP ou a chave nova do agente (Integracoes > OpenClaw)

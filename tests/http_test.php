@@ -485,3 +485,14 @@ t('aba Esteira: as duas esteiras numa aba so; quem tem so uma ve so ela; enderec
     eq('/esteira?tipo=video', req($app, $ana, 'GET', '/video-maker')->headers['Location'] ?? '');
     eq('/esteira?tipo=video', req($app, $ana, 'GET', '/')->headers['Location'] ?? '', 'sem Rotina: vai para a esteira');
 });
+
+t('Integracoes > OpenClaw: admin copia a chave de cada agente; gestor nao', function (): void {
+    [$app, $pdo, $admin, $ana] = cenario_http();
+    $n = Nucleo::montar($pdo);
+    $chave = $n->mcp->gerarChave(['id' => 1, 'papel' => 'admin'], 'criativos');
+    $r = req($app, $admin, 'GET', '/integracoes/agentes/criativos/ver');
+    eq([200, $chave], [$r->status, json_decode($r->body, true)['chave'] ?? null]);
+    eq(404, req($app, $admin, 'GET', '/integracoes/agentes/dev_sites/ver')->status, 'sem chave');
+    ok(req($app, $ana, 'GET', '/integracoes/agentes/criativos/ver')->status >= 400, 'gestor nao ve');
+    ok(str_contains(req($app, $admin, 'GET', '/integracoes')->body, 'data-ver-chave="criativos"'), 'botao Copiar chave');
+});

@@ -433,6 +433,14 @@ $ativosMcp = count(array_filter($agentesMcp, static fn (array $a): bool => $a['a
               <small class="muted"><?= e($acesso($a)) ?></small>
             </span>
             <span class="selo <?= $a['ativa'] ? 'selo-ativo' : '' ?>"><?= $a['ativa'] ? 'Ativo' : 'Desligado' ?></span>
+            <?php // copiar a chave do agente para colar no OpenClaw; gerar/trocar (pedido do dono 02/12/2026) ?>
+            <span class="mcp-agente-acoes">
+              <?php if ($a['ativa']): ?><button class="btn btn-primario btn-mini" type="button" data-ver-chave="<?= e($a['agente']) ?>">Copiar chave</button><?php endif; ?>
+              <form method="post" action="/integracoes/agentes/<?= e($a['agente']) ?>/chave">
+                <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+                <button class="btn btn-contorno btn-mini" type="submit" <?= $a['ativa'] ? 'data-confirmar="Gerar uma chave nova para ' . e($a['nome']) . '? A atual para de funcionar."' : '' ?>><?= $a['ativa'] ? 'Trocar chave' : 'Gerar chave' ?></button>
+              </form>
+            </span>
           </li>
         <?php endforeach; ?>
       </ul>

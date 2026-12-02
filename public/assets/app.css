@@ -1980,3 +1980,7 @@ html:has(#rotina)::-webkit-scrollbar, body:has(#rotina)::-webkit-scrollbar, #rot
 .esteira-dias { display: inline-flex; flex-wrap: wrap; }
 .esteira-dias .seg { display: inline-flex; align-items: center; gap: 6px; }
 .esteira-dia-qtd { padding: 0 7px; border-radius: 999px; background: var(--panel-2); font-size: 0.72rem; font-weight: 800; }
+.mcp-agente-acoes { display: flex; flex-wrap: wrap; gap: 6px; grid-column: 1 / -1; }
+.mcp-agente-acoes form { margin: 0; }
+.mcp-agentes .mcp-agente { flex-wrap: wrap; }
+.mcp-agentes .mcp-agente-acoes { flex-basis: 100%; padding-left: 52px; }

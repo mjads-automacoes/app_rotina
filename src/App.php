@@ -601,6 +601,17 @@ final class App
     {
         $imp = $this->n->importacao;
 
+        // chave de cada agente para copiar e colar no OpenClaw (pedido do dono 02/12/2026); so admin (a aba ja e so dele)
+        if ($r->metodo === 'GET' && preg_match('#^/integracoes/agentes/([a-z_]+)/ver$#', $caminho, $m)) {
+            if ($u['papel'] !== 'admin') {
+                throw new AcessoNegado('Só o administrador vê as chaves.');
+            }
+
+            $chave = $this->n->mcp->lerChave($m[1]);
+
+            return Response::json($chave === null ? ['ok' => false, 'message' => 'Esse agente está sem chave: clique em "Gerar chave".'] : ['ok' => true, 'chave' => $chave], $chave === null ? 404 : 200);
+        }
+
         if (preg_match('#^/integracoes/(meta|google|plataformas)/#', $caminho) && ($resp = $this->plataformas($r, $caminho, $u)) !== null) {
             return $resp;
         }
