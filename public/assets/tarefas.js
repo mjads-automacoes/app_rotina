@@ -23,7 +23,8 @@
   async function iniciar() {
     state.meta = await chamar("GET", "/api/meta");
     selecionar(ui.lista, state.meta.listas.map((l) => [l.id, l.nome]), "", "Todas as listas");
-    selecionar(ui.resp, state.meta.usuarios.map((u) => [u.id, u.nome]), "", "Responsável");
+    // sem a opcao vazia "Responsavel" (pedido do dono 02/12/2026): o quadro e sempre de uma pessoa
+    selecionar(ui.resp, state.meta.usuarios.map((u) => [u.id, u.nome]), "");
     selecionar(ui.prio, state.meta.prioridades.map((p) => [p.id, p.nome]), "", "Prioridade");
     selecionar(ui.cliente, state.meta.clientes.map((c) => [c.id, c.nome]), "", "Cliente");
     // nova Rotina (02/12/2026): abre nas tarefas do gestor que esta na Rotina (o escolhido no topo, ou quem entrou)
