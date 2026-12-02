@@ -918,6 +918,11 @@ final class App
             return $ok(['tarefas' => $n->tarefas->listar($u, $f)]);
         }
 
+        // colunas do Quadro da Rotina (iguais as do ClickUp), editaveis pelo admin em todas as listas de uma vez
+        if ($caminho === '/api/listas/colunas' && $post) {
+            return $ok(['listas' => $n->listas->salvarPipeline($u, (array) ($p['colunas'] ?? []))]);
+        }
+
         if ($caminho === '/api/tarefas' && $post) {
             return $ok(['id' => $n->tarefas->criar($u, $this->camposTarefa($p))]);
         }

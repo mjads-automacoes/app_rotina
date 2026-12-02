@@ -32,6 +32,7 @@
     <div class="rotina-controles">
       <div class="rotina-data" id="rotinaDias" aria-label="Progresso do dia"></div>
     </div>
+    <?php if ($usuario['papel'] === 'admin'): ?><button class="btn btn-contorno" type="button" id="quadroColunas">Editar colunas</button><?php endif; ?>
     <div class="topo-acoes" hidden>
       <div class="segmentado" role="tablist" aria-label="Visualização">
         <button type="button" class="seg is-ativo" data-vista="quadro" role="tab">Quadro</button>

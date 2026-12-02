@@ -187,13 +187,13 @@ t('API de tarefas: meta, criar, listar, abrir, editar, mover, checklist, comenta
     $t = apiget($app, $ana, "/api/tarefas/{$id}")['tarefa'];
     eq('Revisar campanha Meta', $t['titulo']);
     eq(['meta ads', 'urgente'], array_column($t['etiquetas'], 'nome'));
-    $emAndamento = $meta['listas'][1]['status'][1]['id'];
+    $emAndamento = array_column($meta['listas'][1]['status'], 'id', 'nome')['Em execução'];
     eq(200, api($app, $ana, "/api/tarefas/{$id}/status", ['status_id' => $emAndamento])['status']);
     $item = api($app, $ana, "/api/tarefas/{$id}/itens", ['texto' => 'Conferir orçamento']);
     eq(200, api($app, $ana, '/api/itens/' . $item['id'], ['feito' => '1'])['status']);
     eq(200, api($app, $ana, "/api/tarefas/{$id}/comentarios", ['texto' => 'Aprovado pelo cliente'])['status']);
     $t = apiget($app, $ana, "/api/tarefas/{$id}")['tarefa'];
-    eq('Em andamento', $t['status_nome']);
+    eq('Em execução', $t['status_nome']);
     eq([true], array_column($t['itens'], 'feito'));
     eq('Aprovado pelo cliente', $t['atividades'][array_key_last($t['atividades'])]['texto']);
     eq(422, api($app, $ana, '/api/tarefas', ['titulo' => '', 'lista_id' => 2])['status'], 'validacao = 422');

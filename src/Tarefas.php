@@ -286,7 +286,8 @@ final class Tarefas
     public function moverPorTipo(array $actor, int $id, string $tipo): void
     {
         $t = $this->obter($actor, $id);
-        $st = $this->pdo->prepare('SELECT id FROM status WHERE lista_id = ? AND tipo = ? ORDER BY ordem LIMIT 1');
+        // "andamento" = "Em execução" (colunas do ClickUp, 02/12/2026), mesmo que haja fases antes dela
+        $st = $this->pdo->prepare("SELECT id FROM status WHERE lista_id = ? AND tipo = ? ORDER BY lower(nome) IN ('em execução', 'em andamento') DESC, ordem LIMIT 1");
         $st->execute([$t['lista_id'], $tipo]);
         $statusId = $st->fetchColumn();
 

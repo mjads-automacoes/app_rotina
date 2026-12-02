@@ -396,6 +396,14 @@ uma das duas; o menu mostra "Esteira" se tiver alguma. **Aba Onboarding** (`/onb
 com a data/hora da 1ª reunião (`meta onb_agenda:{id}`, `Onboarding::agendar`, `POST /api/onboarding/{id}/agendar`, vazio tira);
 Feito = `Onboarding::concluir` (`POST /api/onboarding/{id}/feito`), mostra os últimos 30 dias com "x/y tarefas" ou "✓ Na rotina".
 Arrastar: para Agendado pede a data, para Feito confirma, de volta para Agendar tira a data. Gestor vê só os clientes dele.
+Quadro da Rotina (02/12/2026): "Quadro | Lista" saiu do topo (botões ficam escondidos; a Lista não tem mais acesso pela tela) e no lugar
+entrou a **gamificação do dia** (`#rotinaDias`, desenhada pelo rotina.js: anel, "x de y concluídos", XP, frase; atualiza quando o
+checklist do quadro muda — evento `rotina-atualizar` — e segue o responsável do filtro). **Colunas iguais às da Rotina do ClickUp**
+(v27, `Listas::PIPELINE_CLICKUP`, 18 colunas na mesma ordem, aplicadas a TODAS as listas: "Em andamento"→"Em execução",
+"Em revisão"→"Rever task - criativo"); só "A fazer" é tipo aberto (onde a tarefa nasce) e só "Concluído" é fechado;
+`Tarefas::moverPorTipo('andamento')` prefere "Em execução". **Editáveis** pelo admin no botão "Editar colunas" do quadro
+(`Listas::salvarPipeline`, `POST /api/listas/colunas`: nome, cor, tipo, ordem, nova, excluir só sem tarefas; vale para todas as listas).
+O quadro junta as listas pela ordem das colunas.
 
 ## 11. Pendências e pontos de atenção
 

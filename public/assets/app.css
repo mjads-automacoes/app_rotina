@@ -1922,3 +1922,6 @@ a.seg { text-decoration: none; display: inline-flex; align-items: center; }
 .onb-card .cliente-nome { color: var(--texto); text-decoration: none; font-weight: 700; }
 .onb-acoes { display: flex; flex-wrap: wrap; gap: 6px; }
 .onb-agendar { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--borda); }
+.quadro-col-linha { grid-template-columns: 40px 1fr 150px auto auto auto; }
+.quadro-col-tipo { min-width: 0; }
+#quadroColunas { flex: none; }

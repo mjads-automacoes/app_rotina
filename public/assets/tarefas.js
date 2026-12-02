@@ -120,7 +120,7 @@
     const colunas = l ? l.status.map((s) => ({ s, nome: s.nome, casa: (t) => t.status_id === s.id }))
       : (() => {
         const vistos = new Map();
-        state.meta.listas.flatMap((x) => x.status).sort((a, b) => ({ aberto: 0, andamento: 1, fechado: 2 }[a.tipo] - { aberto: 0, andamento: 1, fechado: 2 }[b.tipo]) || a.ordem - b.ordem)
+        state.meta.listas.flatMap((x) => x.status).sort((a, b) => a.ordem - b.ordem)
           .forEach((s) => { const k = s.nome.toLocaleLowerCase("pt-BR"); if (!vistos.has(k)) vistos.set(k, s); });
         return [...vistos.values()].map((s) => ({ s, nome: s.nome, casa: (t) => (t.status_nome || "").toLocaleLowerCase("pt-BR") === s.nome.toLocaleLowerCase("pt-BR") }));
       })();
@@ -194,6 +194,43 @@
     });
     return el("div", { class: "coluna-quadro-rodape" }, [botao, form]);
   }
+
+  // ---- editar as colunas do Quadro (admin): nome, cor, tipo, ordem, nova e excluir (vale para todas as listas)
+  const botaoColunas = $("quadroColunas");
+  if (botaoColunas) botaoColunas.addEventListener("click", () => {
+    const TIPOS = [["aberto", "A fazer"], ["andamento", "Andamento"], ["fechado", "Concluído"]];
+    const linhas = el("div", { class: "esteira-col-lista" });
+    const linha = (s) => {
+      const nome = el("input", { type: "text", value: s.nome, maxlength: "40", "aria-label": "Nome da coluna", "data-sem-emoji": "" });
+      const cor = el("input", { type: "color", value: s.cor || "#94a3b8", "aria-label": "Cor" });
+      const tipo = el("select", { "aria-label": "Tipo", class: "quadro-col-tipo" }, TIPOS.map(([v, t]) => el("option", { value: v, text: t })));
+      tipo.value = s.tipo || "andamento";
+      const sobe = el("button", { type: "button", class: "btn btn-icone btn-mini", "aria-label": "Subir", text: "↑" });
+      const desce = el("button", { type: "button", class: "btn btn-icone btn-mini", "aria-label": "Descer", text: "↓" });
+      const tira = el("button", { type: "button", class: "btn btn-icone btn-mini", "aria-label": "Excluir coluna", text: "✕" });
+      const l = el("div", { class: "esteira-col-linha quadro-col-linha", "data-antigo": s.nome || "" }, [cor, nome, tipo, sobe, desce, tira]);
+      sobe.addEventListener("click", () => { if (l.previousElementSibling) linhas.insertBefore(l, l.previousElementSibling); });
+      desce.addEventListener("click", () => { if (l.nextElementSibling) linhas.insertBefore(l.nextElementSibling, l); });
+      tira.addEventListener("click", () => l.remove());
+      return l;
+    };
+    const base = state.meta.listas[0] ? state.meta.listas[0].status : [];
+    base.forEach((s) => linhas.append(linha(s)));
+    const nova = el("button", { type: "button", class: "btn btn-contorno btn-mini", text: "+ Nova coluna" });
+    nova.addEventListener("click", () => { const l = linha({ nome: "", cor: "#94a3b8", tipo: "andamento" }); l.dataset.antigo = ""; l.querySelector("input[type=text]").value = "Nova coluna"; linhas.append(l); });
+    const salvar = el("button", { type: "button", class: "btn btn-primario", text: "Salvar colunas" });
+    salvar.addEventListener("click", async () => {
+      const colunas = [...linhas.children].map((l) => ({ nome_antigo: l.dataset.antigo, nome: l.querySelector("input[type=text]").value, cor: l.querySelector("input[type=color]").value, tipo: l.querySelector("select").value }));
+      try { const r = await chamar("POST", "/api/listas/colunas", { colunas }); state.meta.listas = r.listas; toast("Colunas salvas."); fechar(); await recarregar(); } catch (e) { toast(e.message, true); }
+    });
+    const x = el("button", { type: "button", class: "btn btn-icone", "aria-label": "Fechar", text: "✕" });
+    x.addEventListener("click", fechar);
+    ui.gaveta.replaceChildren(el("div", { class: "gaveta-topo" }, [el("h2", { text: "Colunas do Quadro" }), x]),
+      el("p", { class: "muted", text: "Iguais às da Rotina no ClickUp. Renomeie, mude cor, tipo e ordem, crie ou exclua (só coluna sem tarefas). Vale para todas as listas." }),
+      linhas, nova, salvar);
+    ui.gaveta.hidden = false;
+    ui.fundo.hidden = false;
+  });
 
   function desenhar() {
     // no Quadro, adicionar fica no rodape de cada coluna; o botao do topo so aparece na Lista

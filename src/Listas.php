@@ -30,6 +30,110 @@ final class Listas
         return $listas;
     }
 
+    /**
+     * Colunas da Rotina iguais as da lista "Rotina" no ClickUp (pedido do dono 02/12/2026), na mesma ordem. So "A fazer" e
+     * do tipo aberto (e onde a tarefa nova nasce) e so "Concluido" e fechado; as outras sao fases (andamento).
+     */
+    public const PIPELINE_CLICKUP = [
+        ['Cliente novo', '#1090e0', 'andamento'], ['Clientes ativos', '#30a46c', 'andamento'], ['Clientes sem resposta', '#4466ff', 'andamento'],
+        ['Clientes em churn', '#e5484d', 'andamento'], ['Kickoff pendente', '#ffc53d', 'andamento'], ['Resolver acessos', '#ffc53d', 'andamento'],
+        ['Alinhamento mensal', '#ffc53d', 'andamento'], ['Rotina gestor', '#30a46c', 'andamento'], ['A fazer', '#e5484d', 'aberto'],
+        ['Em execução', '#ab4aba', 'andamento'], ['Gravações', '#ffc53d', 'andamento'], ['Solicitar criativo', '#e5484d', 'andamento'],
+        ['Alteração criativo', '#e16b16', 'andamento'], ['Rever task - criativo', '#656f7d', 'andamento'], ['Criativos prontos', '#30a46c', 'andamento'],
+        ['Aguardando cliente', '#e16b16', 'andamento'], ['Cliente encerrado', '#ff0000', 'andamento'], ['Concluído', '#008844', 'fechado'],
+    ];
+
+    /**
+     * Salva as colunas (nome, cor, tipo, ordem) em TODAS as listas de uma vez, para o quadro juntar sem repetir.
+     * Cada item: nome_antigo (vazio = nova), nome, cor, tipo. Coluna que sai so pode sair se nao tiver tarefa.
+     */
+    public function salvarPipeline(array $actor, array $colunas): array
+    {
+        if ($actor['papel'] !== 'admin') {
+            throw new AcessoNegado('Só o administrador edita as colunas.');
+        }
+
+        $limpas = [];
+        $vistos = [];
+
+        foreach (array_slice($colunas, 0, 40) as $c) {
+            $nome = trim((string) ($c['nome'] ?? ''));
+            $tipo = (string) ($c['tipo'] ?? 'andamento');
+            $cor = strtolower(trim((string) ($c['cor'] ?? '#94a3b8')));
+
+            if ($nome === '' || mb_strlen($nome) > 40 || !in_array($tipo, self::TIPOS, true)) {
+                throw new InvalidArgumentException('Cada coluna precisa de nome (até 40 letras) e tipo.');
+            }
+
+            if (isset($vistos[mb_strtolower($nome)])) {
+                throw new InvalidArgumentException('Há duas colunas chamadas "' . $nome . '".');
+            }
+
+            $vistos[mb_strtolower($nome)] = true;
+            $limpas[] = ['antigo' => mb_strtolower(trim((string) ($c['nome_antigo'] ?? ''))), 'nome' => $nome, 'tipo' => $tipo, 'cor' => preg_match('/^#[0-9a-f]{6}$/', $cor) ? $cor : '#94a3b8'];
+        }
+
+        $tipos = array_column($limpas, 'tipo');
+
+        if (!in_array('aberto', $tipos, true) || !in_array('fechado', $tipos, true)) {
+            throw new InvalidArgumentException('Precisa de pelo menos uma coluna do tipo "a fazer" e uma do tipo "concluído".');
+        }
+
+        $this->pdo->beginTransaction();
+
+        try {
+            foreach ($this->listar() as $l) {
+                self::aplicarPipeline($this->pdo, (int) $l['id'], $limpas);
+            }
+
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+
+        return $this->listar();
+    }
+
+    /** Aplica as colunas numa lista: renomeia/recolore as que existem (pelo nome antigo ou atual), cria as novas, tira as que sairam. */
+    public static function aplicarPipeline(PDO $pdo, int $listaId, array $colunas): void
+    {
+        $st = $pdo->prepare('SELECT id, nome FROM status WHERE lista_id = ?');
+        $st->execute([$listaId]);
+        $existentes = [];
+
+        foreach ($st->fetchAll() as $s) {
+            $existentes[mb_strtolower((string) $s['nome'])] = (int) $s['id'];
+        }
+
+        $usados = [];
+
+        foreach ($colunas as $i => $c) {
+            $id = $existentes[$c['antigo'] ?? ''] ?? $existentes[mb_strtolower($c['nome'])] ?? null;
+
+            if ($id !== null && !in_array($id, $usados, true)) {
+                $pdo->prepare('UPDATE status SET nome = ?, cor = ?, tipo = ?, ordem = ? WHERE id = ?')->execute([$c['nome'], $c['cor'], $c['tipo'], $i + 1, $id]);
+            } else {
+                $pdo->prepare('INSERT INTO status (lista_id, nome, cor, tipo, ordem) VALUES (?, ?, ?, ?, ?)')->execute([$listaId, $c['nome'], $c['cor'], $c['tipo'], $i + 1]);
+                $id = (int) $pdo->lastInsertId();
+            }
+
+            $usados[] = $id;
+        }
+
+        foreach (array_diff(array_values($existentes), $usados) as $sai) {
+            $n = $pdo->prepare('SELECT COUNT(*) FROM tarefas WHERE status_id = ?');
+            $n->execute([$sai]);
+
+            if ((int) $n->fetchColumn() > 0) {
+                $nome = $pdo->query('SELECT nome FROM status WHERE id = ' . (int) $sai)->fetchColumn();
+                throw new InvalidArgumentException('A coluna "' . $nome . '" tem tarefas: mova-as antes de tirar a coluna.');
+            }
+
+            $pdo->prepare('DELETE FROM status WHERE id = ?')->execute([$sai]);
+        }
+    }
+
     public function obter(int $id): ?array
     {
         foreach ($this->listar() as $l) {

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 26;
+    public const VERSAO = 27;
 
     public static function open(string $caminho): PDO
     {
@@ -155,6 +155,10 @@ final class Db
                 self::v26($pdo);
             }
 
+            if ($atual < 27) {
+                self::v27($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -167,6 +171,34 @@ final class Db
     }
 
     /** v20 (01/12/2026): pedido do dono, uma vez so: todos os clientes em Alerta passam para Ativo. */
+    /**
+     * v27 (02/12/2026): colunas das listas iguais as da Rotina no ClickUp. "Em andamento" vira "Em execução" e "Em revisão"
+     * vira "Rever task - criativo" (as tarefas ficam onde estavam); status criados pelo admin vao para o fim.
+     */
+    private static function v27(PDO $pdo): void
+    {
+        $pipeline = array_map(static fn (array $c): array => ['antigo' => '', 'nome' => $c[0], 'cor' => $c[1], 'tipo' => $c[2]], Listas::PIPELINE_CLICKUP);
+        $pipeline[9]['antigo'] = 'em andamento';
+        $pipeline[13]['antigo'] = 'em revisão';
+
+        foreach ($pdo->query('SELECT id FROM listas')->fetchAll(PDO::FETCH_COLUMN) as $lista) {
+            // status extras (fora do ClickUp) continuam, depois dos do ClickUp
+            $nomes = array_map('mb_strtolower', array_column(Listas::PIPELINE_CLICKUP, 0));
+            $st = $pdo->prepare('SELECT nome, cor, tipo FROM status WHERE lista_id = ? ORDER BY ordem');
+            $st->execute([$lista]);
+            $extras = [];
+
+            foreach ($st->fetchAll() as $s) {
+                $k = mb_strtolower((string) $s['nome']);
+                if (!in_array($k, [...$nomes, 'em andamento', 'em revisão'], true)) {
+                    $extras[] = ['antigo' => $k, 'nome' => (string) $s['nome'], 'cor' => (string) $s['cor'], 'tipo' => (string) $s['tipo']];
+                }
+            }
+
+            Listas::aplicarPipeline($pdo, (int) $lista, [...$pipeline, ...$extras]);
+        }
+    }
+
     /** v26 (02/12/2026): acompanhamento do cliente, como os campos da Rotina no ClickUp (alinhamento, otimizacao, site...). */
     private static function v26(PDO $pdo): void
     {

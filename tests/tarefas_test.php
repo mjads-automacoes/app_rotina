@@ -8,8 +8,8 @@ t('o banco ja nasce com duas listas, status e as automacoes padrao', function ()
     [$n] = nucleo_teste();
     $listas = $n->listas->listar();
     eq(['Rotina diária', 'Geral'], array_column($listas, 'nome'));
-    eq(['A fazer', 'Em andamento', 'Aguardando cliente', 'Concluído'], array_column($listas[0]['status'], 'nome'), 'v23: Aguardando cliente antes do Concluido');
-    eq(['aberto', 'andamento', 'andamento', 'andamento', 'fechado'], array_column($listas[1]['status'], 'tipo'));
+    eq(array_column(Listas::PIPELINE_CLICKUP, 0), array_column($listas[0]['status'], 'nome'), 'v27: colunas iguais as da Rotina no ClickUp');
+    eq(array_column(Listas::PIPELINE_CLICKUP, 2), array_column($listas[1]['status'], 'tipo'), 'a lista Geral tem as mesmas colunas');
     ok(count($n->automacoes->listar()) >= 4, 'automacoes padrao existem');
 });
 
@@ -50,8 +50,8 @@ t('mover entre status: concluir grava a data e reabrir limpa; status de outra li
     [$n, , $ana] = nucleo_teste();
     $id = $n->tarefas->criar($ana, ['titulo' => 'X', 'lista_id' => 2]);
     $ls = $n->listas->obter(2)['status'];
-    $n->tarefas->mover($ana, $id, (int) $ls[1]['id']);
-    eq('Em andamento', $n->tarefas->obter($ana, $id)['status_nome']);
+    $n->tarefas->mover($ana, $id, (int) array_column($ls, 'id', 'nome')['Em execução']);
+    eq('Em execução', $n->tarefas->obter($ana, $id)['status_nome']);
     $n->tarefas->mover($ana, $id, (int) $ls[array_key_last($ls)]['id']);
     $t = $n->tarefas->obter($ana, $id);
     ok($t['concluida_em'] !== null, 'concluida_em preenchida');
@@ -68,7 +68,7 @@ t('mover por tipo escolhe o primeiro status daquele tipo da lista', function ():
     $n->tarefas->moverPorTipo($ana, $id, 'fechado');
     eq('Concluído', $n->tarefas->obter($ana, $id)['status_nome']);
     $n->tarefas->moverPorTipo($ana, $id, 'andamento');
-    eq('Em andamento', $n->tarefas->obter($ana, $id)['status_nome']);
+    eq('Em execução', $n->tarefas->obter($ana, $id)['status_nome'], '"andamento" vai para Em execução, nao para as fases antes dela');
 });
 
 t('editar campos registra atividade apenas do que mudou', function (): void {
@@ -183,4 +183,28 @@ t('apagar um cliente apaga as tarefas em aberto e mantem as concluidas, sem clie
     $restam = $n->pdo->query('SELECT id FROM tarefas WHERE id IN (' . $aberta . ',' . $andamento . ',' . $feita . ')')->fetchAll(PDO::FETCH_COLUMN);
     eq([$feita], array_map('intval', $restam));
     eq(null, $n->tarefas->obter($ana, $feita)['cliente_id']);
+});
+
+t('colunas do Quadro iguais as do ClickUp e editaveis em todas as listas: renomear, cor, ordem, nova; excluir so sem tarefas', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $base = $n->listas->obter(1)['status'];
+    $cols = array_map(static fn (array $s): array => ['nome_antigo' => $s['nome'], 'nome' => $s['nome'], 'cor' => $s['cor'], 'tipo' => $s['tipo']], $base);
+    lanca(fn () => $n->listas->salvarPipeline($ana, $cols), 'administrador');
+    $cols[10]['nome'] = 'Gravações - Videomaker';
+    $cols[] = ['nome_antigo' => '', 'nome' => 'Pausado', 'cor' => '#123456', 'tipo' => 'andamento'];
+    array_unshift($cols, array_splice($cols, 8, 1)[0]); // "A fazer" para o inicio
+    $n->listas->salvarPipeline($admin, $cols);
+    foreach ($n->listas->listar() as $l) {
+        $nomes = array_column($l['status'], 'nome');
+        eq('A fazer', $nomes[0], 'nova ordem em todas as listas');
+        ok(in_array('Gravações - Videomaker', $nomes, true) && end($nomes) === 'Pausado', 'renomeada e nova no fim');
+    }
+    // tarefa continua na coluna renomeada; coluna com tarefa nao sai
+    $t = $n->tarefas->criar($ana, ['titulo' => 'X', 'lista_id' => 1]);
+    eq('A fazer', $n->tarefas->obter($ana, $t)['status_nome']);
+    $semAFazer = array_values(array_filter($cols, static fn (array $c): bool => $c['nome'] !== 'A fazer'));
+    $semAFazer[] = ['nome_antigo' => '', 'nome' => 'Novo a fazer', 'cor' => '#000000', 'tipo' => 'aberto'];
+    lanca(fn () => $n->listas->salvarPipeline($admin, $semAFazer), 'tem tarefas');
+    lanca(fn () => $n->listas->salvarPipeline($admin, array_map(static fn (array $c): array => ['tipo' => 'andamento'] + $c, $cols)), 'pelo menos');
+    eq('A fazer', $n->listas->obter(1)['status'][0]['nome'], 'erro nao muda nada');
 });

@@ -256,7 +256,7 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     await shot('3-tarefa-gaveta-escuro.png');
     await ev("document.querySelector('#gaveta .gaveta-topo .btn-icone').click()");
     await clicar('[data-vista="quadro"]');
-    assert.ok(await esperar("[...document.querySelectorAll('.coluna-quadro[data-status]')].map(c => c.dataset.statusNome).join('|') === 'A fazer|Em andamento|Em revisão|Aguardando cliente|Concluído'"), 'quadro com as colunas da lista, com Aguardando cliente antes do Concluido');
+    assert.ok(await esperar("[...document.querySelectorAll('.coluna-quadro[data-status]')].map(c => c.dataset.statusNome).join('|') === 'Cliente novo|Clientes ativos|Clientes sem resposta|Clientes em churn|Kickoff pendente|Resolver acessos|Alinhamento mensal|Rotina gestor|A fazer|Em execução|Gravações|Solicitar criativo|Alteração criativo|Rever task - criativo|Criativos prontos|Aguardando cliente|Cliente encerrado|Concluído'"), 'quadro com as colunas da Rotina do ClickUp, na mesma ordem');
     assert.ok((await n('.card-tarefa')) >= 3, 'cartoes no quadro');
     await shot('4-quadro-escuro.png');
     await tema('claro');
