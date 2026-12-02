@@ -150,15 +150,18 @@
       : grupos.map(([t, itens]) => el("div", { class: "qc-turno" }, [
         el("h4", {}, [el("span", { text: NOMES[t] }), el("span", { class: "qc-turno-qtd", text: itens.filter((i) => i.status_tipo === "fechado").length + "/" + itens.length })]),
         ...itens.map((i) => {
-          const cb = el("input", { type: "checkbox", "aria-label": i.titulo });
-          cb.checked = i.status_tipo === "fechado";
-          cb.addEventListener("change", async () => {
-            i.status_tipo = cb.checked ? "fechado" : "aberto";
+          // botao de "certo" a direita, depois de uma linha divisoria (pedido do dono 02/12/2026), no lugar da caixinha
+          const feito = i.status_tipo === "fechado";
+          const certo = el("button", { type: "button", class: "qc-certo" + (feito ? " is-feito" : ""), "aria-pressed": feito ? "true" : "false", "aria-label": (feito ? "Desmarcar " : "Concluir ") + i.titulo, title: feito ? "Desmarcar" : "Concluir" });
+          certo.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+          certo.addEventListener("click", async () => {
+            const marcar = i.status_tipo !== "fechado";
+            i.status_tipo = marcar ? "fechado" : "aberto";
             desenhar();
-            try { await chamar("POST", "/api/rotina/" + (cb.checked ? "concluir" : "reabrir"), { tarefa_id: i.id }, { silencioso: true }); document.dispatchEvent(new Event("rotina-atualizar")); }
+            try { await chamar("POST", "/api/rotina/" + (marcar ? "concluir" : "reabrir"), { tarefa_id: i.id }, { silencioso: true }); document.dispatchEvent(new Event("rotina-atualizar")); }
             catch (e) { toast(e.message, true); recarregar(); }
           });
-          return el("label", { class: "qc-item" + (cb.checked ? " is-feito" : "") }, [cb, el("span", { text: i.titulo })]);
+          return el("div", { class: "qc-item" + (feito ? " is-feito" : "") }, [el("span", { class: "qc-texto", text: i.titulo }), el("span", { class: "qc-linha", "aria-hidden": "true" }), certo]);
         }),
       ]));
     const pct = todos.length ? Math.round(feitos * 100 / todos.length) : 0;

@@ -1960,3 +1960,12 @@ a.seg { text-decoration: none; display: inline-flex; align-items: center; }
 #tarefas .cq-info .etiqueta { flex: none; font-size: 0.68rem; padding: 1px 7px; }
 /* Quadro da Rotina: filtros de lista, prioridade e cliente sairam da tela (pedido do dono 02/12/2026) */
 #filtros .selecao:has(#fLista), #filtros .selecao:has(#fPrioridade), #filtros .selecao:has(#fCliente), #fLista, #fPrioridade, #fCliente { display: none !important; }
+/* Checklist do dia no Quadro: texto | linha divisoria | botao de certo (02/12/2026) */
+#tarefas .qc-item { display: flex; align-items: stretch; gap: 0; padding: 0; cursor: default; }
+#tarefas .qc-texto { flex: 1; min-width: 0; padding: 9px 12px; align-self: center; }
+#tarefas .qc-item.is-feito .qc-texto { color: var(--muted); text-decoration: line-through; }
+#tarefas .qc-linha { width: 1px; background: var(--borda); flex: none; }
+#tarefas .qc-certo { display: grid; place-items: center; width: 30px; height: 30px; margin: auto 10px; flex: none; padding: 0; border: 1.5px solid var(--borda-forte); border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; transition: background 0.15s, color 0.15s, border-color 0.15s; }
+#tarefas .qc-certo svg { width: 15px; height: 15px; }
+#tarefas .qc-certo:hover { border-color: var(--verde); color: var(--verde); }
+#tarefas .qc-certo.is-feito { border-color: var(--verde); background: var(--verde); color: #fff; }
