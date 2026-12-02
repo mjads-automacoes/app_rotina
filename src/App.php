@@ -250,7 +250,7 @@ final class App
         $admin = $u['papel'] === 'admin';
 
         if ($caminho === '/' && $r->metodo === 'GET') {
-            return $this->tela($r, $u, 'rotina', ['gestores' => $admin ? $this->gestores() : [], 'hoje' => $this->agora()]);
+            return $this->tela($r, $u, 'rotina', ['gestores' => $admin ? array_values(array_filter($this->gestores(), static fn (array $x): bool => in_array('rotina', Auth::abasDe($x), true))) : [], 'hoje' => $this->agora()]);
         }
 
         if ($caminho === '/tarefas' && $r->metodo === 'GET') {
@@ -862,7 +862,8 @@ final class App
             return $ok([
                 'listas' => $n->listas->listar(),
                 'etiquetas' => $n->tarefas->etiquetas(),
-                'usuarios' => array_map(static fn (array $x): array => ['id' => (int) $x['id'], 'nome' => $x['nome']], $this->gestores()),
+                // rotina = a pessoa tem a aba Rotina (o filtro do Quadro so mostra essas, pedido do dono 02/12/2026)
+                'usuarios' => array_map(static fn (array $x): array => ['id' => (int) $x['id'], 'nome' => $x['nome'], 'rotina' => in_array('rotina', Auth::abasDe($x), true)], $this->gestores()),
                 'clientes' => array_map(static fn (array $c): array => ['id' => $c['id'], 'nome' => $c['nome']], $n->clientes->listar($u)),
                 'prioridades' => array_map(static fn (int $k, string $v): array => ['id' => $k, 'nome' => $v], array_keys(Tarefas::PRIORIDADES), Tarefas::PRIORIDADES),
                 'gatilhos' => Automacoes::GATILHOS,

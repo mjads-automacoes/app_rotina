@@ -24,14 +24,17 @@
     state.meta = await chamar("GET", "/api/meta");
     selecionar(ui.lista, state.meta.listas.map((l) => [l.id, l.nome]), "", "Todas as listas");
     // sem a opcao vazia "Responsavel" (pedido do dono 02/12/2026): o quadro e sempre de uma pessoa
-    selecionar(ui.resp, state.meta.usuarios.map((u) => [u.id, u.nome]), "");
+    // so quem tem a aba Rotina aparece no filtro (pedido do dono 02/12/2026)
+    const comRotina = state.meta.usuarios.filter((u) => u.rotina);
+    const doFiltro = comRotina.length ? comRotina : state.meta.usuarios;
+    selecionar(ui.resp, doFiltro.map((u) => [u.id, u.nome]), "");
     selecionar(ui.prio, state.meta.prioridades.map((p) => [p.id, p.nome]), "", "Prioridade");
     selecionar(ui.cliente, state.meta.clientes.map((c) => [c.id, c.nome]), "", "Cliente");
     // nova Rotina (02/12/2026): abre nas tarefas do gestor que esta na Rotina (o escolhido no topo, ou quem entrou)
     const rotina = document.getElementById("rotina");
     const gestorSel = document.getElementById("rotinaGestor");
     const dono = gestorSel ? gestorSel.value : rotina ? rotina.dataset.eu : "";
-    if (dono && state.meta.usuarios.some((u) => String(u.id) === String(dono))) ui.resp.value = String(dono);
+    if (dono && doFiltro.some((u) => String(u.id) === String(dono))) ui.resp.value = String(dono);
     if (gestorSel) gestorSel.addEventListener("change", () => { if (ui.resp.value !== gestorSel.value) { ui.resp.value = gestorSel.value; ui.resp.dispatchEvent(new Event("change", { bubbles: true })); } });
     // a gamificacao do topo acompanha o responsavel escolhido no filtro
     ui.resp.addEventListener("change", () => { if (gestorSel && ui.resp.value && gestorSel.value !== ui.resp.value && [...gestorSel.options].some((o) => o.value === ui.resp.value)) { gestorSel.value = ui.resp.value; gestorSel.dispatchEvent(new Event("change", { bubbles: true })); } });

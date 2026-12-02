@@ -542,3 +542,13 @@ t('Integracoes > OpenClaw: admin copia a chave de cada agente; gestor nao', func
     ok(req($app, $ana, 'GET', '/integracoes/agentes/criativos/ver')->status >= 400, 'gestor nao ve');
     ok(str_contains(req($app, $admin, 'GET', '/integracoes')->body, 'data-ver-chave="criativos"'), 'botao Copiar chave');
 });
+
+t('filtro de pessoas da Rotina: so quem tem a aba Rotina vem marcado', function (): void {
+    [$app, $pdo, $admin, $ana, $beto] = cenario_http();
+    $betoId = (int) $pdo->query("SELECT id FROM usuarios WHERE email='beto@exemplo.com'")->fetchColumn();
+    (new Auth($pdo))->definirAbas($betoId, ['clientes']);
+    $u = array_column(apiget($app, $admin, '/api/meta')['usuarios'], 'rotina', 'nome');
+    eq(false, $u['Beto']);
+    eq(true, $u['Ana']);
+    ok(!str_contains(req($app, $admin, 'GET', '/')->body, '>Beto</option>'), 'fora do seletor do topo');
+});
