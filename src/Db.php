@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 32;
+    public const VERSAO = 33;
 
     public static function open(string $caminho): PDO
     {
@@ -179,6 +179,10 @@ final class Db
                 self::v32($pdo);
             }
 
+            if ($atual < 33) {
+                self::v33($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -191,6 +195,35 @@ final class Db
     }
 
     /** v20 (01/12/2026): pedido do dono, uma vez so: todos os clientes em Alerta passam para Ativo. */
+    /**
+     * v33 (02/12/2026, pedido do dono): tarefas de automacao repetidas (a automacao geral e a copia na conta do gestor criavam
+     * as duas). No mesmo grupo (gestor, cliente, dia, turno, titulo): se uma ja foi concluida, as abertas saem; se nao, fica a mais antiga.
+     */
+    private static function v33(PDO $pdo): void
+    {
+        $grupos = [];
+
+        foreach ($pdo->query("SELECT t.id, t.titulo, t.responsavel_id, t.cliente_id, t.prazo, t.turno, s.tipo FROM tarefas t JOIN status s ON s.id = t.status_id
+            WHERE t.origem = 'automacao' ORDER BY t.id")->fetchAll() as $t) {
+            $grupos[implode('|', [(string) $t['responsavel_id'], (string) $t['cliente_id'], (string) $t['prazo'], (string) $t['turno'], mb_strtolower(trim((string) $t['titulo']))])][] = $t;
+        }
+
+        $del = $pdo->prepare('DELETE FROM tarefas WHERE id = ?');
+
+        foreach ($grupos as $ts) {
+            if (count($ts) < 2) {
+                continue;
+            }
+
+            $feita = array_filter($ts, static fn (array $t): bool => $t['tipo'] === 'fechado') !== [];
+            $abertas = array_values(array_filter($ts, static fn (array $t): bool => $t['tipo'] !== 'fechado'));
+
+            foreach ($feita ? $abertas : array_slice($abertas, 1) as $t) {
+                $del->execute([$t['id']]);
+            }
+        }
+    }
+
     /**
      * v32 (02/12/2026, pedido do dono, uma vez so): os clientes atuais que entram na rotina e ainda nao tem dia ganham o dia em
      * que o gestor deles tem menos clientes (o mesmo do botao "Clientes ainda sem dia"). Sem responsavel e "Novo" ficam de fora.

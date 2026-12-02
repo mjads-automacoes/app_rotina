@@ -375,8 +375,13 @@ final class Automacoes
             $turno = ($acao['turno'] ?? null) === 'cliente' ? $alvo['turno_cliente'] : ($acao['turno'] ?? null);
             $titulo = $this->texto((string) $acao['titulo'], $tarefa, $alvo, $agora);
 
-            // cliente do dia: se outra automacao (ex.: a copia de uma conta) ja criou a mesma tarefa hoje, nao repete
-            if ($por === 'cliente_agendado' && $this->jaTemNoDia((int) $alvo['cliente_id'], $prazo, $titulo)) {
+            // cliente do dia ou checklist do gestor: se outra automacao (ex.: a geral e a copia na conta do gestor) ja criou
+            // a mesma tarefa para o mesmo cliente/gestor no mesmo dia, nao repete (pedido do dono 02/12/2026)
+            if ($por === 'cliente_agendado' && $this->jaTemNoDia('cliente_id', (int) $alvo['cliente_id'], $prazo, '*', $titulo)) {
+                continue;
+            }
+
+            if ($por === 'gestor' && $this->jaTemNoDia('responsavel_id', (int) $alvo['responsavel_id'], $prazo, $turno, $titulo, true)) {
                 continue;
             }
             $this->tarefas->criar(Nucleo::sistema(), $base + ['titulo' => mb_substr($titulo, 0, 200), 'cliente_id' => $alvo['cliente_id'], 'responsavel_id' => $alvo['responsavel_id'], 'turno' => $turno, 'origem_chave' => $chave]);
@@ -388,10 +393,11 @@ final class Automacoes
 
     // ---------- apoio ----------
 
-    private function jaTemNoDia(int $clienteId, ?string $prazo, string $titulo): bool
+    private function jaTemNoDia(string $campo, int $id, ?string $prazo, ?string $turno, string $titulo, bool $semCliente = false): bool
     {
-        $st = $this->pdo->prepare('SELECT titulo FROM tarefas WHERE cliente_id = ? AND prazo IS ?');
-        $st->execute([$clienteId, $prazo]);
+        $campo = $campo === 'responsavel_id' ? 'responsavel_id' : 'cliente_id';
+        $st = $this->pdo->prepare("SELECT titulo FROM tarefas WHERE {$campo} = ? AND prazo IS ? AND origem = 'automacao'" . ($semCliente ? ' AND cliente_id IS NULL' : '') . ($turno !== '*' ? ' AND turno IS ?' : ''));
+        $st->execute([$id, $prazo, ...($turno !== '*' ? [$turno] : [])]);
 
         foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $t) {
             if (mb_strtolower(trim((string) $t)) === mb_strtolower(trim(mb_substr($titulo, 0, 200)))) {

@@ -261,3 +261,20 @@ t('v32: clientes atuais sem dia ganham o dia mais vazio do gestor; Novo e sem re
     eq('', $dia($novo));
     eq('', $dia($orfao));
 });
+
+t('checklist do gestor nao repete com a copia da automacao na conta dele; v33 limpa as repetidas abertas', function (): void {
+    [$n, , $ana] = cenario_auto();
+    $pdo = $n->pdo;
+    $pdo->exec("INSERT INTO automacoes (nome, ativa, gatilho, gatilho_config, condicoes, acoes, criado_em, dono_id)
+        SELECT nome, ativa, gatilho, gatilho_config, condicoes, acoes, criado_em, " . (int) $ana['id'] . " FROM automacoes WHERE dono_id IS NULL AND nome LIKE 'Checklist%'");
+    $n->automacoes->tick(new DateTimeImmutable(SEGUNDA_6H));
+    $q = fn (): int => (int) $pdo->query("SELECT COUNT(*) FROM tarefas WHERE responsavel_id = " . (int) $ana['id'] . " AND titulo = 'Atenção nos grupos' AND turno = 'manha'")->fetchColumn();
+    eq(1, $q(), 'uma so');
+    // repetida antiga (antes da correcao) e limpa pela v33
+    $pdo->exec("INSERT INTO tarefas (lista_id, status_id, titulo, prioridade, responsavel_id, prazo, turno, origem, origem_chave, criado_em, atualizado_em)
+        SELECT lista_id, status_id, titulo, prioridade, responsavel_id, prazo, turno, origem, 'dup', criado_em, atualizado_em FROM tarefas WHERE responsavel_id = " . (int) $ana['id'] . " AND titulo = 'Atenção nos grupos' AND turno = 'manha'");
+    eq(2, $q());
+    $pdo->exec('PRAGMA user_version = 32');
+    Db::migrate($pdo);
+    eq(1, $q(), 'v33 tirou a repetida');
+});
