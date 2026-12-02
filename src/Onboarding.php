@@ -31,6 +31,77 @@ final class Onboarding
         ];
     }
 
+    /**
+     * Quadro da aba Onboarding (pedido do dono 02/12/2026): Agendar Onboarding -> Agendado -> Feito.
+     * Agendar = clientes "Novo" sem reuniao marcada; Agendado = com data da 1a reuniao; Feito = onboarding feito (ultimos 30 dias),
+     * com o andamento das tarefas do inicio.
+     */
+    public function quadro(array $actor, DateTimeImmutable $agora): array
+    {
+        $r = ['agendar' => [], 'agendado' => [], 'feito' => []];
+        $nomes = array_column($this->pdo->query('SELECT id, nome FROM usuarios')->fetchAll(), 'nome', 'id');
+        $limite = $agora->modify('-30 days')->format(DATE_ATOM);
+
+        foreach ($this->clientes->listar($actor) as $c) {
+            if ($c['status'] === 'desligado') {
+                continue;
+            }
+
+            $id = (int) $c['id'];
+            $feito = $this->estado($id);
+            $agenda = $this->agenda($id);
+            $item = ['id' => $id, 'nome' => (string) $c['nome'], 'gestor' => (string) ($nomes[$c['gestor_id']] ?? 'Sem responsável'), 'data' => $agenda];
+
+            if ($feito !== null) {
+                if ((string) $feito['feito_em'] < $limite) {
+                    continue;
+                }
+
+                $st = $this->pdo->prepare("SELECT COUNT(*), SUM(CASE WHEN s.tipo = 'fechado' THEN 1 ELSE 0 END) FROM tarefas t JOIN status s ON s.id = t.status_id WHERE t.origem_chave LIKE ?");
+                $st->execute(['onb:' . $id . ':%']);
+                [$total, $feitas] = $st->fetch(PDO::FETCH_NUM);
+                $r['feito'][] = $item + ['feito_em' => $feito['feito_em'], 'tarefas' => (int) $total, 'feitas' => (int) $feitas, 'concluido' => !empty($feito['concluido_em'])];
+            } elseif ($agenda !== null) {
+                $r['agendado'][] = $item;
+            } elseif ($c['status'] === 'novo') {
+                $r['agendar'][] = $item;
+            }
+        }
+
+        usort($r['agendado'], static fn (array $a, array $b): int => strcmp((string) $a['data'], (string) $b['data']));
+
+        return $r;
+    }
+
+    /** Data e hora da 1a reuniao (Y-m-d\TH:i) ou null. */
+    public function agenda(int $clienteId): ?string
+    {
+        $st = $this->pdo->prepare('SELECT valor FROM meta WHERE chave = ?');
+        $st->execute(['onb_agenda:' . $clienteId]);
+        $v = $st->fetchColumn();
+
+        return $v === false || $v === '' ? null : (string) $v;
+    }
+
+    /** Marca (ou tira, com vazio) a data da reuniao de onboarding. */
+    public function agendar(array $actor, int $clienteId, string $data): void
+    {
+        $this->clientes->buscar($actor, $clienteId);
+        $data = trim($data);
+
+        if ($data === '') {
+            $this->pdo->prepare('DELETE FROM meta WHERE chave = ?')->execute(['onb_agenda:' . $clienteId]);
+
+            return;
+        }
+
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/', $data)) {
+            throw new InvalidArgumentException('Escolha a data da reunião.');
+        }
+
+        $this->pdo->prepare('INSERT OR REPLACE INTO meta (chave, valor) VALUES (?, ?)')->execute(['onb_agenda:' . $clienteId, $data]);
+    }
+
     /** Situacao do onboarding do cliente (null = ainda nao clicado). */
     public function estado(int $clienteId): ?array
     {

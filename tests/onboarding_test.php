@@ -36,3 +36,28 @@ t('onboarding feito: cria as tarefas do inicio para o gestor; LP pede site; ao c
     $n->clientes->atualizar($admin, $sem, ['gestor_id' => '']);
     lanca(fn () => $n->onboarding->concluir($admin, $sem, $agora), 'responsável');
 });
+
+t('aba Onboarding: Agendar (novos sem data) -> Agendado (com data) -> Feito (cria as tarefas); gestor ve so os dele', function (): void {
+    [$n, $admin, $ana, $beto] = nucleo_teste();
+    $agora = new DateTimeImmutable('2026-12-02 09:00');
+    $a = $n->clientes->criar($ana, ['nome' => 'Novo A', 'status' => 'novo']);
+    $b = $n->clientes->criar($ana, ['nome' => 'Novo B', 'status' => 'novo']);
+    $n->clientes->criar($ana, ['nome' => 'Ativo C', 'status' => 'ativo']);
+    $n->clientes->criar($beto, ['nome' => 'Novo do Beto', 'status' => 'novo']);
+    $q = $n->onboarding->quadro($ana, $agora);
+    eq(['Novo A', 'Novo B'], array_column($q['agendar'], 'nome'), 'so os novos dela');
+    lanca(fn () => $n->onboarding->agendar($ana, $a, 'amanha'), 'data');
+    $n->onboarding->agendar($ana, $a, '2026-12-04T14:00');
+    $q = $n->onboarding->quadro($ana, $agora);
+    eq([['Novo A'], ['Novo B']], [array_column($q['agendado'], 'nome'), array_column($q['agendar'], 'nome')]);
+    eq('2026-12-04T14:00', $q['agendado'][0]['data']);
+    $n->onboarding->concluir($ana, $a, $agora);
+    $q = $n->onboarding->quadro($ana, $agora);
+    eq(['Novo A'], array_column($q['feito'], 'nome'));
+    eq([4, 0, false], [$q['feito'][0]['tarefas'], $q['feito'][0]['feitas'], $q['feito'][0]['concluido']]);
+    eq([], $n->onboarding->quadro($ana, $agora->modify('+31 days'))['feito'], 'Feito mostra so os ultimos 30 dias');
+    $n->onboarding->agendar($ana, $b, '2026-12-05');
+    $n->onboarding->agendar($ana, $b, '');
+    eq(['Novo B'], array_column($n->onboarding->quadro($ana, $agora)['agendar'], 'nome'), 'tirar a data volta para Agendar');
+    eq(3, count($n->onboarding->quadro($admin, $agora)['agendar']) + count($n->onboarding->quadro($admin, $agora)['feito']), 'admin ve todos');
+});

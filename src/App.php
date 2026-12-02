@@ -257,6 +257,11 @@ final class App
             return Response::redirect('/#tarefas');
         }
 
+        // aba Onboarding (02/12/2026): Agendar Onboarding -> Agendado -> Feito
+        if ($caminho === '/onboarding' && $r->metodo === 'GET') {
+            return $this->tela($r, $u, 'onboarding', ['quadro' => $this->n->onboarding->quadro($u, $this->agora())]);
+        }
+
         // aba Esteira (02/12/2026): as duas esteiras numa aba so, com Social Media | Video Maker dentro
         if ($caminho === '/designer' || $caminho === '/video-maker') {
             return Response::redirect('/esteira?tipo=' . ($caminho === '/designer' ? 'social' : 'video'));
@@ -483,6 +488,7 @@ final class App
             str_starts_with($c, '/api/esteira/social') => 'designer',
             str_starts_with($c, '/api/esteira/video') => 'video_maker',
             $c === '/esteira' || $c === '/designer' || $c === '/video-maker' => 'esteira',
+            $c === '/onboarding' || str_starts_with($c, '/api/onboarding') => 'onboarding',
             str_starts_with($c, '/integracoes') || str_starts_with($c, '/importar') => 'integracoes',
             $c === '/equipe' || str_starts_with($c, '/equipe/') => 'equipe',
             default => null,
@@ -950,6 +956,17 @@ final class App
             ($m[2] ?? '') === 'excluir' ? $n->tarefas->itemExcluir($u, (int) $m[1]) : $n->tarefas->itemAlternar($u, (int) $m[1], ($p['feito'] ?? '') === '1' || ($p['feito'] ?? false) === true);
 
             return $ok();
+        }
+
+        // ---- aba Onboarding: agendar a reuniao e marcar como feito
+        if ($post && preg_match('#^/api/onboarding/(\d+)/(agendar|feito)$#', $caminho, $m)) {
+            if ($m[2] === 'agendar') {
+                $n->onboarding->agendar($u, (int) $m[1], (string) ($p['data'] ?? ''));
+
+                return $ok();
+            }
+
+            return $ok(['criadas' => $n->onboarding->concluir($u, (int) $m[1], $this->agora())]);
         }
 
         // ---- esteiras (Designer / Video Maker), 02/12/2026

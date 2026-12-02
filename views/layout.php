@@ -7,6 +7,8 @@ $menu = [
         // Visao geral (pedido do dono 01/12/2026): resumo do dia de todos os gestores; padrao so para administrador
         'visao_geral' => ['/visao-geral', 'Visão geral', 'painel'],
         'rotina' => ['/', 'Rotina', 'rotina'],
+        // Onboarding (02/12/2026): Agendar -> Agendado -> Feito
+        'onboarding' => ['/onboarding', 'Onboarding', 'calendario'],
         'clientes' => ['/clientes', 'Clientes', 'clientes'],
         'agentes' => ['/agentes', 'Agentes', 'robo'],
         // Esteira (02/12/2026): Social Media e Video Maker numa aba so
@@ -39,7 +41,7 @@ if ($usuario !== null) {
 }
 
 $ativoMenu = $ativo === 'cliente' ? 'clientes' : (str_starts_with((string) $ativo, 'agentes') ? 'agentes' : $ativo);
-$scriptsDaPagina = ['esteira' => ['esteira.js'], 'rotina' => ['rotina.js', 'tarefas.js'], 'automacoes' => ['automacoes.js'], 'clientes' => ['clientes.js'], 'cliente' => ['entregaveis.js', 'ficha-plataformas.js'], 'agentes-novo' => ['agentes.js']][$ativo] ?? [];
+$scriptsDaPagina = ['onboarding' => ['onboarding.js'], 'esteira' => ['esteira.js'], 'rotina' => ['rotina.js', 'tarefas.js'], 'automacoes' => ['automacoes.js'], 'clientes' => ['clientes.js'], 'cliente' => ['entregaveis.js', 'ficha-plataformas.js'], 'agentes-novo' => ['agentes.js']][$ativo] ?? [];
 ?><!doctype html>
 <html lang="pt-BR" data-tema="escuro">
 <head>

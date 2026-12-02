@@ -1917,3 +1917,8 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .qc-item.is-feito span { color: var(--muted); text-decoration: line-through; }
 /* aba Esteira: sub-abas Social Media | Video Maker sao links (02/12/2026) */
 a.seg { text-decoration: none; display: inline-flex; align-items: center; }
+/* aba Onboarding (02/12/2026) */
+.onb-card { cursor: grab; }
+.onb-card .cliente-nome { color: var(--texto); text-decoration: none; font-weight: 700; }
+.onb-acoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.onb-agendar { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--borda); }

@@ -391,7 +391,11 @@ Reorganização por área (02/12/2026, pedido do dono: "uma aba para cada situa�
 (o painel `#tarefas`; a tela antiga do dia ficou só em `/#dia`, sem botão; app.js decide pelo hash). **Aba Esteira** única
 (`/esteira?tipo=social|video`; `/designer` e `/video-maker` redirecionam) com sub-abas Social Media | Video Maker conforme as abas
 liberadas (`designer` = "Esteira · Social Media", `video_maker` = "Esteira · Video Maker"); `abaDoCaminho` → 'esteira', liberada se tiver
-uma das duas; o menu mostra "Esteira" se tiver alguma.
+uma das duas; o menu mostra "Esteira" se tiver alguma. **Aba Onboarding** (`/onboarding`, aba `onboarding`,
+`views/onboarding.php`, `onboarding.js`): **Agendar Onboarding → Agendado → Feito**. Agendar = clientes "Novo" sem data; Agendado =
+com a data/hora da 1ª reunião (`meta onb_agenda:{id}`, `Onboarding::agendar`, `POST /api/onboarding/{id}/agendar`, vazio tira);
+Feito = `Onboarding::concluir` (`POST /api/onboarding/{id}/feito`), mostra os últimos 30 dias com "x/y tarefas" ou "✓ Na rotina".
+Arrastar: para Agendado pede a data, para Feito confirma, de volta para Agendar tira a data. Gestor vê só os clientes dele.
 
 ## 11. Pendências e pontos de atenção
 

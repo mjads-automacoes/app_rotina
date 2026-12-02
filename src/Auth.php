@@ -65,7 +65,7 @@ final class Auth
      * Abas que podem ser liberadas ou escondidas por pessoa (pedido do dono 01/12/2026), na ordem do menu, com o endereco.
      * Abas novas (Comercial, Financeiro, Gestao, CS...) entram aqui quando forem criadas.
      */
-    public const ABAS = ['visao_geral' => ['Visão geral', '/visao-geral'], 'rotina' => ['Rotina', '/'], 'clientes' => ['Clientes', '/clientes'], 'agentes' => ['Agentes', '/agentes'],
+    public const ABAS = ['visao_geral' => ['Visão geral', '/visao-geral'], 'rotina' => ['Rotina', '/'], 'onboarding' => ['Onboarding', '/onboarding'], 'clientes' => ['Clientes', '/clientes'], 'agentes' => ['Agentes', '/agentes'],
         'automacoes' => ['Automações', '/automacoes'], 'designer' => ['Esteira · Social Media', '/esteira?tipo=social'], 'video_maker' => ['Esteira · Video Maker', '/esteira?tipo=video'],
         'integracoes' => ['Integrações', '/integracoes'], 'equipe' => ['Equipe', '/equipe']];
     /** Abas que o gestor so ve se o admin liberar (fora do padrao dele). */
