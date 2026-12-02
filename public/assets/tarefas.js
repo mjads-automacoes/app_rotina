@@ -31,7 +31,9 @@
     const gestorSel = document.getElementById("rotinaGestor");
     const dono = gestorSel ? gestorSel.value : rotina ? rotina.dataset.eu : "";
     if (dono && state.meta.usuarios.some((u) => String(u.id) === String(dono))) ui.resp.value = String(dono);
-    if (gestorSel) gestorSel.addEventListener("change", () => { ui.resp.value = gestorSel.value; ui.resp.dispatchEvent(new Event("change", { bubbles: true })); });
+    if (gestorSel) gestorSel.addEventListener("change", () => { if (ui.resp.value !== gestorSel.value) { ui.resp.value = gestorSel.value; ui.resp.dispatchEvent(new Event("change", { bubbles: true })); } });
+    // a gamificacao do topo acompanha o responsavel escolhido no filtro
+    ui.resp.addEventListener("change", () => { if (gestorSel && ui.resp.value && gestorSel.value !== ui.resp.value && [...gestorSel.options].some((o) => o.value === ui.resp.value)) { gestorSel.value = ui.resp.value; gestorSel.dispatchEvent(new Event("change", { bubbles: true })); } });
     await recarregar();
   }
 
@@ -155,7 +157,7 @@
           cb.addEventListener("change", async () => {
             i.status_tipo = cb.checked ? "fechado" : "aberto";
             desenhar();
-            try { await chamar("POST", "/api/rotina/" + (cb.checked ? "concluir" : "reabrir"), { tarefa_id: i.id }, { silencioso: true }); }
+            try { await chamar("POST", "/api/rotina/" + (cb.checked ? "concluir" : "reabrir"), { tarefa_id: i.id }, { silencioso: true }); document.dispatchEvent(new Event("rotina-atualizar")); }
             catch (e) { toast(e.message, true); recarregar(); }
           });
           return el("label", { class: "qc-item" + (cb.checked ? " is-feito" : "") }, [cb, el("span", { text: i.titulo })]);

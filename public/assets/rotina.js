@@ -694,6 +694,8 @@
   }
 
   setInterval(() => { if (!document.hidden) carregar(true); }, 15000);
+  // o Quadro (tarefas.js) avisa quando marca um item: a gamificacao do topo atualiza na hora
+  document.addEventListener("rotina-atualizar", () => carregar(true));
   document.addEventListener("visibilitychange", () => { if (!document.hidden) carregar(true); });
   window.Rotina.recarregarRotina = () => carregar(true);
 })();

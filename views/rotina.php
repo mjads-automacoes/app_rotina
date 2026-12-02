@@ -14,9 +14,6 @@
       <?php endif; ?>
       
     </div>
-    <div class="rotina-controles">
-      <div class="rotina-data" id="rotinaDias" aria-label="Dia"></div>
-    </div>
   </header>
 
   <div class="aviso aviso-erro" id="rotinaErro" hidden role="alert"></div>
@@ -31,8 +28,11 @@
 
 <div id="tarefas">
   <header class="pagina-topo">
-    <?php // titulo "Tarefas" e "Rotina do dia | Quadro e Lista" sairam (pedido do dono 02/12/2026); volta ao Dia pelo menu Rotina ?>
-    <div class="topo-acoes">
+    <?php // "Quadro | Lista" saiu (pedido do dono 02/12/2026); no lugar, a gamificacao do dia (anel, concluidos, XP e frase) ?>
+    <div class="rotina-controles">
+      <div class="rotina-data" id="rotinaDias" aria-label="Progresso do dia"></div>
+    </div>
+    <div class="topo-acoes" hidden>
       <div class="segmentado" role="tablist" aria-label="Visualização">
         <button type="button" class="seg is-ativo" data-vista="quadro" role="tab">Quadro</button>
         <button type="button" class="seg" data-vista="lista" role="tab">Lista</button>

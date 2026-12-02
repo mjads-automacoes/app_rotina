@@ -123,7 +123,7 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     await clicar('[data-cab="menu"][data-bloco="foco"]');
     await clicar('[data-cab="cor"][data-bloco="foco"][data-cor="laranja"]');
     assert.ok(await esperar("rotinaFoco.classList.contains('cor-laranja') && getComputedStyle(rotinaFoco.querySelector('.rotina-foco-tarefas h3')).borderLeftColor === 'rgb(249, 115, 22)'"), 'tres pontinhos do Em foco mudam a cor do bloco');
-    assert.equal(await ev("(() => { const h = document.querySelector('#painelRotina h1').getBoundingClientRect(), d = rotinaDias.getBoundingClientRect(); return d.top < h.bottom && d.bottom > h.top && d.left > h.right; })()"), true, 'barra do dia na mesma linha do titulo Rotina');
+    assert.equal(await ev("!!document.querySelector('#tarefas .pagina-topo #rotinaDias')"), true, 'gamificacao do dia no topo do Quadro');
     // foco em duas colunas: a direita, depois de uma linha, as tarefas do cliente com o status
     assert.ok(await esperar("document.querySelectorAll('#rotinaFoco .rotina-foco-tarefas .rotina-tarefa .pilula').length > 0 && rotinaFoco.querySelector('.rotina-foco-tarefas').getBoundingClientRect().top >= rotinaFoco.querySelector('.rotina-foco-principal').getBoundingClientRect().bottom - 1"), 'tarefas do cliente embaixo do foco, com status');
     const nome1 = await texto('.rotina-foco-nome');
