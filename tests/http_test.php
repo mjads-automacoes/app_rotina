@@ -264,6 +264,34 @@ t('equipe: so admin ve e cria gestores; troca de senha e ativar/desativar; admin
     eq(1, (int) $pdo->query("SELECT ativo FROM usuarios WHERE id={$idAdmin}")->fetchColumn());
 });
 
+t('equipe: criar pessoa junto com um nivel de acesso novo; o nivel fica salvo e pode ser trocado no Editar', function (): void {
+    [$app, $pdo, $admin, $ana] = cenario_http();
+    $csrf = (string) $admin->d['csrf'];
+    eq(302, req($app, $admin, 'POST', '/equipe', ['csrf' => $csrf, 'nome' => 'Dani', 'email' => 'dani@exemplo.com', 'senha' => 'senhaforte1', 'papel' => 'novo', 'nivel_nome' => 'Designer', 'nivel_abas' => ['rotina', 'designer']])->status);
+    $d = $pdo->query("SELECT * FROM usuarios WHERE email='dani@exemplo.com'")->fetch();
+    ok($d !== false, 'pessoa criada');
+    eq('gestor', $d['papel']);
+    $niveis = json_decode((string) $pdo->query("SELECT valor FROM meta WHERE chave='niveis'")->fetchColumn(), true);
+    eq('Designer', $niveis[0]['nome']);
+    eq($niveis[0]['id'], $d['nivel']);
+    eq(['rotina', 'designer'], Auth::abasDe($d));
+    $tela = req($app, $admin, 'GET', '/equipe')->body;
+    ok(str_contains($tela, '>Designer</span>'), 'cartao mostra o nome do nivel');
+    ok(str_contains($tela, 'value="n:' . $niveis[0]['id'] . '"'), 'nivel aparece nas opcoes');
+    // nome repetido e recusado e a pessoa nao e criada
+    req($app, $admin, 'POST', '/equipe', ['csrf' => $csrf, 'nome' => 'Edu', 'email' => 'edu@exemplo.com', 'senha' => 'senhaforte1', 'papel' => 'novo', 'nivel_nome' => 'designer', 'nivel_abas' => ['rotina']]);
+    eq(false, $pdo->query("SELECT id FROM usuarios WHERE email='edu@exemplo.com'")->fetchColumn(), 'nome de nivel repetido');
+    // nivel existente na criacao e no Editar
+    req($app, $admin, 'POST', '/equipe', ['csrf' => $csrf, 'nome' => 'Edu', 'email' => 'edu@exemplo.com', 'senha' => 'senhaforte1', 'papel' => 'n:' . $niveis[0]['id']]);
+    eq($niveis[0]['id'], $pdo->query("SELECT nivel FROM usuarios WHERE email='edu@exemplo.com'")->fetchColumn());
+    $anaId = (int) $pdo->query("SELECT id FROM usuarios WHERE email='ana@exemplo.com'")->fetchColumn();
+    req($app, $admin, 'POST', "/equipe/{$anaId}/editar", ['csrf' => $csrf, 'nome' => 'Ana', 'email' => 'ana@exemplo.com', 'papel' => 'n:' . $niveis[0]['id']]);
+    eq($niveis[0]['id'], $pdo->query("SELECT nivel FROM usuarios WHERE id={$anaId}")->fetchColumn());
+    req($app, $admin, 'POST', "/equipe/{$anaId}/editar", ['csrf' => $csrf, 'nome' => 'Ana', 'email' => 'ana@exemplo.com', 'papel' => 'admin']);
+    $ana2 = $pdo->query("SELECT papel, nivel FROM usuarios WHERE id={$anaId}")->fetch();
+    eq(['admin', null], [$ana2['papel'], $ana2['nivel']], 'voltar para Administrador tira o nivel');
+});
+
 t('conta: trocar a propria senha exige a senha atual', function (): void {
     [$app, , , $ana] = cenario_http();
     eq(302, req($app, $ana, 'POST', '/conta/senha', ['csrf' => (string) $ana->d['csrf'], 'atual' => 'errada123', 'nova' => 'outrasenha22'])->status);

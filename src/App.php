@@ -740,9 +740,23 @@ final class App
     private function equipe(Request $r, string $caminho, array $u): Response
     {
         if ($caminho === '/equipe' && $r->metodo === 'POST') {
-            $papel = ($r->post['papel'] ?? 'gestor') === 'admin' ? 'admin' : 'gestor';
-            $this->n->auth->criar((string) ($r->post['nome'] ?? ''), (string) ($r->post['email'] ?? ''), (string) ($r->post['senha'] ?? ''), $papel);
-            $this->flash($r, 'ok', 'Pessoa adicionada: a rotina dela já aparece no menu da Rotina.');
+            // nivel: Gestor, Administrador, um nivel criado ("n:<id>") ou um nivel novo criado agora ("novo"), pedido do dono 02/12/2026
+            $escolha = (string) ($r->post['papel'] ?? 'gestor');
+            $nivel = null;
+
+            if ($escolha === 'novo') {
+                $nivel = $this->n->auth->criarNivel((string) ($r->post['nivel_nome'] ?? ''), (array) ($r->post['nivel_abas'] ?? []));
+            } elseif (str_starts_with($escolha, 'n:')) {
+                $nivel = substr($escolha, 2);
+            }
+
+            $novoId = $this->n->auth->criar((string) ($r->post['nome'] ?? ''), (string) ($r->post['email'] ?? ''), (string) ($r->post['senha'] ?? ''), $escolha === 'admin' ? 'admin' : 'gestor');
+
+            if ($nivel !== null) {
+                $this->n->auth->definirNivel($novoId, $nivel);
+            }
+
+            $this->flash($r, 'ok', 'Pessoa adicionada' . ($escolha === 'novo' ? ' com o nível de acesso novo "' . trim((string) ($r->post['nivel_nome'] ?? '')) . '"' : '') . '.');
 
             return Response::redirect('/equipe');
         }
@@ -766,12 +780,23 @@ final class App
 
                 // nivel de acesso: o admin nao tira o proprio (evita ficar trancado para fora da Equipe)
                 if (isset($r->post['papel']) && $id !== (int) $u['id']) {
-                    $antes = (string) ($this->n->auth->buscar($id)['papel'] ?? '');
-                    $this->n->auth->definirPapel($id, (string) $r->post['papel']);
+                    $quem = $this->n->auth->buscar($id) ?? [];
+                    $antes = ($quem['nivel'] ?? null) ? 'n:' . $quem['nivel'] : (string) ($quem['papel'] ?? '');
+                    $escolha = (string) $r->post['papel'];
 
-                    // mudou o nivel: as abas voltam ao padrao do novo nivel (as marcadas eram do nivel antigo)
-                    if ($antes !== (string) $r->post['papel']) {
-                        $this->n->auth->abasPadrao($id);
+                    if (str_starts_with($escolha, 'n:')) {
+                        // nivel criado: so aplica (com as abas dele) quando muda; se nao mudou, valem as abas marcadas
+                        if ($antes !== $escolha) {
+                            $this->n->auth->definirNivel($id, substr($escolha, 2));
+                        }
+                    } else {
+                        $this->n->auth->definirPapel($id, $escolha);
+                        $this->n->auth->definirNivel($id, null);
+
+                        // mudou o nivel: as abas voltam ao padrao do novo nivel (as marcadas eram do nivel antigo)
+                        if ($antes !== $escolha) {
+                            $this->n->auth->abasPadrao($id);
+                        }
                     }
                 }
 
@@ -804,7 +829,7 @@ final class App
             $clientes = $this->n->pdo->query('SELECT gestor_id, COUNT(*) FROM clientes GROUP BY gestor_id')->fetchAll(PDO::FETCH_KEY_PAIR);
             $abertas = $this->n->pdo->query("SELECT t.responsavel_id, COUNT(*) FROM tarefas t JOIN status s ON s.id = t.status_id WHERE s.tipo != 'fechado' AND t.responsavel_id IS NOT NULL GROUP BY t.responsavel_id")->fetchAll(PDO::FETCH_KEY_PAIR);
 
-            return $this->tela($r, $u, 'equipe', ['usuarios' => $this->n->auth->listar(), 'qtdClientes' => $clientes, 'qtdAbertas' => $abertas]);
+            return $this->tela($r, $u, 'equipe', ['usuarios' => $this->n->auth->listar(), 'niveis' => $this->n->auth->niveis(), 'qtdClientes' => $clientes, 'qtdAbertas' => $abertas]);
         }
 
         return $this->erro($r, 404, 'Página não encontrada', 'Esse endereço não existe.', $u);

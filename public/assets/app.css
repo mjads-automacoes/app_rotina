@@ -1554,6 +1554,8 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .membro-novo[open] .membro-novo-mais { width: 30px; height: 30px; margin: 0; font-size: 1.1rem; }
 .membro-novo[open] .membro-novo-botao small { display: none; }
 .membro-novo-form { display: grid; gap: 10px; padding: 14px 18px 18px; }
+.membro-papel.is-nivel { background: color-mix(in srgb, var(--acento, #3b82f6) 16%, transparent); color: var(--texto); }
+.nivel-novo[hidden] { display: none; }
 .integ-divisao { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .integ-divisao li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border: 1px solid var(--borda); border-radius: 10px; background: var(--panel-2); font-size: 0.88rem; }
 .integ-divisao small { color: var(--muted); font-size: 0.74rem; }
@@ -1984,3 +1986,6 @@ html:has(#rotina)::-webkit-scrollbar, body:has(#rotina)::-webkit-scrollbar, #rot
 .mcp-agente-acoes form { margin: 0; }
 .mcp-agentes .mcp-agente { flex-wrap: wrap; }
 .mcp-agentes .mcp-agente-acoes { flex-basis: 100%; padding-left: 52px; }
+.nivel-novo > label:not(.check), .nivel-novo > span.muted { flex-basis: 100%; }
+.nivel-novo > label:not(.check) { display: grid; gap: 4px; }
+.nivel-novo > span.muted { font-size: 0.8rem; font-weight: 700; }

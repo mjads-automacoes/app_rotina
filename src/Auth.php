@@ -49,7 +49,7 @@ final class Auth
     /** Usuario sem o hash. */
     public function buscar(int $id): ?array
     {
-        $st = $this->pdo->prepare('SELECT id, nome, email, papel, ativo, criado_em, abas FROM usuarios WHERE id = ?');
+        $st = $this->pdo->prepare('SELECT id, nome, email, papel, ativo, criado_em, abas, nivel FROM usuarios WHERE id = ?');
         $st->execute([$id]);
         $u = $st->fetch();
 
@@ -58,7 +58,7 @@ final class Auth
 
     public function listar(): array
     {
-        return $this->pdo->query('SELECT id, nome, email, papel, ativo, criado_em, abas FROM usuarios ORDER BY papel, nome')->fetchAll();
+        return $this->pdo->query('SELECT id, nome, email, papel, ativo, criado_em, abas, nivel FROM usuarios ORDER BY papel, nome')->fetchAll();
     }
 
     /**
@@ -96,6 +96,78 @@ final class Auth
     {
         $abas = array_values(array_intersect(array_keys(self::ABAS), array_map('strval', $abas)));
         $this->pdo->prepare('UPDATE usuarios SET abas = ? WHERE id = ?')->execute([implode(',', $abas), $id]);
+    }
+
+    /**
+     * Niveis de acesso criados pelo admin (pedido do dono 02/12/2026): um nome e as abas que ele ve. Por dentro a pessoa e
+     * "gestor" (nao gerencia o sistema), com as abas do nivel; Integracoes e Equipe podem ser marcadas se o dono quiser.
+     */
+    public function niveis(): array
+    {
+        $v = json_decode((string) ($this->pdo->query("SELECT valor FROM meta WHERE chave = 'niveis'")->fetchColumn() ?: ''), true);
+
+        return is_array($v) ? $v : [];
+    }
+
+    public function criarNivel(string $nome, array $abas): string
+    {
+        $nome = trim($nome);
+
+        if ($nome === '' || mb_strlen($nome) > 40) {
+            throw new InvalidArgumentException('Dê um nome ao nível de acesso (até 40 letras).');
+        }
+
+        $niveis = $this->niveis();
+
+        foreach (['administrador', 'admin', 'gestor', ...array_map(static fn (array $n): string => mb_strtolower($n['nome']), $niveis)] as $usado) {
+            if (mb_strtolower($nome) === $usado) {
+                throw new InvalidArgumentException('Já existe um nível chamado "' . $nome . '".');
+            }
+        }
+
+        $abas = array_values(array_intersect(array_keys(self::ABAS), array_map('strval', $abas)));
+
+        if ($abas === []) {
+            throw new InvalidArgumentException('Marque pelo menos uma aba para o nível "' . $nome . '".');
+        }
+
+        $id = 'n' . bin2hex(random_bytes(4));
+        $niveis[] = ['id' => $id, 'nome' => $nome, 'abas' => $abas];
+        $this->pdo->prepare('INSERT OR REPLACE INTO meta (chave, valor) VALUES (?, ?)')->execute(['niveis', json_encode($niveis, JSON_UNESCAPED_UNICODE)]);
+
+        return $id;
+    }
+
+    /** Coloca a pessoa num nivel criado (gestor com as abas do nivel) ou tira (null). */
+    public function definirNivel(int $id, ?string $nivel): void
+    {
+        if ($nivel === null) {
+            $this->pdo->prepare('UPDATE usuarios SET nivel = NULL WHERE id = ?')->execute([$id]);
+
+            return;
+        }
+
+        $n = array_column($this->niveis(), null, 'id')[$nivel] ?? null;
+
+        if ($n === null) {
+            throw new InvalidArgumentException('Nível de acesso não encontrado.');
+        }
+
+        $this->definirPapel($id, 'gestor');
+        $this->pdo->prepare('UPDATE usuarios SET nivel = ? WHERE id = ?')->execute([$nivel, $id]);
+        $this->definirAbas($id, $n['abas']);
+    }
+
+    /** Nome do nivel para mostrar: o criado, ou Admin/Gestor. */
+    public function nomeNivel(array $u): string
+    {
+        $n = $u['nivel'] ?? null;
+
+        if ($n !== null && $n !== '') {
+            return (string) (array_column($this->niveis(), 'nome', 'id')[$n] ?? 'Gestor');
+        }
+
+        return ($u['papel'] ?? '') === 'admin' ? 'Admin' : 'Gestor';
     }
 
     /** Volta as abas ao padrao do nivel de acesso (usado quando o nivel muda). */

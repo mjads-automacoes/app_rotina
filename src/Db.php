@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 29;
+    public const VERSAO = 30;
 
     public static function open(string $caminho): PDO
     {
@@ -167,6 +167,10 @@ final class Db
                 self::v29($pdo);
             }
 
+            if ($atual < 30) {
+                self::v30($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -179,6 +183,14 @@ final class Db
     }
 
     /** v20 (01/12/2026): pedido do dono, uma vez so: todos os clientes em Alerta passam para Ativo. */
+    /** v30 (02/12/2026, pedido do dono): niveis de acesso criados pelo admin (usuarios.nivel; a lista fica em meta "niveis"). */
+    private static function v30(PDO $pdo): void
+    {
+        if (!in_array('nivel', array_column($pdo->query('PRAGMA table_info(usuarios)')->fetchAll(), 'name'), true)) {
+            $pdo->exec('ALTER TABLE usuarios ADD COLUMN nivel TEXT');
+        }
+    }
+
     /** v29 (02/12/2026): Esteira de Social Media com as etapas do ClickUp; os cartoes vao para a etapa equivalente. */
     private static function v29(PDO $pdo): void
     {

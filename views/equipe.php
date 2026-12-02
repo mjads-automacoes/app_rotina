@@ -1,10 +1,20 @@
 <?php
-/** @var Request $r @var array $usuario @var array $usuarios @var array $qtdClientes @var array $qtdAbertas */
+/** @var Request $r @var array $usuario @var array $usuarios @var array $qtdClientes @var array $qtdAbertas @var array $niveis */
 // Equipe em cartoes, uma pessoa por cartao (pedido do dono 30/11/2026): cada pessoa ativa tem a propria rotina.
 $csrf = (string) $r->sessao->d['csrf'];
 $senhaMin = (int) rotina_config('senha_min');
 $cores = ['#ec4899', '#3b82f6', '#14b8a6', '#f59e0b', '#8b5cf6', '#ef4444', '#22c55e', '#06b6d4'];
 $ativos = count(array_filter($usuarios, static fn (array $x): bool => (int) $x['ativo'] === 1));
+// niveis de acesso criados pelo dono (pedido 02/12/2026), alem de Gestor e Administrador
+$niveis = $niveis ?? [];
+$nomesNiveis = array_column($niveis, 'nome', 'id');
+$opcoesNivel = static function (string $atual) use ($niveis): string {
+    $h = '<option value="gestor"' . ($atual === 'gestor' ? ' selected' : '') . '>Gestor</option><option value="admin"' . ($atual === 'admin' ? ' selected' : '') . '>Administrador</option>';
+    foreach ($niveis as $n) {
+        $h .= '<option value="n:' . e((string) $n['id']) . '"' . ($atual === 'n:' . $n['id'] ? ' selected' : '') . '>' . e((string) $n['nome']) . '</option>';
+    }
+    return $h;
+};
 usort($usuarios, static fn (array $a, array $b): int => [(int) $b['ativo'], $a['papel'] !== 'admin', mb_strtolower((string) $a['nome'])] <=> [(int) $a['ativo'], $b['papel'] !== 'admin', mb_strtolower((string) $b['nome'])]);
 ?>
 <header class="pagina-topo equipe-topo">
@@ -31,7 +41,8 @@ usort($usuarios, static fn (array $a, array $b): int => [(int) $b['ativo'], $a['
           <strong class="membro-nome"><?= e($nome) ?></strong>
           <span class="membro-login">@<?= e((string) $x['email']) ?></span>
         </div>
-        <span class="membro-papel <?= $x['papel'] === 'admin' ? 'is-admin' : '' ?>"><?= $x['papel'] === 'admin' ? 'Admin' : 'Gestor' ?></span>
+        <?php $nivelX = (string) ($x['nivel'] ?? ''); ?>
+        <span class="membro-papel <?= $x['papel'] === 'admin' ? 'is-admin' : '' ?><?= $nivelX !== '' ? ' is-nivel' : '' ?>"><?= e($nivelX !== '' ? (string) ($nomesNiveis[$nivelX] ?? 'Gestor') : ($x['papel'] === 'admin' ? 'Admin' : 'Gestor')) ?></span>
       </div>
 
       <div class="membro-status">
@@ -57,7 +68,7 @@ usort($usuarios, static fn (array $a, array $b): int => [(int) $b['ativo'], $a['
             <label>Login (ou e-mail) <input type="text" name="email" value="<?= e((string) $x['email']) ?>" maxlength="120" autocapitalize="none" spellcheck="false" autocomplete="off" data-sem-emoji required></label>
             <?php if (!$eu): ?>
             <label>Nível de acesso
-              <select name="papel"><option value="gestor"<?= $x['papel'] === 'gestor' ? ' selected' : '' ?>>Gestor</option><option value="admin"<?= $x['papel'] === 'admin' ? ' selected' : '' ?>>Administrador</option></select>
+              <select name="papel"><?= $opcoesNivel(($x['nivel'] ?? '') !== '' && isset($nomesNiveis[$x['nivel']]) ? 'n:' . $x['nivel'] : (string) $x['papel']) ?></select>
             </label>
             <?php endif; ?>
             <?php // abas que a pessoa ve (pedido do dono 01/12/2026), tambem para administradores; as proprias nao (evita se trancar para fora) ?>
@@ -96,8 +107,17 @@ usort($usuarios, static fn (array $a, array $b): int => [(int) $b['ativo'], $a['
       <label>Nome <input type="text" name="nome" maxlength="120" required></label>
       <label>Login (ou e-mail) <input type="text" name="email" maxlength="120" autocapitalize="none" spellcheck="false" autocomplete="off" data-sem-emoji required></label>
       <label>Nível de acesso
-        <select name="papel"><option value="gestor" selected>Gestor</option><option value="admin">Administrador</option></select>
+        <select name="papel" data-nivel-escolha><?= $opcoesNivel('gestor') ?><option value="novo">+ Criar novo nível…</option></select>
       </label>
+      <fieldset class="membro-abas nivel-novo" hidden>
+        <legend>Novo nível de acesso</legend>
+        <label>Nome do nível <input type="text" name="nivel_nome" maxlength="40" placeholder="Ex.: Designer, Atendimento" disabled></label>
+        <span class="muted">Abas que esse nível pode ver</span>
+        <?php foreach (array_keys(Auth::ABAS) as $chaveAba): ?>
+          <label class="check"><input type="checkbox" name="nivel_abas[]" value="<?= e($chaveAba) ?>" <?= $chaveAba === 'rotina' ? 'checked' : '' ?> disabled> <?= e(Auth::ABAS[$chaveAba][0]) ?></label>
+        <?php endforeach; ?>
+        <small class="muted">O nível fica salvo e aparece no "Nível de acesso" das outras pessoas.</small>
+      </fieldset>
       <label>Senha inicial<?= $senhaMin > 1 ? ' (mínimo ' . $senhaMin . ')' : '' ?> <input type="password" name="senha" minlength="<?= $senhaMin ?>" autocomplete="new-password" data-sem-emoji required></label>
       <button class="btn btn-primario" type="submit">Adicionar</button>
     </form>

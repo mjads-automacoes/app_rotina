@@ -696,5 +696,19 @@
     }
   });
 
+  // Equipe: "+ Criar novo nivel..." mostra o nome e as abas do nivel novo (pedido do dono 02/12/2026)
+  document.addEventListener("change", (event) => {
+    const sel = event.target.closest && event.target.closest("[data-nivel-escolha]");
+    if (!sel) return;
+    const caixa = sel.form && sel.form.querySelector(".nivel-novo");
+    if (!caixa) return;
+    const novo = sel.value === "novo";
+    caixa.hidden = !novo;
+    caixa.querySelectorAll("input").forEach((i) => { i.disabled = !novo; });
+    const nome = caixa.querySelector("input[name=nivel_nome]");
+    nome.required = novo;
+    if (novo) nome.focus();
+  });
+
   window.Rotina = { el, toast, chamar, dataBR, iniciais, confirmar, selecao, carregando };
 })();
