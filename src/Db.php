@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 31;
+    public const VERSAO = 32;
 
     public static function open(string $caminho): PDO
     {
@@ -175,6 +175,10 @@ final class Db
                 self::v31($pdo);
             }
 
+            if ($atual < 32) {
+                self::v32($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -187,6 +191,15 @@ final class Db
     }
 
     /** v20 (01/12/2026): pedido do dono, uma vez so: todos os clientes em Alerta passam para Ativo. */
+    /**
+     * v32 (02/12/2026, pedido do dono, uma vez so): os clientes atuais que entram na rotina e ainda nao tem dia ganham o dia em
+     * que o gestor deles tem menos clientes (o mesmo do botao "Clientes ainda sem dia"). Sem responsavel e "Novo" ficam de fora.
+     */
+    private static function v32(PDO $pdo): void
+    {
+        (new Clientes($pdo))->distribuirDiasQueFaltam(['id' => 0, 'papel' => 'admin']);
+    }
+
     /**
      * v31 (02/12/2026, pedido do dono): os clientes do dia entram em "A fazer" como "❗REVISAR CLIENTE - {cliente}".
      * Troca o titulo nas automacoes "uma para cada cliente do dia" e nas tarefas de revisar cliente ainda abertas.

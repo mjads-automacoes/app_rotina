@@ -246,3 +246,18 @@ t('cada conta tem as proprias automacoes: so cria e age nas tarefas da conta; ed
     eq(['Oi Beto'], $coment($tBeto));
 });
 
+
+t('v32: clientes atuais sem dia ganham o dia mais vazio do gestor; Novo e sem responsavel ficam de fora', function (): void {
+    [$n, , $ana] = cenario_auto();
+    $pdo = $n->pdo;
+    $sem = $n->clientes->criar($ana, ['nome' => 'SEM DIA', 'dias' => [], 'turno' => 'manha']);
+    $novo = $n->clientes->criar($ana, ['nome' => 'NOVO SEM DIA', 'dias' => [], 'status' => 'novo']);
+    $orfao = $n->clientes->criar($ana, ['nome' => 'SEM RESPONSAVEL', 'dias' => []]);
+    $pdo->exec("UPDATE clientes SET gestor_id = NULL WHERE id = {$orfao}");
+    $pdo->exec('PRAGMA user_version = 31');
+    Db::migrate($pdo);
+    $dia = fn (int $id): string => (string) $pdo->query("SELECT dias FROM clientes WHERE id = {$id}")->fetchColumn();
+    eq('terca', $dia($sem), 'Ana tem clientes na segunda e quinta: vai para terca');
+    eq('', $dia($novo));
+    eq('', $dia($orfao));
+});
