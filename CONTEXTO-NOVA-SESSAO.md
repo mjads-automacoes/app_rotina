@@ -514,3 +514,24 @@ O dono tem pendências no WhatsRedirect (outra pasta, outro repositório): um er
 - 01/12/2026 — Situação oculta **"Desligado da operação"** (`Clientes::DESLIGADO`, id `desligado`, `rotina` false, `oculta` true; `situacoesDe` sempre a inclui e põe as ocultas no fim; `ordenarSituacoes` aceita a ordem sem elas). v22 moveu para ela todos os clientes sem responsável. Fora de tudo: `Rotina::dia` pula tarefas de cliente desligado, a Visão geral também, `Automacoes::eDoDono` recusa tarefas de cliente desligado, a rotina automática não o pega (rotina false) e a importação do ClickUp não muda a situação dele. Tela: coluna/grupo com `data-oculta hidden`; botão "Desligados (N)" mostra/esconde; o filtro de gestor não conta desligados. No selo da Lista aparece só "Desligado".
 - 01/12/2026 — Visão geral: blocos sempre do mesmo tamanho (`.vg-grade` com `grid-auto-rows: 1fr` e stretch; bloco em coluna com "Ver rotina" no fim). "O que está faltando" aparece sempre ("Nada faltando" quando vazio) e a lista abre flutuando por cima, sem esticar o bloco.
 - 01/12/2026 — Equipe: cartões do mesmo tamanho (`grid-auto-rows: 1fr`); "Editar" virou ícone de lápis (abre o formulário flutuando abaixo dos botões, ✕ fecha) e "Desativar" virou ícone de lixeira (com a mesma confirmação). "Reativar" continua em texto. Para desligar: escolher a situação na ficha, na Lista (clique na Situação) ou arrastar com os desligados à mostra.
+
+## 14. Análise do dia (escritório) · 03/12/2026
+
+**Não remova nem refaça esta parte; ela é de outra sessão (a do escritório de agentes da MJ ADS).** Se mexer em arquivos comuns, só acrescente.
+
+**O que é.** Por dia, a Rotina mostra ao gestor a análise de cada cliente dele: nível (vermelho, amarelo, verde, cinza), números do dia e até 3 sugestões (tipos `otm`, `criativo`, `verba`, `manual`) com botões. A Rotina só guarda e mostra: não calcula ritmo nem meta e não chama Meta nem Google. Nenhum botão muda orçamento, ativa campanha ou mexe em pagamento.
+
+**Quem alimenta.** O escritório de agentes, pelo MCP (`/mcp`) com a chave do agente `gestor_trafego`. As 6 ferramentas abaixo só aparecem para essa chave (as outras chaves, inclusive a geral do Escritório, não as veem e levam erro se chamarem):
+- `listar_clientes`, `listar_clientes_do_dia {data?}`: clientes ativos (com gestor, dias, turno, orçamento).
+- `publicar_analises {data, analises}`: grava ou substitui; republicar no mesmo dia mantém as decisões já tomadas. Lote com erro não grava nada.
+- `listar_decisoes`: decisões do gestor ainda não tratadas e orçamentos confirmados ainda não lidos.
+- `marcar_decisao {codigo, resultado, texto?}`: `executada`, `falhou` ou `registrada`.
+- `marcar_orcamento_lido {id}`.
+
+**Arquivos.**
+- `src/Analise.php` (classe `Analise`, em `Nucleo::$analise`): regras. Gestor só vê e decide os clientes com `clientes.gestor_id` dele; admin vê tudo. Código da sugestão = `<data>:<cliente_id>:<tipo>`.
+- `src/Mcp.php`: bloco "Análise do dia" (`ferramentasAnalise`, `soAnalise`, constante `GESTOR_TRAFEGO`, 6 braços no `match` de `chamar`).
+- `tests/analise_test.php`: testes da classe e do MCP.
+- Banco, migração `v34` em `src/Db.php` (`VERSAO = 34`): `analises` (uma por data e cliente), `analise_sugestoes` (código único; estados `pendente`, `aprovada`, `pedida`, `feita`, `ignorada`, `executada`, `falhou`; `tratada_em` marca que o escritório já tratou) e `orcamento_confirmacoes` (valor, unidade dia/semana/mês, divisão Meta/Google, meta de custo, `lido_em`).
+
+**Se outra sessão também criar migração:** renumere a `v34` para o próximo número livre depois do rebase (e `VERSAO`), sem mudar o conteúdo.

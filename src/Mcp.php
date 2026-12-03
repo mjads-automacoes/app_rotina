@@ -15,8 +15,9 @@ final class Mcp
 {
     public const VERSOES = ['2025-06-18', '2025-03-26', '2024-11-05'];
     public const ESCRITORIO = 'escritorio';
+    public const GESTOR_TRAFEGO = 'gestor_trafego'; // Análise do dia
 
-    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre, private ?Esteira $esteira = null)
+    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre, private ?Esteira $esteira = null, private ?Analise $analise = null)
     {
     }
 
@@ -222,7 +223,7 @@ final class Mcp
                 'status' => ['type' => 'string', 'enum' => ['a_fazer', 'fazendo', 'para_aprovacao', 'concluido'], 'description' => 'Situação atual (padrão: a_fazer).'],
             ], 'required' => $geral ? ['agente', 'pedido'] : ['pedido']]];
 
-        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$esteira, ...$extras];
+        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$esteira, ...$extras, ...$this->ferramentasAnalise($agente)];
     }
 
     private function ferramentasPedidos(array $idPedido, bool $geral, array $agentes): array
@@ -250,6 +251,52 @@ final class Mcp
                     'checklist' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'O que a equipe deve conferir antes de aprovar.'],
                 ], 'required' => ['pedido', 'resumo']]],
         ];
+    }
+
+    /** Análise do dia (03/12/2026): só a chave gestor_trafego (o escritório que faz a análise dos gestores) vê essas ferramentas. */
+    private function ferramentasAnalise(string $agente): array
+    {
+        if ($agente !== self::GESTOR_TRAFEGO) {
+            return [];
+        }
+
+        $nada = ['type' => 'object', 'properties' => new stdClass()];
+        $data = ['type' => 'string', 'description' => 'AAAA-MM-DD.'];
+
+        return [
+            ['name' => 'listar_clientes', 'title' => 'Clientes ativos (Análise do dia)', 'description' => 'Todos os clientes ativos da Rotina, com gestor, dias, turno e orçamento, para ligar com as fichas do escritório.',
+                'inputSchema' => $nada, 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'listar_clientes_do_dia', 'title' => 'Clientes do dia (Análise do dia)', 'description' => 'Clientes ativos que têm o dia da semana da data (padrão: hoje).',
+                'inputSchema' => ['type' => 'object', 'properties' => ['data' => $data]], 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'publicar_analises', 'title' => 'Publicar análises do dia', 'description' => 'Grava (ou substitui) as análises de uma data, até 3 sugestões por cliente (otm, criativo, verba, manual; no máximo uma de cada tipo, texto de até 300 caracteres). Republicar mantém as decisões que o gestor já tomou. Lote com erro não grava nada.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['data' => $data, 'analises' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+                    'cliente_id' => ['type' => 'integer'],
+                    'nivel' => ['type' => 'string', 'enum' => Analise::NIVEIS],
+                    'campanha_ativa' => ['type' => 'boolean'],
+                    'dados' => ['type' => 'object', 'description' => 'Números e blocos da análise (até 20 KB).'],
+                    'sugestoes' => ['type' => 'array', 'maxItems' => 3, 'items' => ['type' => 'object', 'properties' => [
+                        'tipo' => ['type' => 'string', 'enum' => Analise::TIPOS],
+                        'texto' => ['type' => 'string', 'maxLength' => 300],
+                        'dados' => ['type' => 'object'],
+                    ], 'required' => ['tipo', 'texto']]],
+                ], 'required' => ['cliente_id', 'nivel']]]], 'required' => ['data', 'analises']]],
+            ['name' => 'listar_decisoes', 'title' => 'Decisões dos gestores', 'description' => 'Decisões que o gestor tomou e o escritório ainda não tratou, e orçamentos confirmados na tela ainda não gravados na ficha.',
+                'inputSchema' => $nada, 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'marcar_decisao', 'title' => 'Marcar decisão tratada', 'description' => 'Depois de tratar a decisão: executada ou falhou (OTM aprovada) ou registrada (criativo, verba, manual, ignorada).',
+                'inputSchema' => ['type' => 'object', 'properties' => ['codigo' => ['type' => 'string'], 'resultado' => ['type' => 'string', 'enum' => ['executada', 'falhou', 'registrada']], 'texto' => ['type' => 'string', 'description' => 'O que foi feito ou por que falhou.']], 'required' => ['codigo', 'resultado']]],
+            ['name' => 'marcar_orcamento_lido', 'title' => 'Marcar orçamento como lido', 'description' => 'Depois de gravar o orçamento confirmado na ficha do cliente.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer']], 'required' => ['id']]],
+        ];
+    }
+
+    /** Ferramentas da Análise do dia: só a chave gestor_trafego. */
+    private function soAnalise(string $agente, callable $fn): array
+    {
+        if ($agente !== self::GESTOR_TRAFEGO || $this->analise === null) {
+            throw new InvalidArgumentException('Ferramenta só do agente Gestor de Tráfego.');
+        }
+
+        return $fn($this->analise);
     }
 
     /** Ferramentas da Esteira de Social Media: so o agente de Social Media e o Escritorio. */
@@ -297,6 +344,31 @@ final class Mcp
                 'comecar_post' => $this->soSocial($agente, fn (): array => $this->esteira->agente((int) ($args['id'] ?? 0), 'comecar')),
                 'post_falta_dado' => $this->soSocial($agente, fn (): array => $this->esteira->agente((int) ($args['id'] ?? 0), 'falta_dado', (string) ($args['o_que_falta'] ?? ''))),
                 'entregar_post' => $this->soSocial($agente, fn (): array => $this->esteira->agente((int) ($args['id'] ?? 0), 'entregar', (string) ($args['legenda'] ?? ''), (string) ($args['link_arte'] ?? ''))),
+                // Análise do dia
+                'listar_clientes' => $this->soAnalise($agente, fn (Analise $a): array => ['clientes' => $a->clientes()]),
+                'listar_clientes_do_dia' => $this->soAnalise($agente, function (Analise $a) use ($args): array {
+                    $data = (string) ($args['data'] ?? (new DateTimeImmutable('now', new DateTimeZone('America/Sao_Paulo')))->format('Y-m-d'));
+
+                    return ['data' => $data, 'clientes' => $a->clientesDoDia($data)];
+                }),
+                'publicar_analises' => $this->soAnalise($agente, function (Analise $a) use ($args): array {
+                    if (!is_string($args['data'] ?? null) || !is_array($args['analises'] ?? null)) {
+                        throw new InvalidArgumentException('Informe a data e a lista de análises.');
+                    }
+
+                    return $a->publicar($args['data'], $args['analises']);
+                }),
+                'listar_decisoes' => $this->soAnalise($agente, fn (Analise $a): array => ['decisoes' => $a->decisoesPendentes(), 'orcamentos' => $a->orcamentosNaoLidos()]),
+                'marcar_decisao' => $this->soAnalise($agente, function (Analise $a) use ($args): array {
+                    $a->marcar((string) ($args['codigo'] ?? ''), (string) ($args['resultado'] ?? ''), (string) ($args['texto'] ?? ''));
+
+                    return ['ok' => true];
+                }),
+                'marcar_orcamento_lido' => $this->soAnalise($agente, function (Analise $a) use ($args): array {
+                    $a->marcarOrcamentoLido((int) ($args['id'] ?? 0));
+
+                    return ['ok' => true];
+                }),
                 'listar_avisos' => ['avisos' => $this->esteira?->avisos(empty($args['todos'])) ?? []],
                 'marcar_aviso_enviado' => ['ok' => (bool) $this->esteira?->marcarAvisoEnviado((int) ($args['id'] ?? 0)), 'id' => (int) ($args['id'] ?? 0)],
                 'listar_chaves' => ['chaves' => array_map(fn (array $c): array => $c + ['chave' => $c['ativa'] ? $this->lerChave($c['agente']) : null],

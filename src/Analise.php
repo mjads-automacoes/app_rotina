@@ -168,8 +168,9 @@ final class Analise
         $agora = date(DATE_ATOM);
 
         if ($acao === 'desfazer') {
-            $this->pdo->prepare("UPDATE analise_sugestoes SET estado = 'pendente', decidido_por = NULL, decidido_em = NULL, atualizado_em = ? WHERE id = ?")
-                ->execute([$agora, $sugestaoId]);
+            $up = $this->pdo->prepare("UPDATE analise_sugestoes SET estado = 'pendente', decidido_por = NULL, decidido_em = NULL, atualizado_em = ? WHERE id = ? AND tratada_em IS NULL");
+            $up->execute([$agora, $sugestaoId]);
+            $this->exigirNaoTratada($up);
         } else {
             $estado = self::ACOES[$s['tipo']][$acao] ?? null;
 
@@ -177,14 +178,23 @@ final class Analise
                 throw new InvalidArgumentException('Ação inválida para essa sugestão.');
             }
 
-            $this->pdo->prepare('UPDATE analise_sugestoes SET estado = ?, decidido_por = ?, decidido_em = ?, atualizado_em = ? WHERE id = ?')
-                ->execute([$estado, $u['id'] ?? null, $agora, $agora, $sugestaoId]);
+            $up = $this->pdo->prepare('UPDATE analise_sugestoes SET estado = ?, decidido_por = ?, decidido_em = ?, atualizado_em = ? WHERE id = ? AND tratada_em IS NULL');
+            $up->execute([$estado, $u['id'] ?? null, $agora, $agora, $sugestaoId]);
+            $this->exigirNaoTratada($up);
         }
 
         $st = $this->pdo->prepare($this->sqlSugestao() . ' WHERE s.id = ?');
         $st->execute([$sugestaoId]);
 
         return $this->formatarSugestao($st->fetch());
+    }
+
+    /** O escritório pode ter tratado a sugestão entre a leitura e a gravação: nenhuma linha mudou. */
+    private function exigirNaoTratada(PDOStatement $up): void
+    {
+        if ($up->rowCount() === 0) {
+            throw new InvalidArgumentException('Sugestão já tratada pelo escritório; não dá mais para mudar.');
+        }
     }
 
     /** Decisões do gestor que o escritório ainda não tratou. */
@@ -224,6 +234,10 @@ final class Analise
 
         if ($s === false) {
             throw new RuntimeException('Sugestão não encontrada.');
+        }
+
+        if ($s['estado'] === 'pendente') {
+            throw new InvalidArgumentException('O gestor ainda não decidiu essa sugestão.');
         }
 
         $estado = $s['estado'] === 'aprovada' && $resultado !== 'registrada' ? $resultado : $s['estado'];
@@ -277,6 +291,10 @@ final class Analise
 
         if ($meta !== null && $google !== null && abs($meta + $google - $valor) > 0.01) {
             throw new InvalidArgumentException('Meta + Google precisa somar o valor total.');
+        }
+
+        if (($meta === null) !== ($google === null) && ($meta ?? $google) > $valor + 0.01) {
+            throw new InvalidArgumentException('Meta ou Google não pode passar do valor total.');
         }
 
         if ($metaCusto !== null && $metaCusto <= 0) {
@@ -403,6 +421,10 @@ final class Analise
 
             $texto = $s['texto'] ?? null;
 
+            if (is_string($texto) && !mb_check_encoding($texto, 'UTF-8')) {
+                throw new InvalidArgumentException("Análise {$n}: o texto da sugestão precisa ser UTF-8.");
+            }
+
             if (!is_string($texto) || trim($texto) === '' || mb_strlen($texto) > self::MAX_TEXTO) {
                 throw new InvalidArgumentException("Análise {$n}: o texto da sugestão precisa ter de 1 a 300 caracteres.");
             }
@@ -421,11 +443,15 @@ final class Analise
 
     private function dadosJson(mixed $dados, int $n): string
     {
-        if (!is_array($dados)) {
+        if (!is_array($dados) || ($dados !== [] && array_is_list($dados))) {
             throw new InvalidArgumentException("Análise {$n}: dados precisa ser um objeto.");
         }
 
-        $json = json_encode($dados === [] ? new stdClass() : $dados, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        try {
+            $json = json_encode($dados === [] ? new stdClass() : $dados, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            throw new InvalidArgumentException("Análise {$n}: dados com texto inválido (precisa ser UTF-8).");
+        }
 
         if (strlen($json) > self::MAX_DADOS) {
             throw new InvalidArgumentException("Análise {$n}: dados passa de 20 KB.");

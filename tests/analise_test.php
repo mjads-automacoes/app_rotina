@@ -228,3 +228,144 @@ t('analise: ordem por nível', function (): void {
     $n->analise->publicar($d, [analise_item($c, [], 'verde')]);
     eq(['LAVANDERIA', 'AAA PRIMEIRO', 'BILL BORRACHA'], array_column($n->analise->doDia($ana, $d)['analises'], 'cliente_nome'));
 });
+
+/** PDO que deixa o teste agir "no meio" de decidir: roda um gancho antes do UPDATE da sugestão (corrida com o escritório). */
+class PdoCorrida extends PDO
+{
+    public ?Closure $antes = null;
+
+    public function prepare(string $query, array $options = []): PDOStatement|false
+    {
+        if ($this->antes !== null && str_starts_with(ltrim($query), 'UPDATE analise_sugestoes SET estado')) {
+            $f = $this->antes;
+            $this->antes = null;
+            $f();
+        }
+
+        return parent::prepare($query, $options);
+    }
+}
+
+t('analise: decidir não passa por cima de sugestão que o escritório tratou no meio', function (): void {
+    $pdo = new PdoCorrida('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false]);
+    $pdo->exec('PRAGMA foreign_keys = ON');
+    Db::migrate($pdo);
+    $n = Nucleo::montar($pdo);
+    $ana = $n->auth->buscar($n->auth->criar('Ana', 'ana@exemplo.com', 'senhaforte1', 'gestor'));
+    $cli = $n->clientes->criar($ana, ['nome' => 'BILL', 'dias' => ['segunda']]);
+    $d = '2026-11-09';
+    $n->analise->publicar($d, [analise_item($cli, ['otm' => 'x', 'verba' => 'y'])]);
+    $otm = analise_sugestao($n, $ana, $d, $cli, 'otm');
+    $verba = analise_sugestao($n, $ana, $d, $cli, 'verba');
+    $trata = static fn (string $codigo): Closure => static function () use ($pdo, $codigo): void {
+        $pdo->exec("UPDATE analise_sugestoes SET tratada_em = '2026-11-09T09:00:00-03:00', resultado = 'registrada' WHERE codigo = " . $pdo->quote($codigo));
+    };
+    $pdo->antes = $trata($otm['codigo']);
+    lanca(fn () => $n->analise->decidir($ana, $otm['id'], 'aprovar'), 'já tratada pelo escritório');
+    eq('pendente', analise_sugestao($n, $ana, $d, $cli, 'otm')['estado'], 'a decisão atrasada não grava');
+    $n->analise->decidir($ana, $verba['id'], 'feito');
+    $pdo->antes = $trata($verba['codigo']);
+    lanca(fn () => $n->analise->decidir($ana, $verba['id'], 'desfazer'), 'já tratada pelo escritório');
+    eq('feita', analise_sugestao($n, $ana, $d, $cli, 'verba')['estado'], 'desfazer atrasado não grava');
+});
+
+t('analise: marcar recusa sugestão que o gestor ainda não decidiu', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    $d = '2026-11-09';
+    $n->analise->publicar($d, [analise_item($ids['bill'], ['otm' => 'x'])]);
+    $otm = analise_sugestao($n, $ana, $d, $ids['bill'], 'otm');
+    lanca(fn () => $n->analise->marcar($otm['codigo'], 'executada'), 'ainda não decidiu');
+    $s = analise_sugestao($n, $ana, $d, $ids['bill'], 'otm');
+    eq(['pendente', null], [$s['estado'], $s['tratada_em']], 'nada muda');
+    $n->analise->decidir($ana, $otm['id'], 'aprovar');
+    $n->analise->marcar($otm['codigo'], 'executada');
+    eq('executada', analise_sugestao($n, $ana, $d, $ids['bill'], 'otm')['estado']);
+});
+
+t('analise: orçamento com só Meta ou só Google não passa do valor', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    lanca(fn () => $n->analise->confirmarOrcamento($ana, $ids['bill'], ['valor' => 600, 'unidade' => 'mes', 'meta' => 900]), 'valor total');
+    lanca(fn () => $n->analise->confirmarOrcamento($ana, $ids['bill'], ['valor' => 600, 'unidade' => 'mes', 'google' => 600.5]), 'valor total');
+    eq(0, count($n->analise->orcamentosNaoLidos()), 'nada gravado');
+    $n->analise->confirmarOrcamento($ana, $ids['bill'], ['valor' => 600, 'unidade' => 'mes', 'meta' => 600]);
+    $n->analise->confirmarOrcamento($ana, $ids['bill'], ['valor' => 600, 'unidade' => 'mes', 'google' => 250]);
+    eq(2, count($n->analise->orcamentosNaoLidos()));
+});
+
+t('analise: texto ou dados com UTF-8 inválido ou dados em lista viram erro de validação', function (): void {
+    [$n, , , , $ids] = cenario_auto();
+    $d = '2026-11-09';
+    $ruim = analise_item($ids['bill']);
+    $ruim['dados'] = ['x' => "\xB1\x31"];
+    $tipo = null;
+    try {
+        $n->analise->publicar($d, [$ruim]);
+    } catch (Throwable $e) {
+        $tipo = $e::class;
+    }
+    eq('InvalidArgumentException', $tipo, 'UTF-8 inválido nos dados');
+    $sug = analise_item($ids['bill'], ['otm' => 'ok']);
+    $sug['sugestoes'][0]['dados'] = ['x' => "\xB1\x31"];
+    $tipo = null;
+    try {
+        $n->analise->publicar($d, [$sug]);
+    } catch (Throwable $e) {
+        $tipo = $e::class;
+    }
+    eq('InvalidArgumentException', $tipo, 'UTF-8 inválido nos dados da sugestão');
+    lanca(fn () => $n->analise->publicar($d, [analise_item($ids['bill'], ['otm' => "texto \xB1\x31"])]), 'UTF-8');
+    $lista = analise_item($ids['bill']);
+    $lista['dados'] = [1, 2];
+    lanca(fn () => $n->analise->publicar($d, [$lista]), 'objeto');
+    $listaSug = analise_item($ids['bill'], ['otm' => 'ok']);
+    $listaSug['sugestoes'][0]['dados'] = ['a', 'b'];
+    lanca(fn () => $n->analise->publicar($d, [$listaSug]), 'objeto');
+    $vazio = analise_item($ids['bill']);
+    $vazio['dados'] = [];
+    eq(1, $n->analise->publicar($d, [$vazio])['gravadas'], 'dados vazio continua valendo');
+});
+
+t('mcp: ferramentas da análise só para gestor_trafego', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    $chama = fn (string $agente, string $f, array $a = []): array => $n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => $f, 'arguments' => $a]], $agente)['result'];
+    $lista = fn (string $agente): array => array_column($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], $agente)['result']['tools'], 'name');
+    $seis = ['listar_clientes', 'listar_clientes_do_dia', 'publicar_analises', 'listar_decisoes', 'marcar_decisao', 'marcar_orcamento_lido'];
+    $d = '2026-11-09';
+
+    foreach ($seis as $f) {
+        ok(in_array($f, $lista('gestor_trafego'), true), 'gestor_trafego tem ' . $f);
+        ok(!in_array($f, $lista('criativos'), true) && !in_array($f, $lista('escritorio'), true) && !in_array($f, $lista('social_media'), true), 'só o gestor_trafego tem ' . $f);
+        ok($chama('criativos', $f)['isError'] ?? false, 'criativos não chama ' . $f);
+    }
+
+    $r = $chama('gestor_trafego', 'listar_clientes')['structuredContent'];
+    eq(3, count($r['clientes']), 'clientes ativos');
+    $r = $chama('gestor_trafego', 'listar_clientes_do_dia', ['data' => $d])['structuredContent'];
+    eq([$d, ['BILL BORRACHA', 'LAVANDERIA']], [$r['data'], array_column($r['clientes'], 'nome')]);
+    ok(preg_match('/^\d{4}-\d{2}-\d{2}$/', $chama('gestor_trafego', 'listar_clientes_do_dia')['structuredContent']['data']) === 1, 'padrão é hoje');
+    ok($chama('gestor_trafego', 'listar_clientes_do_dia', ['data' => 'ontem'])['isError'] ?? false, 'data inválida');
+
+    $pub = $chama('gestor_trafego', 'publicar_analises', ['data' => $d, 'analises' => [analise_item($ids['bill'], ['otm' => 'OTM-031: x', 'verba' => 'y'])]]);
+    eq(['gravadas' => 1, 'clientes_inexistentes' => []], $pub['structuredContent']);
+    ok($chama('gestor_trafego', 'publicar_analises', ['data' => $d, 'analises' => [analise_item($ids['bill'], [], 'roxo')]])['isError'] ?? false, 'lote inválido vira erro');
+    ok($chama('gestor_trafego', 'publicar_analises', ['data' => $d])['isError'] ?? false, 'sem analises');
+    eq(1, count($n->analise->doDia($ana, $d)['analises']));
+
+    eq(['decisoes' => [], 'orcamentos' => []], $chama('gestor_trafego', 'listar_decisoes')['structuredContent'], 'nada decidido ainda');
+    $otm = analise_sugestao($n, $ana, $d, $ids['bill'], 'otm');
+    $n->analise->decidir($ana, $otm['id'], 'aprovar');
+    $n->analise->confirmarOrcamento($ana, $ids['bill'], ['valor' => 600, 'unidade' => 'mes']);
+    $ld = $chama('gestor_trafego', 'listar_decisoes')['structuredContent'];
+    eq([$otm['codigo']], array_column($ld['decisoes'], 'codigo'));
+    eq(1, count($ld['orcamentos']));
+
+    ok($chama('gestor_trafego', 'marcar_decisao', ['codigo' => $otm['codigo'], 'resultado' => 'talvez'])['isError'] ?? false, 'resultado inválido');
+    ok($chama('gestor_trafego', 'marcar_decisao', ['codigo' => 'nao-existe', 'resultado' => 'executada'])['isError'] ?? false, 'código inexistente');
+    eq(['ok' => true], $chama('gestor_trafego', 'marcar_decisao', ['codigo' => $otm['codigo'], 'resultado' => 'executada', 'texto' => '4 negativas'])['structuredContent']);
+    eq(['executada', 'executada: 4 negativas'], [analise_sugestao($n, $ana, $d, $ids['bill'], 'otm')['estado'], analise_sugestao($n, $ana, $d, $ids['bill'], 'otm')['resultado']]);
+    eq([], $chama('gestor_trafego', 'listar_decisoes')['structuredContent']['decisoes'], 'tratada sai da lista');
+
+    eq(['ok' => true], $chama('gestor_trafego', 'marcar_orcamento_lido', ['id' => $ld['orcamentos'][0]['id']])['structuredContent']);
+    eq([], $chama('gestor_trafego', 'listar_decisoes')['structuredContent']['orcamentos']);
+    ok($chama('gestor_trafego', 'marcar_orcamento_lido', ['id' => 99999])['isError'] ?? false, 'id inexistente');
+});

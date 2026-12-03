@@ -248,7 +248,7 @@ final class Db
 
     /** v20 (01/12/2026): pedido do dono, uma vez so: todos os clientes em Alerta passam para Ativo. */
     /**
-     * v33(02/12/2026, pedido do dono): tarefas de automacao repetidas (a automacao geral e a copia na conta do gestor criavam
+     * v33 (02/12/2026, pedido do dono): tarefas de automacao repetidas (a automacao geral e a copia na conta do gestor criavam
      * as duas). No mesmo grupo (gestor, cliente, dia, turno, titulo): se uma ja foi concluida, as abertas saem; se nao, fica a mais antiga.
      */
     private static function v33(PDO $pdo): void

@@ -33,8 +33,8 @@ final class Nucleo
         $this->plataformas = new Plataformas($pdo, $this->importacao);
         $this->esteira = new Esteira($pdo, $this->clientes);
         $this->onboarding = new Onboarding($pdo, $this->tarefas, $this->clientes, $this->esteira);
-        $this->mcp = new Mcp($pdo, $this->pedidos, $this->clientes, $this->importacao, $this->esteira);
         $this->analise = new Analise($pdo); // Análise do dia
+        $this->mcp = new Mcp($pdo, $this->pedidos, $this->clientes, $this->importacao, $this->esteira, $this->analise);
     }
 
     public static function montar(PDO $pdo): self
