@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 33;
+    public const VERSAO = 34; // Análise do dia: v34
 
     public static function open(string $caminho): PDO
     {
@@ -183,6 +183,11 @@ final class Db
                 self::v33($pdo);
             }
 
+            // Análise do dia
+            if ($atual < 34) {
+                self::v34($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -194,9 +199,56 @@ final class Db
         $pdo->exec('PRAGMA foreign_keys = ON');
     }
 
+    /**
+     * Análise do dia - v34 (03/12/2026): análise de cada cliente enviada pelo escritório, sugestões que o gestor decide
+     * e orçamentos confirmados na tela (o escritório lê e grava na ficha).
+     */
+    private static function v34(PDO $pdo): void
+    {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS analises (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            data TEXT NOT NULL,
+            cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+            gestor_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+            nivel TEXT NOT NULL CHECK (nivel IN ('vermelho','amarelo','verde','cinza')),
+            campanha_ativa INTEGER NOT NULL DEFAULT 0,
+            dados TEXT NOT NULL DEFAULT '{}',
+            criado_em TEXT NOT NULL
+        )");
+        $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_analises_dia ON analises(data, cliente_id)');
+        $pdo->exec("CREATE TABLE IF NOT EXISTS analise_sugestoes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            analise_id INTEGER NOT NULL REFERENCES analises(id) ON DELETE CASCADE,
+            codigo TEXT NOT NULL,
+            tipo TEXT NOT NULL CHECK (tipo IN ('otm','criativo','verba','manual')),
+            texto TEXT NOT NULL,
+            dados TEXT NOT NULL DEFAULT '{}',
+            estado TEXT NOT NULL DEFAULT 'pendente' CHECK (estado IN ('pendente','aprovada','pedida','feita','ignorada','executada','falhou')),
+            decidido_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+            decidido_em TEXT,
+            tratada_em TEXT,
+            resultado TEXT NOT NULL DEFAULT '',
+            atualizado_em TEXT NOT NULL
+        )");
+        $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_analise_sugestoes_codigo ON analise_sugestoes(codigo)');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_analise_sugestoes_analise ON analise_sugestoes(analise_id)');
+        $pdo->exec("CREATE TABLE IF NOT EXISTS orcamento_confirmacoes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+            valor REAL NOT NULL,
+            unidade TEXT NOT NULL CHECK (unidade IN ('dia','semana','mes')),
+            meta REAL,
+            google REAL,
+            meta_custo REAL,
+            confirmado_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+            confirmado_em TEXT NOT NULL,
+            lido_em TEXT
+        )");
+    }
+
     /** v20 (01/12/2026): pedido do dono, uma vez so: todos os clientes em Alerta passam para Ativo. */
     /**
-     * v33 (02/12/2026, pedido do dono): tarefas de automacao repetidas (a automacao geral e a copia na conta do gestor criavam
+     * v33(02/12/2026, pedido do dono): tarefas de automacao repetidas (a automacao geral e a copia na conta do gestor criavam
      * as duas). No mesmo grupo (gestor, cliente, dia, turno, titulo): se uma ja foi concluida, as abertas saem; se nao, fica a mais antiga.
      */
     private static function v33(PDO $pdo): void

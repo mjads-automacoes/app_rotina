@@ -1,0 +1,230 @@
+<?php
+
+declare(strict_types=1);
+
+// Análise do dia (03/12/2026): o escritório publica a análise de cada cliente e o gestor decide as sugestões.
+
+/** Análise padrão de um cliente, com as sugestões pedidas (tipo => texto). */
+function analise_item(int $clienteId, array $sugestoes = [], string $nivel = 'amarelo'): array
+{
+    $lista = [];
+
+    foreach ($sugestoes as $tipo => $texto) {
+        $lista[] = ['tipo' => $tipo, 'texto' => $texto, 'dados' => ['origem' => 'teste']];
+    }
+
+    return ['cliente_id' => $clienteId, 'nivel' => $nivel, 'campanha_ativa' => true, 'dados' => ['verba' => 410], 'sugestoes' => $lista];
+}
+
+/** Sugestão de um tipo na análise do dia de um cliente, como a tela recebe. */
+function analise_sugestao(Nucleo $n, array $u, string $data, int $clienteId, string $tipo): array
+{
+    foreach ($n->analise->doDia($u, $data, null)['analises'] as $a) {
+        if ($a['cliente_id'] !== $clienteId) {
+            continue;
+        }
+
+        foreach ($a['sugestoes'] as $s) {
+            if ($s['tipo'] === $tipo) {
+                return $s;
+            }
+        }
+    }
+
+    throw new RuntimeException('sugestão ' . $tipo . ' não encontrada');
+}
+
+t('analise: clientes do dia pelo dia da semana', function (): void {
+    [$n, , $ana] = cenario_auto();
+    $nomes = fn (string $data): array => array_column($n->analise->clientesDoDia($data), 'nome');
+    eq(['BILL BORRACHA', 'LAVANDERIA'], $nomes('2026-11-09'), 'segunda');
+    eq(['BILL BORRACHA'], $nomes('2026-11-12'), 'quinta');
+    eq([], $nomes('2026-11-14'), 'sábado');
+    eq(['DB CAMARÕES'], $nomes('2026-11-10'), 'terça');
+    // cliente com dois dias: aparece nos dois e em nenhum outro
+    $n->clientes->criar($ana, ['nome' => 'DOIS DIAS', 'dias' => ['segunda', 'sexta']]);
+    ok(in_array('DOIS DIAS', $nomes('2026-11-09'), true), 'segunda');
+    ok(in_array('DOIS DIAS', $nomes('2026-11-13'), true), 'sexta');
+    eq([], $nomes('2026-11-15'), 'domingo');
+    $c = $n->analise->clientesDoDia('2026-11-09')[0];
+    eq(['id', 'nome', 'empresa', 'gestor_id', 'gestor_nome', 'dias', 'turno', 'orcamento'], array_keys($c));
+    eq(['segunda', 'quinta'], $c['dias']);
+    eq('Ana', $c['gestor_nome']);
+    eq(4, count($n->analise->clientes()), 'só os ativos');
+    lanca(fn () => $n->analise->clientesDoDia('09/11/2026'), 'data');
+});
+
+t('analise: publicar grava e republicar mantém decisões', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    $d = '2026-11-09';
+    $r = $n->analise->publicar($d, [analise_item($ids['bill'], ['otm' => 'OTM-031: 4 negativas', 'verba' => 'B 30→24'])]);
+    eq(1, $r['gravadas']);
+    eq([], $r['clientes_inexistentes']);
+    $otm = analise_sugestao($n, $ana, $d, $ids['bill'], 'otm');
+    eq($d . ':' . $ids['bill'] . ':otm', $otm['codigo']);
+    eq('pendente', $otm['estado']);
+    eq(['origem' => 'teste'], $otm['dados']);
+    $s = $n->analise->decidir($ana, $otm['id'], 'aprovar');
+    eq(['aprovada', 'Ana'], [$s['estado'], $s['decidido_por_nome']]);
+    $n->analise->publicar($d, [analise_item($ids['bill'], ['otm' => 'OTM-031: texto novo', 'verba' => 'B 30→20'], 'vermelho')]);
+    $otm2 = analise_sugestao($n, $ana, $d, $ids['bill'], 'otm');
+    eq(['aprovada', 'OTM-031: 4 negativas', $otm['id']], [$otm2['estado'], $otm2['texto'], $otm2['id']], 'decisão fica como estava');
+    $verba = analise_sugestao($n, $ana, $d, $ids['bill'], 'verba');
+    eq(['pendente', 'B 30→20'], [$verba['estado'], $verba['texto']], 'pendente ganha o texto novo');
+    $st = $n->pdo->prepare('SELECT COUNT(*) FROM analises WHERE cliente_id = ? AND data = ?');
+    $st->execute([$ids['bill'], $d]);
+    eq(1, (int) $st->fetchColumn(), 'sem duplicar');
+    eq('vermelho', $n->analise->doDia($ana, $d)['analises'][0]['nivel']);
+    // sugestão pendente que não veio na nova publicação sai; decidida fica
+    $n->analise->publicar($d, [analise_item($ids['bill'], ['criativo' => 'barulho na suspensão'])]);
+    eq(['otm', 'criativo'], array_column($n->analise->doDia($ana, $d)['analises'][0]['sugestoes'], 'tipo'));
+    eq((int) $ana['id'], $n->analise->doDia($ana, $d)['analises'][0]['gestor_id'], 'gestor vem do cliente');
+});
+
+t('analise: valida lote', function (): void {
+    [$n, , , , $ids] = cenario_auto();
+    $d = '2026-11-09';
+    $quatro = analise_item($ids['bill'], ['otm' => 'a', 'criativo' => 'b', 'verba' => 'c', 'manual' => 'd']);
+    lanca(fn () => $n->analise->publicar($d, [$quatro]), '3 sugestões');
+    $iguais = analise_item($ids['bill']);
+    $iguais['sugestoes'] = [['tipo' => 'otm', 'texto' => 'a', 'dados' => []], ['tipo' => 'otm', 'texto' => 'b', 'dados' => []]];
+    lanca(fn () => $n->analise->publicar($d, [$iguais]), 'tipo');
+    lanca(fn () => $n->analise->publicar($d, [analise_item($ids['bill'], ['outro' => 'x'])]), 'tipo');
+    lanca(fn () => $n->analise->publicar('09/11/2026', [analise_item($ids['bill'])]), 'data');
+    lanca(fn () => $n->analise->publicar($d, [analise_item($ids['bill'], ['otm' => str_repeat('a', 301)])]), '300');
+    lanca(fn () => $n->analise->publicar($d, [analise_item($ids['bill'], [], 'roxo')]), 'nível');
+    $grande = analise_item($ids['bill']);
+    $grande['dados'] = ['x' => str_repeat('a', 21000)];
+    lanca(fn () => $n->analise->publicar($d, [$grande]), '20 KB');
+    eq(0, (int) $n->pdo->query('SELECT COUNT(*) FROM analises')->fetchColumn(), 'nada gravado quando o lote é recusado');
+    $r = $n->analise->publicar($d, [analise_item($ids['bill']), analise_item(99999)]);
+    eq(['gravadas' => 1, 'clientes_inexistentes' => [99999]], $r);
+});
+
+t('analise: gestor só vê e decide os próprios clientes', function (): void {
+    [$n, $admin, $ana, $beto, $ids] = cenario_auto();
+    $d = '2026-11-09';
+    $n->analise->publicar($d, [analise_item($ids['bill'], ['otm' => 'x']), analise_item($ids['lav'], ['manual' => 'y'])]);
+    $dia = $n->analise->doDia($beto, $d, (int) $ana['id']);
+    eq([], $dia['analises'], 'Beto não vê os da Ana mesmo pedindo');
+    eq(['id' => (int) $beto['id'], 'nome' => 'Beto'], $dia['gestor']);
+    eq(['BILL BORRACHA', 'LAVANDERIA'], array_column($n->analise->doDia($ana, $d)['analises'], 'cliente_nome'));
+    eq(2, count($n->analise->doDia($admin, $d, (int) $ana['id'])['analises']), 'admin escolhe o gestor');
+    eq([], $n->analise->doDia($admin, $d)['analises'], 'admin sem gestor: os dele');
+    $otm = analise_sugestao($n, $ana, $d, $ids['bill'], 'otm');
+    lanca(fn () => $n->analise->decidir($beto, $otm['id'], 'aprovar'));
+    try {
+        $n->analise->decidir($beto, $otm['id'], 'aprovar');
+    } catch (AcessoNegado) {
+    }
+    eq('pendente', analise_sugestao($n, $ana, $d, $ids['bill'], 'otm')['estado']);
+    eq('aprovada', $n->analise->decidir($admin, $otm['id'], 'aprovar')['estado'], 'admin decide');
+    $tipo = null;
+    try {
+        $n->analise->decidir($beto, $otm['id'], 'ignorar');
+    } catch (Throwable $e) {
+        $tipo = $e::class;
+    }
+    eq('AcessoNegado', $tipo);
+});
+
+t('analise: ações por tipo e desfazer', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    $d = '2026-11-09';
+    $n->analise->publicar($d, [analise_item($ids['bill'], ['otm' => 'x', 'verba' => 'y', 'criativo' => 'z'])]);
+    $otm = analise_sugestao($n, $ana, $d, $ids['bill'], 'otm');
+    $verba = analise_sugestao($n, $ana, $d, $ids['bill'], 'verba');
+    $cri = analise_sugestao($n, $ana, $d, $ids['bill'], 'criativo');
+    $tipo = null;
+    try {
+        $n->analise->decidir($ana, $otm['id'], 'pedir');
+    } catch (Throwable $e) {
+        $tipo = $e::class;
+    }
+    eq('InvalidArgumentException', $tipo);
+    lanca(fn () => $n->analise->decidir($ana, $verba['id'], 'aprovar'));
+    eq('pedida', $n->analise->decidir($ana, $cri['id'], 'pedir')['estado']);
+    $s = $n->analise->decidir($ana, $verba['id'], 'feito');
+    eq('feita', $s['estado']);
+    ok($s['decidido_em'] !== null);
+    $s = $n->analise->decidir($ana, $verba['id'], 'desfazer');
+    eq(['pendente', null, null], [$s['estado'], $s['decidido_por_nome'], $s['decidido_em']]);
+    $n->analise->decidir($ana, $verba['id'], 'feito');
+    $n->analise->marcar($verba['codigo'], 'registrada');
+    lanca(fn () => $n->analise->decidir($ana, $verba['id'], 'desfazer'), 'escritório');
+    lanca(fn () => $n->analise->decidir($ana, 99999, 'ignorar'), 'não encontrada');
+});
+
+t('analise: decisões pendentes e marcar', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    $d = '2026-11-09';
+    $n->analise->publicar($d, [analise_item($ids['bill'], ['otm' => 'x', 'verba' => 'y'])]);
+    $otm = analise_sugestao($n, $ana, $d, $ids['bill'], 'otm');
+    $verba = analise_sugestao($n, $ana, $d, $ids['bill'], 'verba');
+    eq([], $n->analise->decisoesPendentes(), 'pendente não entra');
+    $n->analise->decidir($ana, $otm['id'], 'aprovar');
+    $n->analise->decidir($ana, $verba['id'], 'ignorar');
+    $p = $n->analise->decisoesPendentes();
+    eq(2, count($p));
+    eq(['Ana', 'Ana'], array_column(array_column($p, 'decidido_por'), 'nome'));
+    eq(['codigo', 'tipo', 'estado', 'texto', 'dados', 'cliente_id', 'cliente_nome', 'data', 'decidido_por', 'decidido_em'], array_keys($p[0]));
+    eq([$ids['bill'], 'BILL BORRACHA', $d], [$p[0]['cliente_id'], $p[0]['cliente_nome'], $p[0]['data']]);
+    $n->analise->marcar($otm['codigo'], 'executada', '4 negativas');
+    $s = analise_sugestao($n, $ana, $d, $ids['bill'], 'otm');
+    eq(['executada', 'executada: 4 negativas'], [$s['estado'], $s['resultado']]);
+    ok($s['tratada_em'] !== null);
+    eq([$verba['codigo']], array_column($n->analise->decisoesPendentes(), 'codigo'));
+    $n->analise->marcar($verba['codigo'], 'registrada');
+    eq('ignorada', analise_sugestao($n, $ana, $d, $ids['bill'], 'verba')['estado']);
+    eq([], $n->analise->decisoesPendentes());
+    lanca(fn () => $n->analise->marcar($otm['codigo'], 'talvez'), 'resultado');
+    lanca(fn () => $n->analise->marcar('2026-11-09:1:nada', 'executada'), 'não encontrada');
+    // OTM aprovada que falhou
+    $n->analise->publicar('2026-11-12', [analise_item($ids['bill'], ['otm' => 'z'])]);
+    $o = analise_sugestao($n, $ana, '2026-11-12', $ids['bill'], 'otm');
+    $n->analise->decidir($ana, $o['id'], 'aprovar');
+    $n->analise->marcar($o['codigo'], 'falhou', 'gestor da ficha é outro');
+    eq(['falhou', 'falhou: gestor da ficha é outro'], [analise_sugestao($n, $ana, '2026-11-12', $ids['bill'], 'otm')['estado'], analise_sugestao($n, $ana, '2026-11-12', $ids['bill'], 'otm')['resultado']]);
+});
+
+t('analise: orçamento confirmado', function (): void {
+    [$n, $admin, $ana, $beto, $ids] = cenario_auto();
+    $id = $n->analise->confirmarOrcamento($ana, $ids['bill'], ['valor' => 40, 'unidade' => 'dia', 'meta' => 30, 'google' => 10, 'meta_custo' => 8.5]);
+    ok($id > 0);
+    lanca(fn () => $n->analise->confirmarOrcamento($ana, $ids['bill'], ['valor' => 600, 'unidade' => 'mes', 'meta' => 300, 'google' => 200]), 'somar');
+    lanca(fn () => $n->analise->confirmarOrcamento($ana, $ids['bill'], ['valor' => 30, 'unidade' => 'mes']), '50');
+    lanca(fn () => $n->analise->confirmarOrcamento($ana, $ids['bill'], ['valor' => 60000, 'unidade' => 'mes']), '50');
+    lanca(fn () => $n->analise->confirmarOrcamento($ana, $ids['bill'], ['valor' => 0, 'unidade' => 'mes']));
+    lanca(fn () => $n->analise->confirmarOrcamento($ana, $ids['bill'], ['valor' => 100, 'unidade' => 'ano']), 'unidade');
+    $tipo = null;
+    try {
+        $n->analise->confirmarOrcamento($beto, $ids['bill'], ['valor' => 600, 'unidade' => 'mes']);
+    } catch (Throwable $e) {
+        $tipo = $e::class;
+    }
+    eq('AcessoNegado', $tipo, 'Beto não confirma cliente da Ana');
+    $l = $n->analise->orcamentosNaoLidos();
+    eq(1, count($l));
+    eq([$id, $ids['bill'], 'BILL BORRACHA', 40.0, 'dia', 1216.0, 30.0, 10.0, 8.5, 'Ana'],
+        [$l[0]['id'], $l[0]['cliente_id'], $l[0]['cliente_nome'], $l[0]['valor'], $l[0]['unidade'], $l[0]['mensal'], $l[0]['meta'], $l[0]['google'], $l[0]['meta_custo'], $l[0]['confirmado_por']['nome']]);
+    $n->analise->confirmarOrcamento($admin, $ids['db'], ['valor' => 150, 'unidade' => 'semana']);
+    eq(649.5, $n->analise->orcamentosNaoLidos()[1]['mensal'], 'semana x 4,33');
+    $n->analise->marcarOrcamentoLido($id);
+    eq(1, count($n->analise->orcamentosNaoLidos()));
+    lanca(fn () => $n->analise->marcarOrcamentoLido(99999), 'não encontrad');
+});
+
+t('analise: ordem por nível', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    $d = '2026-11-09';
+    $c = $n->clientes->criar($ana, ['nome' => 'AAA PRIMEIRO', 'dias' => ['segunda']]);
+    $n->analise->publicar($d, [analise_item($ids['bill'], [], 'verde'), analise_item($ids['lav'], [], 'vermelho'), analise_item($c, [], 'cinza')]);
+    $a = $n->analise->doDia($ana, $d)['analises'];
+    eq(['LAVANDERIA', 'BILL BORRACHA', 'AAA PRIMEIRO'], array_column($a, 'cliente_nome'));
+    eq(['vermelho', 'verde', 'cinza'], array_column($a, 'nivel'));
+    eq(true, $a[0]['campanha_ativa']);
+    eq(['verba' => 410], $a[0]['dados']);
+    // mesmo nível: pelo nome
+    $n->analise->publicar($d, [analise_item($c, [], 'verde')]);
+    eq(['LAVANDERIA', 'AAA PRIMEIRO', 'BILL BORRACHA'], array_column($n->analise->doDia($ana, $d)['analises'], 'cliente_nome'));
+});

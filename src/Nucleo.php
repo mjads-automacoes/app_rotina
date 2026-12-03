@@ -17,6 +17,7 @@ final class Nucleo
     public Plataformas $plataformas;
     public Onboarding $onboarding;
     public Esteira $esteira;
+    public Analise $analise; // Análise do dia
 
     private function __construct(public PDO $pdo)
     {
@@ -33,6 +34,7 @@ final class Nucleo
         $this->esteira = new Esteira($pdo, $this->clientes);
         $this->onboarding = new Onboarding($pdo, $this->tarefas, $this->clientes, $this->esteira);
         $this->mcp = new Mcp($pdo, $this->pedidos, $this->clientes, $this->importacao, $this->esteira);
+        $this->analise = new Analise($pdo); // Análise do dia
     }
 
     public static function montar(PDO $pdo): self
