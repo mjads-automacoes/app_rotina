@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 36; // Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36
+    public const VERSAO = 37; // Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37
 
     public static function open(string $caminho): PDO
     {
@@ -196,6 +196,10 @@ final class Db
                 self::v36($pdo);
             }
 
+            if ($atual < 37) {
+                self::v37($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -222,6 +226,18 @@ final class Db
     private static function v36(PDO $pdo): void
     {
         $pdo->exec("UPDATE usuarios SET abas = NULL WHERE papel = 'admin' AND nome = 'Brender Kennidy'");
+    }
+
+    /**
+     * v37 (04/12/2026, pedido do dono): piloto da aba Analise do dia com a gestora Gabrielly. Ela continua com as abas
+     * padrao de gestor e ganha a Analise do dia. So mexe nela se ainda nao tiver lista de abas propria.
+     */
+    private static function v37(PDO $pdo): void
+    {
+        $abas = Auth::abasDe(['papel' => 'gestor', 'abas' => null]);
+        $abas[] = 'analise';
+        $pdo->prepare("UPDATE usuarios SET abas = ? WHERE papel = 'gestor' AND nome = 'Gabrielly' AND abas IS NULL")
+            ->execute([implode(',', array_values(array_unique($abas)))]);
     }
 
     /**

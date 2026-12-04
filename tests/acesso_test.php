@@ -29,3 +29,15 @@ t('v36: Brender Kennidy (admin) passa a ver todas as abas; outros usuarios nao m
     ok(in_array('analise', Auth::abasDe($bu), true), 've a aba Analise do dia');
     eq('rotina', $n->auth->buscar($ana['id'])['abas'], 'gestora nao muda');
 });
+
+t('v37: Gabrielly (gestora) ganha a aba Analise do dia e mantem as padrao; outros gestores nao mudam', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $g = $n->auth->criar('Gabrielly', 'gabrielly@exemplo.com', 'senhaforte1', 'gestor');
+    $n->pdo->exec('PRAGMA user_version = 36');
+    Db::migrate($n->pdo);
+    $gu = $n->auth->buscar($g);
+    $padrao = Auth::abasDe(['papel' => 'gestor', 'abas' => null]);
+    ok(in_array('analise', Auth::abasDe($gu), true), 'Gabrielly ve a Analise do dia');
+    eq([], array_values(array_diff($padrao, Auth::abasDe($gu))), 'mantem todas as abas padrao');
+    ok(!in_array('analise', Auth::abasDe($n->auth->buscar($ana['id'])), true), 'outra gestora nao ve');
+});
