@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 35; // Análise do dia: v34; acesso total do Guilherme: v35
+    public const VERSAO = 36; // Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36
 
     public static function open(string $caminho): PDO
     {
@@ -192,6 +192,10 @@ final class Db
                 self::v35($pdo);
             }
 
+            if ($atual < 36) {
+                self::v36($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -210,6 +214,14 @@ final class Db
     private static function v35(PDO $pdo): void
     {
         $pdo->exec("UPDATE usuarios SET abas = NULL WHERE papel = 'admin' AND nome = 'Guilherme'");
+    }
+
+    /**
+     * v36 (04/12/2026, pedido do dono): o administrador Brender Kennidy tambem volta a ver todas as abas.
+     */
+    private static function v36(PDO $pdo): void
+    {
+        $pdo->exec("UPDATE usuarios SET abas = NULL WHERE papel = 'admin' AND nome = 'Brender Kennidy'");
     }
 
     /**
