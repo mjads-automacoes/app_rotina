@@ -20,14 +20,14 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
   const env = { ...process.env, ROTINA_DATA_DIR: dados };
   const seed = spawnSync('php', [...EXT, path.join(RAIZ, 'scripts', 'seed-demo.php')], { env, encoding: 'utf8' });
   assert.ok(seed.stdout.includes('Pronto'), 'dados de exemplo: ' + seed.stdout + seed.stderr);
-  // Análise do dia: o escritório publica a análise de hoje de 4 clientes do admin (🔴 com 3 sugestões, 🟡 com orçamento pendente, 🟢, sem campanha)
+  // Análise do dia: o escritório publica a análise de hoje de 5 clientes do admin (🔴 com 3 sugestões, 🟡 com orçamento pendente, 🟢, sem campanha, sem campanha com sugestão)
   const seedAnalise = path.join(dados, 'seed-analise.php');
   fs.writeFileSync(seedAnalise, `<?php
 require '${RAIZ.replace(/\\/g, '/')}/src/bootstrap.php';
 $pdo = Db::padrao();
 $n = Nucleo::montar($pdo);
 $adm = (int) $pdo->query("SELECT id FROM usuarios WHERE email = 'admin'")->fetchColumn();
-$c = $pdo->query("SELECT id, nome FROM clientes WHERE gestor_id = $adm AND status = 'ativo' ORDER BY id LIMIT 4")->fetchAll();
+$c = $pdo->query("SELECT id, nome FROM clientes WHERE gestor_id = $adm AND status = 'ativo' ORDER BY id LIMIT 5")->fetchAll();
 $orcOk = ['estado' => 'confirmado', 'mensal' => 600, 'meta' => 450, 'google' => 150, 'metaCusto' => 8];
 $n->analise->publicar(date('Y-m-d'), [
   ['cliente_id' => (int) $c[0]['id'], 'nivel' => 'verde', 'campanha_ativa' => true, 'dados' => ['orcamento' => $orcOk, 'verba' => ['gasto' => 180, 'orcamento' => 600, 'nivel' => 'verde', 'frase' => 'no ritmo'], 'linhas' => ['meta' => 'R$ 20,00 ontem · 4 conversas · R$ 5,00 cada']], 'sugestoes' => []],
@@ -44,8 +44,9 @@ $n->analise->publicar(date('Y-m-d'), [
     ]],
   ['cliente_id' => (int) $c[2]['id'], 'nivel' => 'amarelo', 'campanha_ativa' => true, 'dados' => ['orcamento' => ['estado' => 'pendente', 'sugestao' => ['valor' => 800, 'origem' => 'gasto30']], 'verba' => ['gasto' => 350]], 'sugestoes' => [['tipo' => 'manual', 'texto' => 'Responder os comentários do anúncio', 'dados' => []]]],
   ['cliente_id' => (int) $c[3]['id'], 'nivel' => 'cinza', 'campanha_ativa' => false, 'dados' => [], 'sugestoes' => []],
+  ['cliente_id' => (int) $c[4]['id'], 'nivel' => 'cinza', 'campanha_ativa' => false, 'dados' => [], 'sugestoes' => [['tipo' => 'manual', 'texto' => 'Retomar a campanha pausada', 'dados' => []]]],
 ]);
-echo json_encode(['vermelho' => (int) $c[1]['id'], 'pendente' => (int) $c[2]['id'], 'semCampanha' => $c[3]['nome']]);
+echo json_encode(['vermelho' => (int) $c[1]['id'], 'pendente' => (int) $c[2]['id'], 'semCampanha' => $c[3]['nome'], 'paradoComSugestao' => (int) $c[4]['id']]);
 `);
   const seedA = spawnSync('php', [...EXT, seedAnalise], { env, encoding: 'utf8' });
   const ANALISE = JSON.parse(seedA.stdout.trim().split('\n').pop() || 'null');
@@ -459,12 +460,13 @@ echo json_encode(['vermelho' => (int) $c[1]['id'], 'pendente' => (int) $c[2]['id
 
     // ---- Análise do dia (escritório, 04/12/2026): cartões por nível, botões das sugestões, orçamento e pedido de criativo
     await ir('/analise');
-    assert.ok(await esperar("document.querySelectorAll('#analiseLista .analise-cartao').length === 3"), 'um cartão por cliente com campanha ativa');
+    assert.ok(await esperar("document.querySelectorAll('#analiseLista .analise-cartao').length === 4"), 'um cartão por cliente com campanha ativa ou com sugestão');
     assert.equal(await ev("document.querySelector('.menu a.ativo') && document.querySelector('.menu a.ativo').getAttribute('href')"), '/analise', 'aba no menu, marcada');
     assert.equal(await ev("(() => { const c = document.querySelector('#analiseLista .analise-cartao'); return c.id + '|' + c.classList.contains('nivel-vermelho') + '|' + c.querySelector('.analise-nivel').textContent; })()"), 'cliente-' + ANALISE.vermelho + '|true|🔴', 'cartão 🔴 primeiro, com id para o link');
-    assert.ok((await texto('#analiseResumo')).includes('4 clientes · 1 🔴 · 1 🟡 · 1 🟢'), 'resumo do dia');
+    assert.ok((await texto('#analiseResumo')).includes('5 clientes · 1 🔴 · 1 🟡 · 1 🟢'), 'resumo do dia');
     assert.ok((await texto('#analiseAtualizado')).startsWith('Atualizado '), 'hora da publicação');
     assert.ok((await texto('.analise-sem-campanha')).includes(ANALISE.semCampanha), 'sem campanha só na linha final');
+    assert.ok((await texto('#cliente-' + ANALISE.paradoComSugestao)).includes('Retomar a campanha pausada'), 'sem campanha mas com sugestão ganha cartão');
     const verm = '#cliente-' + ANALISE.vermelho;
     assert.ok((await texto(verm + ' .analise-verba')).includes('R$ 410,00 de R$ 600,00 · 32% acima'), 'verba do mês com 2 casas');
     assert.ok((await texto(verm)).includes('Ideal: R$ 15,00/dia · projeção R$ 790,00') && (await texto(verm)).includes('(meta R$ 8,00 · categoria) 🟡'), 'ritmo e meta');
@@ -531,7 +533,7 @@ echo json_encode(['vermelho' => (int) $c[1]['id'], 'pendente' => (int) $c[2]['id
     // Análise do dia no celular (largura 400)
     await send('Emulation.setDeviceMetricsOverride', { width: 400, height: 860, deviceScaleFactor: 2, mobile: true });
     await ir('/analise');
-    assert.ok(await esperar("document.querySelectorAll('#analiseLista .analise-cartao').length === 3"), 'Análise no celular');
+    assert.ok(await esperar("document.querySelectorAll('#analiseLista .analise-cartao').length === 4"), 'Análise no celular');
     assert.ok(await ev('document.documentElement.scrollWidth <= window.innerWidth + 1'), 'Análise sem rolagem horizontal no celular');
     await shot('15-analise-celular.png');
 

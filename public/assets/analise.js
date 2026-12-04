@@ -214,8 +214,10 @@
     ui.resumo.textContent = (hoje ? "Hoje: " : "Neste dia: ") + analises.length + (analises.length === 1 ? " cliente" : " clientes") + " · " + conta("vermelho") + " 🔴 · " + conta("amarelo") + " 🟡 · " + conta("verde") + " 🟢";
     const ultima = analises.map((a) => a.criado_em).sort().pop();
     ui.atualizado.textContent = ultima ? "Atualizado " + hora(ultima) : "";
-    const ativos = analises.filter((a) => a.campanha_ativa).sort((x, y) => peso(x) - peso(y));
-    const parados = analises.filter((a) => !a.campanha_ativa).map((a) => a.cliente_nome);
+    // cliente sem campanha ativa fica só na linha final, a não ser que tenha sugestão (senão a sugestão some da tela)
+    const comCartao = (a) => a.campanha_ativa || a.sugestoes.length > 0;
+    const ativos = analises.filter(comCartao).sort((x, y) => peso(x) - peso(y));
+    const parados = analises.filter((a) => !comCartao(a)).map((a) => a.cliente_nome);
     ui.lista.replaceChildren(
       ...ativos.map(cartao),
       parados.length ? el("p", { class: "analise-sem-campanha muted", text: "Sem campanha ativa hoje: " + parados.join(", ") }) : null,
