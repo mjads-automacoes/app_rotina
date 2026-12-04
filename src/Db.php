@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 34; // Análise do dia: v34
+    public const VERSAO = 35; // Análise do dia: v34; acesso total do Guilherme: v35
 
     public static function open(string $caminho): PDO
     {
@@ -188,6 +188,10 @@ final class Db
                 self::v34($pdo);
             }
 
+            if ($atual < 35) {
+                self::v35($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -197,6 +201,15 @@ final class Db
         }
 
         $pdo->exec('PRAGMA foreign_keys = ON');
+    }
+
+    /**
+     * v35 (04/12/2026, pedido do dono): o administrador Guilherme volta a ver todas as abas, inclusive as novas
+     * (lista de abas salva = NULL; administrador sem lista ve todas). So mexe no usuario admin chamado Guilherme.
+     */
+    private static function v35(PDO $pdo): void
+    {
+        $pdo->exec("UPDATE usuarios SET abas = NULL WHERE papel = 'admin' AND nome = 'Guilherme'");
     }
 
     /**
