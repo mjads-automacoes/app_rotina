@@ -7,6 +7,8 @@ $menu = [
         // Visao geral (pedido do dono 01/12/2026): resumo do dia de todos os gestores; padrao so para administrador
         'visao_geral' => ['/visao-geral', 'Visão geral', 'painel'],
         'rotina' => ['/', 'Rotina', 'rotina'],
+        // Análise do dia (escritório, 04/12/2026): análise e sugestões de cada cliente do dia
+        'analise' => ['/analise', 'Análise do dia', 'busca'],
         // Onboarding (02/12/2026): Agendar -> Agendado -> Feito
         'onboarding' => ['/onboarding', 'Onboarding', 'calendario'],
         'clientes' => ['/clientes', 'Clientes', 'clientes'],
@@ -42,6 +44,7 @@ if ($usuario !== null) {
 
 $ativoMenu = $ativo === 'cliente' ? 'clientes' : (str_starts_with((string) $ativo, 'agentes') ? 'agentes' : $ativo);
 $scriptsDaPagina = ['onboarding' => ['onboarding.js'], 'esteira' => ['esteira.js'], 'rotina' => ['rotina.js', 'tarefas.js'], 'automacoes' => ['automacoes.js'], 'clientes' => ['clientes.js'], 'cliente' => ['entregaveis.js', 'ficha-plataformas.js'], 'agentes-novo' => ['agentes.js']][$ativo] ?? [];
+$scriptsDaPagina = $ativo === 'analise' ? ['analise.js'] : $scriptsDaPagina; // Análise do dia
 ?><!doctype html>
 <html lang="pt-BR" data-tema="escuro">
 <head>

@@ -535,3 +535,22 @@ O dono tem pendências no WhatsRedirect (outra pasta, outro repositório): um er
 - Banco, migração `v34` em `src/Db.php` (`VERSAO = 34`): `analises` (uma por data e cliente), `analise_sugestoes` (código único; estados `pendente`, `aprovada`, `pedida`, `feita`, `ignorada`, `executada`, `falhou`; `tratada_em` marca que o escritório já tratou) e `orcamento_confirmacoes` (valor, unidade dia/semana/mês, divisão Meta/Google, meta de custo, `lido_em`).
 
 **Se outra sessão também criar migração:** renumere a `v34` para o próximo número livre depois do rebase (e `VERSAO`), sem mudar o conteúdo.
+
+### Aba "Análise do dia" (04/12/2026)
+- **Aba `analise`** (`Auth::ABAS`, depois de `rotina`; menu Trabalho). Está em `ABAS_FORA_DO_PADRAO_GESTOR`: por enquanto só admin vê; liberar para gestores é decisão do Guilherme (pela Equipe, ou tirando da lista).
+- **Página** `GET /analise?data=&gestor=` → `views/analise.php` + `public/assets/analise.js` (bloco CSS `Análise do dia` no fim do `app.css`). Admin troca o gestor pelo seletor (fonte: `/api/meta`, quem tem a aba Rotina). Gestor que pede `?gestor=` de outra pessoa recebe 403.
+- **API** (CSRF como as outras; `AcessoNegado` 403, `InvalidArgumentException` 422, inexistente 404):
+  - `GET /api/analise?data=&gestor=` → `Analise::doDia` + `orcamentos` (confirmações ainda não lidas pelo escritório, por `cliente_id`, só dos clientes da resposta) + `agora` (ISO) + `hoje`.
+  - `POST /api/analise/sugestoes/{id}/{aprovar|pedir|feito|ignorar|desfazer}` → `Analise::decidir` (devolve `sugestao`).
+  - `POST /api/analise/orcamento/{clienteId}` com `valor, unidade (dia|semana|mes), meta, google, meta_custo` → `Analise::confirmarOrcamento` (devolve `id`).
+- **Tela:** cartão por cliente com `campanha_ativa` (`id="cliente-<id>"`), ordem 🔴, 🟡, outros com sugestão, resto; sem campanha só na linha "Sem campanha ativa hoje: …". Botões: 🤖 Aprovar/Ignorar, 🎨 Pedir criativo/Ignorar (marca `pedida` e abre `/agentes/novo?agente=criativos&cliente=<id>&tipo=imagem&recado=<dados.angulo>`), 💰 e ✋ Já fiz/Ignorar; decidida mostra quem/hora e "Desfazer" enquanto `tratada_em` for nulo; `resultado` vira "✅ Feito às 9h12: …" ou "⚠️ Não deu: …"; `aprovada|pedida` sem resposta há mais de 30 min (seg a sáb, 8h–21h, pela hora do servidor) mostra "⏳ aguardando o escritório desde 9h12". Sem análise no dia: "A análise de hoje ainda não chegou (sai às 8h30)."
+- **Link "Ver análise"** → `/analise#cliente-<cliente_id>`: no Quadro (`tarefas.js`, cartões com `REVISAR CLIENTE` no título) e no cliente em foco da Rotina (`rotina.js`), só se o menu tem a aba (`.menu a[href="/analise"]`). Os dois são blocos `Análise do dia` que embrulham `cartaoQuadro`/`foco` sem mexer nelas.
+- **`/agentes/novo`** aceita `?tipo=` e `?recado=` (`data-tipo`/`data-recado` em `views/agentes-novo.php`; o bloco `Análise do dia` do `agentes.js` escolhe o tipo e preenche o campo `recado` só no primeiro desenho).
+- **Chaves de `dados` que a tela lê** (o escritório preenche; chave ausente = a linha some; dinheiro em número, a tela formata "R$ 1.234,56"):
+  - `orcamento`: `{estado: confirmado|sugerido|pendente, mensal, meta, google, metaCusto, sugestao: {valor, origem: ficha|rotina|gasto30}}`. `pendente` = selo "💰 orçamento pendente" + formulário; `sugerido` = "⚠️ orçamento não confirmado" + formulário (valor vem de `sugestao.valor`).
+  - `verba`: `{gasto, orcamento, nivel: vermelho|amarelo|verde, frase, verbaDiariaIdeal, projecaoMes}` → "Verba do mês [barra] R$ 410,00 de R$ 600,00 · <frase>" e "Ideal: R$ 15,00/dia · projeção R$ 790,00". Sem `orcamento`: "Gasto do mês R$ …".
+  - `linhas`: `{meta: "texto", google: "texto"}` → linhas "Meta: …" e "Google: …" (texto pronto do escritório).
+  - `meta`: `{valor, origem, selo, tendencia, custo}` → "(meta R$ 8,00 · categoria) 🟡 · ↑12% na semana"; `custo` só aparece se não houver `linhas.meta`.
+  - `efeito`: texto → "📈 …" (efeito de OTM medido).
+  - Sugestões: `otm` → `dados.otm`; `criativo` → `dados.angulo` (vai para o recado do pedido); `verba` → `dados.plano: [{id, nome, de, para}]` (linha pequena "Conjunto A: R$ 30,00 → R$ 36,00/dia").
+- Testes: `tests/analise_test.php` (rotas: aba, 403, decidir, orçamento) e o bloco "Análise do dia" do `tests/browser_test.js` (o teste publica uma análise de hoje com `Analise::publicar` antes de subir o servidor).

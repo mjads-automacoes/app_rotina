@@ -194,6 +194,17 @@
     ]);
   }
 
+  // ---- Análise do dia (escritório, 04/12/2026): link "Ver análise" nos cartões REVISAR CLIENTE, só para quem tem a aba
+  const cartaoQuadroSemAnalise = cartaoQuadro;
+  cartaoQuadro = function (t) {
+    const cartao = cartaoQuadroSemAnalise(t);
+    if (!t.cliente_id || !/REVISAR CLIENTE/i.test(t.titulo || "") || !document.querySelector('.menu a[href="/analise"]')) return cartao;
+    const link = el("a", { class: "ver-analise", href: "/analise#cliente-" + t.cliente_id, text: "Ver análise" });
+    link.addEventListener("click", (ev) => ev.stopPropagation()); // abre a análise, não a gaveta da tarefa
+    cartao.querySelector(".cq-titulo").after(link);
+    return cartao;
+  };
+
   // "+ Adicionar tarefa" no rodape de cada coluna, como no ClickUp (pedido do dono 02/12/2026): nasce nessa coluna,
   // com o responsavel e o cliente que estao no filtro
   function adicionarNaColuna(s) {

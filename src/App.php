@@ -277,6 +277,12 @@ final class App
                 'avisos' => $u['papel'] === 'admin' && $tipo === 'video' ? $this->n->esteira->avisos() : [], 'modelos' => $this->n->esteira->modelos()]);
         }
 
+        // Análise do dia (escritório, 04/12/2026): a tela é montada pelo analise.js a partir de /api/analise
+        if ($caminho === '/analise' && $r->metodo === 'GET') {
+            $this->analiseGestor($r, $u);
+
+            return $this->tela($r, $u, 'analise', ['hoje' => $this->agora()->format('Y-m-d')]);
+        }
         // Visao geral (pedido do dono 01/12/2026): quem ve e decidido pelas abas da Equipe
         if ($caminho === '/visao-geral' && $r->metodo === 'GET') {
             return $this->tela($r, $u, 'visao_geral', ['vg' => $this->n->rotina->visaoGeral($this->agora())]);
@@ -491,6 +497,7 @@ final class App
             $c === '/onboarding' || str_starts_with($c, '/api/onboarding') => 'onboarding',
             str_starts_with($c, '/integracoes') || str_starts_with($c, '/importar') => 'integracoes',
             $c === '/equipe' || str_starts_with($c, '/equipe/') => 'equipe',
+            $c === '/analise' || str_starts_with($c, '/api/analise') => 'analise', // Análise do dia
             default => null,
         };
     }
@@ -858,6 +865,29 @@ final class App
         $p = $r->post;
         $ok = static fn (array $extra = []): Response => Response::json(['ok' => true] + $extra);
 
+        // ---- Análise do dia (escritório, 04/12/2026): o dia do gestor, os botões das sugestões e a confirmação do orçamento
+        if ($caminho === '/api/analise' && $get) {
+            $dia = $n->analise->doDia($u, (string) ($r->query['data'] ?? $this->agora()->format('Y-m-d')), $this->analiseGestor($r, $u));
+            $doDia = array_column($dia['analises'], 'cliente_id');
+            $orcamentos = [];
+
+            // orçamento já confirmado na tela e ainda não gravado na ficha pelo escritório (só dos clientes que a pessoa vê)
+            foreach ($n->analise->orcamentosNaoLidos() as $o) {
+                if (in_array($o['cliente_id'], $doDia, true)) {
+                    $orcamentos[(string) $o['cliente_id']] = $o;
+                }
+            }
+
+            return $ok($dia + ['orcamentos' => (object) $orcamentos, 'agora' => $this->agora()->format(DATE_ATOM), 'hoje' => $this->agora()->format('Y-m-d')]);
+        }
+
+        if ($post && preg_match('#^/api/analise/sugestoes/(\d+)/(aprovar|pedir|feito|ignorar|desfazer)$#', $caminho, $m)) {
+            return $ok(['sugestao' => $n->analise->decidir($u, (int) $m[1], $m[2])]);
+        }
+
+        if ($post && preg_match('#^/api/analise/orcamento/(\d+)$#', $caminho, $m)) {
+            return $ok(['id' => $n->analise->confirmarOrcamento($u, (int) $m[1], array_intersect_key($p, array_flip(['valor', 'unidade', 'meta', 'google', 'meta_custo'])))]);
+        }
         if ($caminho === '/api/meta' && $get) {
             return $ok([
                 'listas' => $n->listas->listar(),
@@ -1137,6 +1167,17 @@ final class App
         return array_intersect_key($post, array_flip(['nome', 'empresa', 'descricao', 'link', 'cnpj', 'cidade', 'estado', 'entregaveis', 'meta_conta_id', 'meta_paginas', 'google_ads_id', 'whatsapp_comercial', 'dominio', 'cores', 'logo', 'endereco', 'horario', 'dias', 'turno', 'status', 'gestor_id', 'contato_nome', 'contato_telefone', 'contato_email', 'plataformas', 'orcamento', 'observacoes']));
     }
 
+    /** Análise do dia: admin escolhe o gestor (?gestor=); gestor só abre a própria (pedir a de outra pessoa = acesso negado). */
+    private function analiseGestor(Request $r, array $u): ?int
+    {
+        $g = isset($r->query['gestor']) && $r->query['gestor'] !== '' ? (int) $r->query['gestor'] : null;
+
+        if ($g !== null && $u['papel'] !== 'admin' && $g !== (int) $u['id']) {
+            throw new AcessoNegado('Você só vê a análise dos seus clientes.');
+        }
+
+        return $g;
+    }
     private function gestores(): array
     {
         return array_values(array_filter($this->n->auth->listar(), static fn (array $x): bool => (int) $x['ativo'] === 1));

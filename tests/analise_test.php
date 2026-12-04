@@ -369,3 +369,102 @@ t('mcp: ferramentas da análise só para gestor_trafego', function (): void {
     eq([], $chama('gestor_trafego', 'listar_decisoes')['structuredContent']['orcamentos']);
     ok($chama('gestor_trafego', 'marcar_orcamento_lido', ['id' => 99999])['isError'] ?? false, 'id inexistente');
 });
+
+
+// ---- Análise do dia na tela (Tarefa 5): página /analise e API /api/analise*
+
+/** App com relógio fixo (segunda 09/11/2026 06:30), admin, Ana e Beto logados e um cliente de cada gestor. */
+function analise_http(): array
+{
+    $pdo = banco_teste();
+    $app = new App($pdo, static fn (): DateTimeImmutable => new DateTimeImmutable('2026-11-09 06:30:00'));
+    $n = Nucleo::montar($pdo);
+    $admin = $n->auth->buscar($n->auth->criar('Admin', 'admin@exemplo.com', 'senhaforte1', 'admin'));
+    $ana = $n->auth->buscar($n->auth->criar('Ana', 'ana@exemplo.com', 'senhaforte1', 'gestor'));
+    $beto = $n->auth->buscar($n->auth->criar('Beto', 'beto@exemplo.com', 'senhaforte1', 'gestor'));
+    $ids = [
+        'bill' => $n->clientes->criar($ana, ['nome' => 'BILL BORRACHA', 'dias' => ['segunda'], 'turno' => 'manha']),
+        'db' => $n->clientes->criar($beto, ['nome' => 'DB CAMARÕES', 'dias' => ['segunda'], 'turno' => 'manha']),
+    ];
+    $sessoes = [];
+
+    foreach (['admin' => 'admin@exemplo.com', 'ana' => 'ana@exemplo.com', 'beto' => 'beto@exemplo.com'] as $quem => $email) {
+        $s = new Sessao();
+        $app->handle(new Request('GET', '/login', [], [], [], '10.0.0.1', $s));
+        $app->handle(new Request('POST', '/login', [], ['csrf' => (string) $s->d['csrf'], 'email' => $email, 'senha' => 'senhaforte1'], [], '10.0.0.1', $s));
+        $sessoes[$quem] = $s;
+    }
+
+    return [$app, $n, ['admin' => $admin, 'ana' => $ana, 'beto' => $beto], $sessoes, $ids];
+}
+
+/** GET ou POST (com o cabeçalho CSRF) e a resposta já decodificada, com o status e o corpo. */
+function analise_req(App $app, Sessao $s, string $metodo, string $caminho, array $dados = []): array
+{
+    $r = $app->handle(new Request($metodo, $caminho, $metodo === 'GET' ? $dados : [], $metodo === 'POST' ? $dados : [], ['X-CSRF-Token' => (string) $s->d['csrf']], '10.0.0.1', $s));
+
+    return ['status' => $r->status, 'body' => $r->body] + (json_decode($r->body, true) ?: []);
+}
+
+t('analise http: a aba é só do admin por padrão (gestor recebe 403 na página e na API)', function (): void {
+    [$app, , , $s] = analise_http();
+    $adm = analise_req($app, $s['admin'], 'GET', '/analise');
+    eq(200, $adm['status'], 'admin abre a aba');
+    ok(str_contains($adm['body'], 'id="analise"') && str_contains($adm['body'], 'analise.js'), 'tela com o script da aba');
+    ok(str_contains($adm['body'], 'href="/analise"'), 'aba no menu do admin');
+    eq(403, analise_req($app, $s['ana'], 'GET', '/analise')['status'], 'gestor sem a aba');
+    eq(403, analise_req($app, $s['ana'], 'GET', '/api/analise', ['data' => '2026-11-09'])['status'], 'API da aba também bloqueada');
+    eq(403, analise_req($app, $s['ana'], 'POST', '/api/analise/sugestoes/1/aprovar')['status']);
+    ok(!str_contains(analise_req($app, $s['ana'], 'GET', '/clientes')['body'], 'href="/analise"'), 'fora do menu do gestor');
+    ok(in_array('analise', Auth::abasPossiveis(['papel' => 'gestor']), true), 'pode ser liberada na Equipe');
+});
+
+t('analise http: API do dia, decidir e desfazer; gestor de outro cliente recebe 403', function (): void {
+    [$app, $n, $u, $s, $ids] = analise_http();
+    $n->auth->definirAbas((int) $u['ana']['id'], ['rotina', 'analise']);
+    $n->auth->definirAbas((int) $u['beto']['id'], ['rotina', 'analise']);
+    $n->analise->publicar('2026-11-09', [analise_item($ids['bill'], ['otm' => 'OTM-031: 4 negativas', 'criativo' => 'barulho na suspensão'], 'vermelho'), analise_item($ids['db'], ['manual' => 'ligar'])]);
+    eq(200, analise_req($app, $s['ana'], 'GET', '/analise')['status'], 'liberada pelo admin');
+    $dia = analise_req($app, $s['ana'], 'GET', '/api/analise', ['data' => '2026-11-09']);
+    eq(200, $dia['status']);
+    eq(['BILL BORRACHA'], array_column($dia['analises'], 'cliente_nome'), 'Ana vê só os dela');
+    ok(isset($dia['agora']) && ($dia['hoje'] ?? '') === '2026-11-09', 'hora do servidor (para o aguardando o escritório)');
+    eq('2026-11-09', analise_req($app, $s['ana'], 'GET', '/api/analise')['data'], 'sem data: hoje');
+    eq(403, analise_req($app, $s['ana'], 'GET', '/api/analise', ['data' => '2026-11-09', 'gestor' => (string) $u['beto']['id']])['status'], 'gestor não abre a análise de outro gestor');
+    eq(403, analise_req($app, $s['ana'], 'GET', '/analise', ['gestor' => (string) $u['beto']['id']])['status'], 'nem pela página');
+    eq(['BILL BORRACHA'], array_column(analise_req($app, $s['admin'], 'GET', '/api/analise', ['data' => '2026-11-09', 'gestor' => (string) $u['ana']['id']])['analises'], 'cliente_nome'), 'admin escolhe o gestor');
+    $otm = $dia['analises'][0]['sugestoes'][0];
+    eq('otm', $otm['tipo']);
+    $r = analise_req($app, $s['beto'], 'POST', '/api/analise/sugestoes/' . $otm['id'] . '/aprovar');
+    eq(403, $r['status'], 'gestor de outro cliente');
+    ok($r['ok'] === false && $r['message'] !== '', 'com mensagem');
+    $r = analise_req($app, $s['ana'], 'POST', '/api/analise/sugestoes/' . $otm['id'] . '/aprovar');
+    eq([200, 'aprovada', 'Ana'], [$r['status'], $r['sugestao']['estado'] ?? null, $r['sugestao']['decidido_por_nome'] ?? null]);
+    eq('pendente', analise_req($app, $s['ana'], 'POST', '/api/analise/sugestoes/' . $otm['id'] . '/desfazer')['sugestao']['estado'] ?? null);
+    eq(422, analise_req($app, $s['ana'], 'POST', '/api/analise/sugestoes/' . $otm['id'] . '/pedir')['status'], 'ação que não é do tipo');
+    eq(404, analise_req($app, $s['ana'], 'POST', '/api/analise/sugestoes/99999/aprovar')['status']);
+    eq(404, analise_req($app, $s['ana'], 'POST', '/api/analise/sugestoes/' . $otm['id'] . '/apagar')['status'], 'ação desconhecida');
+    eq(422, analise_req($app, $s['ana'], 'GET', '/api/analise', ['data' => '09/11/2026'])['status'], 'data inválida');
+    $semCsrf = $app->handle(new Request('POST', '/api/analise/sugestoes/' . $otm['id'] . '/aprovar', [], [], [], '10.0.0.1', $s['ana']));
+    eq(403, $semCsrf->status, 'POST sem CSRF');
+});
+
+t('analise http: confirmar orçamento; inválido volta com a mensagem', function (): void {
+    [$app, $n, $u, $s, $ids] = analise_http();
+    $n->auth->definirAbas((int) $u['ana']['id'], ['analise']);
+    $n->auth->definirAbas((int) $u['beto']['id'], ['analise']);
+    $n->analise->publicar('2026-11-09', [analise_item($ids['bill'])]);
+    $r = analise_req($app, $s['ana'], 'POST', '/api/analise/orcamento/' . $ids['bill'], ['valor' => '10', 'unidade' => 'mes']);
+    eq(422, $r['status'], 'fora da faixa');
+    ok(str_contains((string) ($r['message'] ?? ''), 'R$ 50'), 'mensagem da faixa');
+    $r = analise_req($app, $s['ana'], 'POST', '/api/analise/orcamento/' . $ids['bill'], ['valor' => '800', 'unidade' => 'mes', 'meta' => '500', 'google' => '200']);
+    eq([422, 'Meta + Google precisa somar o valor total.'], [$r['status'], $r['message'] ?? null]);
+    eq(403, analise_req($app, $s['beto'], 'POST', '/api/analise/orcamento/' . $ids['bill'], ['valor' => '800', 'unidade' => 'mes'])['status'], 'gestor de outro cliente');
+    $r = analise_req($app, $s['ana'], 'POST', '/api/analise/orcamento/' . $ids['bill'], ['valor' => '800', 'unidade' => 'mes', 'meta' => '600', 'google' => '200', 'meta_custo' => '12.5']);
+    eq(200, $r['status']);
+    ok(($r['id'] ?? 0) > 0, 'id da confirmação');
+    $dia = analise_req($app, $s['ana'], 'GET', '/api/analise', ['data' => '2026-11-09']);
+    eq(800.0, (float) ($dia['orcamentos'][(string) $ids['bill']]['mensal'] ?? 0), 'confirmação ainda não lida aparece na tela');
+    eq('Ana', $dia['orcamentos'][(string) $ids['bill']]['confirmado_por']['nome'] ?? null);
+    eq([], analise_req($app, $s['beto'], 'GET', '/api/analise', ['data' => '2026-11-09'])['orcamentos'] ?? null, 'Beto não vê a confirmação do cliente da Ana');
+});

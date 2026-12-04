@@ -2018,3 +2018,53 @@ html:has(#rotina)::-webkit-scrollbar, body:has(#rotina)::-webkit-scrollbar, #rot
   .agente-card .agente-funcao { min-height: 2.5em; display: flex; align-items: flex-end; }
   .agente-card .agente-fala { flex: 1; }
 }
+
+/* ============ Análise do dia (escritório, 04/12/2026): aba /analise e link "Ver análise" ============ */
+.analise-topo-direita { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.analise-atualizado { font-size: 0.85rem; }
+.analise-lista { display: grid; gap: 14px; max-width: 880px; }
+.analise-cartao { display: grid; gap: 8px; border-left: 4px solid var(--borda-forte); scroll-margin-top: 16px; }
+.analise-cartao.nivel-vermelho { border-left-color: var(--vermelho); }
+.analise-cartao.nivel-amarelo { border-left-color: var(--amarelo); }
+.analise-cartao.nivel-verde { border-left-color: var(--verde); }
+.analise-cartao.is-alvo { box-shadow: 0 0 0 2px var(--acento); }
+.analise-cartao p, .analise-vazio p { margin: 0; }
+.analise-cartao-topo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.analise-cartao-topo h2 { margin: 0; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.analise-nivel { font-size: 1.1rem; line-height: 1; }
+.analise-selo { padding: 3px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; background: var(--panel-2); color: var(--amarelo); }
+.analise-verba { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
+.analise-rotulo { font-weight: 700; }
+.analise-barra { flex: 0 1 180px; min-width: 90px; height: 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--borda); overflow: hidden; }
+.analise-barra i { display: block; height: 100%; border-radius: inherit; background: var(--muted); }
+.analise-barra i.nivel-vermelho { background: var(--vermelho); }
+.analise-barra i.nivel-amarelo { background: var(--amarelo); }
+.analise-barra i.nivel-verde { background: var(--verde); }
+.analise-aviso { color: var(--amarelo); font-weight: 600; }
+.analise-ritmo, .analise-meta-alvo, .analise-efeito, .analise-plataforma { font-size: 0.92rem; overflow-wrap: anywhere; }
+.analise-meta-alvo { padding-left: 14px; }
+.analise-sugs { display: grid; gap: 8px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--borda); }
+.analise-sugs h3 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.analise-sug { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); }
+.analise-sug-icone { font-size: 1.1rem; line-height: 1.4; }
+.analise-sug-corpo { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.analise-sug-plano { font-size: 0.85rem; }
+.analise-sug-estado { font-size: 0.85rem; font-weight: 700; color: var(--acento-texto); }
+.analise-sug-espera { font-size: 0.85rem; color: var(--amarelo); }
+.analise-resultado { font-size: 0.85rem; font-weight: 600; }
+.analise-resultado.is-ok { color: var(--verde); }
+.analise-resultado.is-erro { color: var(--vermelho); }
+.analise-sug-acoes { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.analise-orc { display: grid; gap: 8px; margin-top: 6px; padding: 12px; border: 1px dashed var(--borda-forte); border-radius: 10px; }
+.analise-orc-sugestao { font-weight: 600; }
+.analise-orc-linha { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+.analise-orc-campo { flex: 1 1 120px; min-width: 0; }
+.analise-orc-campo input, .analise-orc-campo select { width: 100%; }
+.analise-orc-enviado { border-style: solid; border-color: rgba(34, 197, 94, 0.45); }
+.analise-sem-campanha { margin: 2px 0 0; }
+.cq-card .ver-analise { display: inline-block; margin-top: 4px; font-size: 0.8rem; font-weight: 700; color: var(--acento-texto); text-decoration: none; }
+.cq-card .ver-analise:hover { text-decoration: underline; }
+@media (max-width: 560px) {
+  .analise-sug { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .analise-sug-acoes { grid-column: 1 / -1; justify-content: flex-start; }
+}
