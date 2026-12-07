@@ -21,6 +21,8 @@
   };
   const ESTADO = { aprovada: "Aprovada", pedida: "Criativo pedido", feita: "Feita", ignorada: "Ignorada", executada: "Aprovada", falhou: "Aprovada" };
   const ORIGEM = { ficha: "valor da ficha, a confirmar", rotina: "orçamento cadastrado na Rotina", gasto30: "gasto de 30 dias" };
+  const TERMOMETRO = { satisfeito: ["🙂", "Cliente satisfeito"], neutro: ["😐", "Cliente neutro"], risco: ["⚠️", "Cliente em risco"] };
+  const QUER = { volume: "quer mais contatos", qualidade: "quer contatos que fecham", custo: "quer pagar menos por contato", outro: "outro pedido" };
   const SEMANA = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 
   const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
@@ -158,6 +160,14 @@
     const l = obj(d.linhas);
     const semConfirmar = o.estado === "pendente" || o.estado === "sugerido";
     const [bola, nomeNivel] = NIVEL[a.nivel] || NIVEL.cinza;
+    // o que o cliente sinalizou no grupo (dados.cliente, opcional): termômetro ao lado do nível + a 1ª evidência
+    const c = obj(d.cliente);
+    const termo = TERMOMETRO[c.termometro];
+    const ev1 = obj(Array.isArray(c.evidencias) ? c.evidencias[0] : null);
+    const dia = /^[0-9]{4}-([0-9]{2})-([0-9]{2})$/.exec(txt(ev1.data));
+    const sinal = txt(ev1.frase)
+      ? "O que o cliente sinalizou: " + (dia ? dia[2] + "/" + dia[1] + " " : "") + "“" + txt(ev1.frase) + "”" + (QUER[c.quer] ? " → " + QUER[c.quer] : "")
+      : "";
 
     // verba do mês: barra + "R$ 410,00 de R$ 600,00 · 32% acima"; sem orçamento, só o gasto
     let verba = null;
@@ -180,6 +190,7 @@
     const topo = el("header", { class: "analise-cartao-topo" }, [
       el("h2", { text: a.cliente_nome }),
       o.estado === "pendente" ? el("span", { class: "analise-selo is-pendente", text: "💰 orçamento pendente" }) : null,
+      termo ? el("span", { class: "analise-termometro", title: termo[1], text: termo[0] }) : null,
       el("span", { class: "analise-nivel", title: nomeNivel, text: bola }),
     ]);
     const corpo = [
@@ -190,6 +201,7 @@
       linha("analise-meta-alvo muted", metaLinha),
       txt(l.google) ? el("p", { class: "analise-plataforma" }, [el("strong", { text: "Google: " }), el("span", { text: txt(l.google) })]) : null,
       linha("analise-efeito muted", txt(d.efeito) ? "📈 " + txt(d.efeito) : ""),
+      linha("analise-sinal muted", sinal),
     ];
     const sugs = a.sugestoes.length ? el("div", { class: "analise-sugs" }, [el("h3", { text: "Sugestões" }), ...a.sugestoes.map((s) => sugestao(a, s))]) : null;
     return el("article", { class: "cartao analise-cartao nivel-" + (NIVEL[a.nivel] ? a.nivel : "cinza"), id: "cliente-" + a.cliente_id }, [topo, ...corpo, sugs, semConfirmar ? orcamento(a, o) : null]);

@@ -36,7 +36,8 @@ $n->analise->publicar(date('Y-m-d'), [
       'verba' => ['gasto' => 410, 'orcamento' => 600, 'nivel' => 'vermelho', 'frase' => '32% acima', 'verbaDiariaIdeal' => 15, 'projecaoMes' => 790],
       'meta' => ['valor' => 8, 'origem' => 'categoria', 'selo' => '🟡', 'tendencia' => '↑12% na semana'],
       'linhas' => ['meta' => 'R$ 28,00 ontem · 3 conversas · R$ 9,30 cada', 'google' => 'R$ 12,00 · 1 conversão · R$ 12,00 (sem meta definida)'],
-      'efeito' => 'OTM-028 de 25/11: custo por conversa caiu 18%'],
+      'efeito' => 'OTM-028 de 25/11: custo por conversa caiu 18%',
+      'cliente' => ['quer' => 'volume', 'termometro' => 'risco', 'evidencias' => [['data' => date('Y-m-d'), 'frase' => 'estamos sem leads', 'quem' => 'Ana']]]],
     'sugestoes' => [
       ['tipo' => 'verba', 'texto' => 'Conjunto B R$ 30→24 · A R$ 30→36/dia (total igual)', 'dados' => ['plano' => [['id' => '1', 'nome' => 'Conjunto A', 'de' => 30, 'para' => 36], ['id' => '2', 'nome' => 'Conjunto B', 'de' => 30, 'para' => 24]]]],
       ['tipo' => 'criativo', 'texto' => 'Criativo: "barulho na suspensão antes da viagem"', 'dados' => ['angulo' => 'barulho na suspensão antes da viagem']],
@@ -476,6 +477,13 @@ echo json_encode(['vermelho' => (int) $c[1]['id'], 'pendente' => (int) $c[2]['id
     await clicar(verm + ' [data-sugestao-tipo=otm] [data-acao=desfazer]');
     assert.ok(await esperar(`!!document.querySelector('${verm} [data-sugestao-tipo=otm] [data-acao=aprovar]')`), 'Desfazer volta os botões');
     // orçamento pendente: valor sugerido já preenchido; divisão que não soma é recusada na tela; depois confirma
+    // sinal do cliente: termômetro + o que ele disse (só quando há dados.cliente)
+    assert.equal(await texto(verm + ' .analise-termometro'), '⚠️', 'termômetro de risco no cartão 🔴');
+    assert.equal(await ev(`document.querySelector('${verm} .analise-termometro').title`), 'Cliente em risco', 'título do termômetro');
+    const sinal = await texto(verm + ' .analise-sinal');
+    assert.ok(sinal.includes('O que o cliente sinalizou') && sinal.includes('estamos sem leads') && sinal.includes('mais contatos'), 'linha do sinal com a frase e o que ele quer: ' + sinal);
+    assert.equal(await n('#analiseLista .analise-sinal'), 1, 'só o cliente com dados.cliente tem a linha do sinal');
+    assert.equal(await n('#analiseLista .analise-termometro'), 1, 'sem dados.cliente, sem termômetro');
     const pendA = '#cliente-' + ANALISE.pendente;
     assert.ok((await texto(pendA + ' .analise-cartao-topo')).includes('💰 orçamento pendente'), 'selo de orçamento pendente');
     assert.equal(await ev(`document.querySelector('${pendA} form.analise-orc [name=valor]').value + '|' + document.querySelector('${pendA} form.analise-orc [name=unidade]').value`), '800|mes', 'sugestão pré-preenchida');
