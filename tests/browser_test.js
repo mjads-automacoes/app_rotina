@@ -53,6 +53,19 @@ echo json_encode(['verde' => (int) $c[0]['id'], 'vermelho' => (int) $c[1]['id'],
   const seedA = spawnSync('php', [...EXT, seedAnalise], { env, encoding: 'utf8' });
   const ANALISE = JSON.parse(seedA.stdout.trim().split('\n').pop() || 'null');
   assert.ok(ANALISE && ANALISE.vermelho > 0, 'análise do dia publicada: ' + seedA.stdout + seedA.stderr);
+  // Pesquisa de satisfação do social: gera o link do mês para o primeiro cliente ativo
+  const seedPesquisa = path.join(dados, 'seed-pesquisa.php');
+  fs.writeFileSync(seedPesquisa, `<?php
+require '${RAIZ.replace(/\\/g, '/')}/src/bootstrap.php';
+$pdo = Db::padrao();
+$n = Nucleo::montar($pdo);
+$id =(int) $pdo->query("SELECT id FROM clientes WHERE status = 'ativo' ORDER BY id LIMIT 1")->fetchColumn();
+$pdo->prepare("UPDATE clientes SET entregaveis = 'trafego_social' WHERE id = ?")->execute([$id]);
+echo json_encode($n->pesquisas->gerarDoMes('2026-12')[0]);
+`);
+  const seedP = spawnSync('php', [...EXT, seedPesquisa], { env, encoding: 'utf8' });
+  const PESQUISA = JSON.parse(seedP.stdout.trim().split('\n').pop() || 'null');
+  assert.ok(PESQUISA && PESQUISA.token, 'link da pesquisa gerado: ' + seedP.stdout + seedP.stderr);
   const php = spawn('php', [...EXT, '-S', `127.0.0.1:${PORTA}`, '-t', path.join(RAIZ, 'public'), path.join(RAIZ, 'public', 'router.php')], { env, stdio: 'ignore' });
   const edge = spawn(EDGE, [...EXTRA_NAV, '--headless=new', '--remote-debugging-port=9362', '--window-size=1440,900', '--user-data-dir=' + path.join(dados, 'edge'), 'about:blank'], { stdio: 'ignore' });
   let ws;
@@ -562,6 +575,20 @@ echo json_encode(['verde' => (int) $c[0]['id'], 'vermelho' => (int) $c[1]['id'],
     assert.equal(await ev('document.documentElement.dataset.tema'), 'claro', 'o tema claro foi lembrado');
     await clicar('.menu [data-theme-toggle]');
     assert.equal(await ev('document.documentElement.dataset.tema'), 'escuro');
+
+    // ---- pesquisa de satisfação do social (página pública, 375x812, sem JS, CSP sem erros)
+    await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
+    await ir(`/pesquisa/${PESQUISA.token}`);
+    assert.equal(await n('input[name=nota]'), 11, 'pesquisa: 11 botões de nota');
+    assert.ok(await ev('document.documentElement.scrollWidth <= window.innerWidth + 1'), 'pesquisa sem rolagem horizontal no celular');
+    await shot('16-pesquisa-celular.png');
+    await clicar('input[name=nota][value="8"]');
+    await ev("(() => { const t = document.querySelector('textarea[name=falta]'); t.value = 'Mais fotos reais do espaço'; })()");
+    await clicar('form button[type=submit]');
+    assert.ok(await esperar("document.body.textContent.includes('Obrigado! Sua resposta já chegou para a equipe.')"), 'pesquisa: agradecimento depois de enviar');
+    await shot('17-pesquisa-obrigado.png');
+    await ir(`/pesquisa/${PESQUISA.token}`);
+    assert.equal(await n('input[name=nota]'), 0, 'link respondido não mostra o formulário de novo');
 
     // ---- celular
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 2, mobile: true });

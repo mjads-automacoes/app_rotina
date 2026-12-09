@@ -61,6 +61,9 @@ $scriptsDaPagina = $ativo === 'sites' ? ['sites.js'] : $scriptsDaPagina; // Este
   <title><?= e($app) ?></title>
   <script src="<?= e(asset('theme.js')) ?>"></script>
   <link rel="stylesheet" href="<?= e(asset('app.css')) ?>">
+<?php if ($ativo === 'pesquisa'): ?>
+  <link rel="stylesheet" href="<?= e(asset('pesquisa.css')) ?>">
+<?php endif; ?>
 </head>
 <body class="<?= $embutido ? 'embutido' : ($usuario !== null ? 'com-menu' : 'sem-menu') ?>" data-csrf="<?= e((string) $r->sessao->d['csrf']) ?>">
 <?php if ($usuario !== null && !$embutido): ?>

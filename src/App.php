@@ -55,6 +55,11 @@ final class App
             return $this->mcp($r);
         }
 
+        // Pesquisa de satisfacao do social: o token de 32 hex no link e a credencial; sem login e sem CSRF de sessao
+        if (str_starts_with($caminho, '/pesquisa/')) {
+            return $this->pesquisaPublica($r, substr($caminho, strlen('/pesquisa/')));
+        }
+
         if ($r->metodo === 'POST' && !$this->csrfOk($r)) {
             return $api ? Response::json(['ok' => false, 'message' => 'Sessão expirada. Recarregue a página.'], 403)
                 : $this->erro($r, 403, 'Sessão expirada', 'Recarregue a página e tente de novo.');
@@ -129,6 +134,46 @@ final class App
         } catch (RuntimeException $e) {
             return $api ? Response::json(['ok' => false, 'message' => $e->getMessage()], 404) : $this->erro($r, 404, 'Não encontrado', $e->getMessage(), $u);
         }
+    }
+
+    /** Formulario publico da pesquisa de satisfacao (GET mostra, POST grava). Token invalido = 404 neutro, sem nome de cliente. */
+    private function pesquisaPublica(Request $r, string $token): Response
+    {
+        $naoValido = fn (): Response => $this->tela($r, null, 'pesquisa-erro', ['titulo' => 'Link inválido', 'msg' => 'Este link não é válido. Peça um novo para a equipe da MJ ADS.'], 404);
+        $cabecalhos = ['X-Robots-Tag' => 'noindex', 'Referrer-Policy' => 'no-referrer'];
+        $pesquisa = preg_match('/^[a-f0-9]{32}$/', $token) === 1 ? $this->n->pesquisas->porToken($token) : null;
+
+        if ($pesquisa === null || !in_array($r->metodo, ['GET', 'POST'], true)) {
+            $resp = $naoValido();
+            $resp->headers += $cabecalhos;
+
+            return $resp;
+        }
+
+        $erro = '';
+        $nota = '';
+        $falta = '';
+
+        if ($r->metodo === 'POST' && !$pesquisa['respondida']) {
+            $nota = (string) ($r->post['nota'] ?? '');
+            $falta = (string) ($r->post['falta'] ?? '');
+
+            try {
+                if (preg_match('/^(10|[0-9])$/', $nota) !== 1) {
+                    throw new InvalidArgumentException('Escolha uma nota de 0 a 10.');
+                }
+
+                $this->n->pesquisas->responder($token, (int) $nota, $falta);
+                $pesquisa['respondida'] = true;
+            } catch (InvalidArgumentException $e) {
+                $erro = $e->getMessage();
+            }
+        }
+
+        $resp = $this->tela($r, null, 'pesquisa', ['pesquisa' => $pesquisa, 'erro' => $erro, 'nota' => $nota, 'falta' => $falta], $erro !== '' ? 422 : 200);
+        $resp->headers += $cabecalhos;
+
+        return $resp;
     }
 
     /** Endereco MCP (JSON-RPC por HTTP). Resposta em JSON; GET nao abre fluxo (405). */
