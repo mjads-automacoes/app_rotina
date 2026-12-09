@@ -23,6 +23,7 @@ final class Nucleo
     public PesquisasSocial $pesquisas; // Pesquisa de satisfação do social media
     public Semana $semana; // Minha semana
     public Metas $metas; // Metas dos gestores
+    public AgendaGoogle $agendaGoogle; // Google Agenda do videomaker
 
     private function __construct(public PDO $pdo)
     {
@@ -44,6 +45,11 @@ final class Nucleo
         $this->pesquisas = new PesquisasSocial($pdo); // Pesquisa de satisfação do social media
         $this->semana = new Semana($pdo, $this->clientes); // Minha semana
         $this->metas = new Metas($pdo, $this->rotina, $this->clientes); // Metas dos gestores
+        $this->agendaGoogle = new AgendaGoogle($pdo, $this->importacao, $this->gravacoes, [
+            'client_id' => (string) rotina_config('google_client_id'),
+            'client_secret' => (string) rotina_config('google_client_secret'),
+            'url_publica' => (string) rotina_config('url_publica'),
+        ]);
         $this->mcp = new Mcp($pdo, $this->pedidos, $this->clientes, $this->importacao, $this->esteira, $this->analise, $this->gravacoes, $this->sites, $this->pesquisas, $this->semana); // Gravações e Sites: o Mcp recebe as classes
     }
 

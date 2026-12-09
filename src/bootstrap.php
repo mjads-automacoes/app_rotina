@@ -21,6 +21,7 @@ require_once __DIR__ . '/Gravacoes.php'; // Gravações com o videomaker
 require_once __DIR__ . '/PesquisasSocial.php'; // Pesquisa de satisfação do social media
 require_once __DIR__ . '/Semana.php'; // Minha semana
 require_once __DIR__ . '/Metas.php'; // Metas dos gestores
+require_once __DIR__ . '/AgendaGoogle.php'; // Google Agenda do videomaker
 require_once __DIR__ . '/Nucleo.php';
 require_once __DIR__ . '/Demo.php';
 require_once __DIR__ . '/App.php';

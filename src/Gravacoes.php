@@ -374,6 +374,14 @@ final class Gravacoes
         return $ids !== [] && (int) ($actor['id'] ?? 0) === min($ids);
     }
 
+    /** Id do videomaker (null se ninguém tem a aba Esteira · Video Maker). */
+    public function idDoVideomaker(): ?int
+    {
+        $ids = array_map('intval', array_column($this->esteira->pessoas('video'), 'id'));
+
+        return $ids === [] ? null : min($ids);
+    }
+
     /** Nome do videomaker que recebe os pedidos ('' se ninguém tem a aba Esteira · Video Maker). */
     public function nomeDoVideomaker(): string
     {

@@ -13,6 +13,10 @@ return [
     'cookie_secure' => in_array(strtolower((string) getenv('ROTINA_COOKIE_SECURE')), ['1', 'true', 'yes'], true),
     // tamanho minimo da senha. Padrao 1 (pedido do dono, fase de testes). ANTES DE PUBLICAR: ROTINA_SENHA_MIN=8 e troque as senhas.
     'senha_min' => max(1, (int) (getenv('ROTINA_SENHA_MIN') ?: 1)),
+    // Google Agenda do videomaker (OAuth)
+    'google_client_id' => getenv('ROTINA_GOOGLE_CLIENT_ID') ?: '',
+    'google_client_secret' => getenv('ROTINA_GOOGLE_CLIENT_SECRET') ?: '',
+    'url_publica' => rtrim(getenv('ROTINA_URL_PUBLICA') ?: 'https://rotina.whatsredirect.pro', '/'),
     'max_tentativas_login' => 5,
     'janela_bloqueio_min' => 15,
 ];

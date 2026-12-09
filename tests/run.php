@@ -27,7 +27,7 @@ foreach ($arquivos as $arquivo) {
     }
 
     echo '== ' . basename($arquivo) . PHP_EOL;
-    require $arquivo;
+    require_once $arquivo;
 }
 
 exit(t_resumo());
