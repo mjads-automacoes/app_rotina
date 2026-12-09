@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 39; // Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
+    public const VERSAO = 40; // Pesquisa de satisfação do social: v40; Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
 
     public static function open(string $caminho): PDO
     {
@@ -210,6 +210,11 @@ final class Db
                 self::v39($pdo);
             }
 
+            // Pesquisa de satisfação do social media (09/12/2026)
+            if ($atual < 40) {
+                self::v40($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -225,6 +230,27 @@ final class Db
      * Gravações v38 (09/12/2026): pedidos de gravação com o videomaker (pedido do gestor, confirmação ou recusa do videomaker,
      * evento no Google Agenda e roteiro). Um turno ativo (aguardando ou confirmada) por videomaker, garantido pelo índice único.
      */
+    /**
+     * Pesquisa de satisfação v40 (09/12/2026): uma pesquisa por cliente de social por mês, respondida pelo link público (token).
+     * A resposta fica pendente até o escritório tratar e gravar o resumo.
+     */
+    private static function v40(PDO $pdo): void
+    {
+        $pdo->exec('CREATE TABLE IF NOT EXISTS pesquisas_social (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+            mes TEXT NOT NULL,
+            token TEXT NOT NULL UNIQUE,
+            criada_em TEXT NOT NULL,
+            respondida_em TEXT,
+            nota INTEGER,
+            falta_para_10 TEXT,
+            tratada_em TEXT,
+            resumo TEXT,
+            UNIQUE(cliente_id, mes)
+        )');
+    }
+
     /** v39 (09/12/2026, site automático): prazo, pausa e dados (JSON) nos cartões da Esteira de Sites; aba Sites para quem tem a Rotina. */
     private static function v39(PDO $pdo): void
     {

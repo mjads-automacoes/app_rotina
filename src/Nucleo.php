@@ -20,6 +20,7 @@ final class Nucleo
     public Sites $sites; // Esteira de Sites
     public Analise $analise; // Análise do dia
     public Gravacoes $gravacoes; // Gravações com o videomaker
+    public PesquisasSocial $pesquisas; // Pesquisa de satisfação do social media
 
     private function __construct(public PDO $pdo)
     {
@@ -38,6 +39,7 @@ final class Nucleo
         $this->onboarding = new Onboarding($pdo, $this->tarefas, $this->clientes, $this->esteira, $this->sites);
         $this->analise = new Analise($pdo); // Análise do dia
         $this->gravacoes = new Gravacoes($pdo, $this->esteira); // Gravações com o videomaker
+        $this->pesquisas = new PesquisasSocial($pdo); // Pesquisa de satisfação do social media
         $this->mcp = new Mcp($pdo, $this->pedidos, $this->clientes, $this->importacao, $this->esteira, $this->analise, $this->gravacoes, $this->sites); // Gravações e Sites: o Mcp recebe as classes
     }
 
