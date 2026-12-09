@@ -14,7 +14,7 @@ final class Onboarding
 {
     public const TAREFAS = ['acessos' => 'RESOLVER ACESSOS', 'kickoff' => 'PREPARAR KICKOFF', 'criativo' => 'SOLICITAR CRIATIVO', 'analisar' => 'ANALISAR CLIENTE', 'site' => 'SOLICITAR SITE'];
 
-    public function __construct(private PDO $pdo, private Tarefas $tarefas, private Clientes $clientes, private ?Esteira $esteira = null)
+    public function __construct(private PDO $pdo, private Tarefas $tarefas, private Clientes $clientes, private ?Esteira $esteira = null, private ?Sites $sites = null)
     {
     }
 
@@ -154,6 +154,11 @@ final class Onboarding
         // "Completo" ou com "Social Media": entra na Esteira de Social Media, em Re-Branding (cliente novo)
         if ($cam['social'] && $this->esteira !== null) {
             $this->esteira->adicionar('social', $clienteId, true);
+        }
+
+        // com LP: entra na Esteira de Sites em "Na fila", com prazo de 7 dias (site automático, 09/12/2026)
+        if ($cam['lp'] && $this->sites !== null) {
+            $this->sites->adicionar($clienteId, true, $agora);
         }
 
         // com "Video Maker": entra na Esteira de Video Maker e o Agente Diretor avisa o grupo

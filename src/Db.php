@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 38; // Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
+    public const VERSAO = 39; // Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
 
     public static function open(string $caminho): PDO
     {
@@ -205,6 +205,11 @@ final class Db
                 self::v38($pdo);
             }
 
+            // Esteira de Sites (site automático, 09/12/2026)
+            if ($atual < 39) {
+                self::v39($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -220,6 +225,24 @@ final class Db
      * Gravações v38 (09/12/2026): pedidos de gravação com o videomaker (pedido do gestor, confirmação ou recusa do videomaker,
      * evento no Google Agenda e roteiro). Um turno ativo (aguardando ou confirmada) por videomaker, garantido pelo índice único.
      */
+    /** v39 (09/12/2026, site automático): prazo, pausa e dados (JSON) nos cartões da Esteira de Sites; aba Sites para quem tem a Rotina. */
+    private static function v39(PDO $pdo): void
+    {
+        $cols = array_column($pdo->query('PRAGMA table_info(esteira)')->fetchAll(), 'name');
+        foreach (['prazo' => 'TEXT', 'pausado_desde' => 'TEXT', 'dias_pausados' => 'INTEGER NOT NULL DEFAULT 0', 'extra' => "TEXT NOT NULL DEFAULT '{}'"] as $c => $tipo) {
+            if (!in_array($c, $cols, true)) {
+                $pdo->exec("ALTER TABLE esteira ADD COLUMN $c $tipo");
+            }
+        }
+        $st = $pdo->prepare('UPDATE usuarios SET abas = ? WHERE id = ?');
+        foreach ($pdo->query("SELECT id, abas FROM usuarios WHERE abas IS NOT NULL AND abas != ''")->fetchAll() as $u) {
+            $abas = explode(',', (string) $u['abas']);
+            if (in_array('rotina', $abas, true) && !in_array('sites', $abas, true)) {
+                $st->execute([implode(',', [...$abas, 'sites']), $u['id']]);
+            }
+        }
+    }
+
     private static function v38(PDO $pdo): void
     {
         $pdo->exec("CREATE TABLE IF NOT EXISTS gravacoes (

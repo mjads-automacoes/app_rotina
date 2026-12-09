@@ -12,6 +12,7 @@ require_once __DIR__ . '/Rotina.php';
 require_once __DIR__ . '/Importacao.php';
 require_once __DIR__ . '/Pedidos.php';
 require_once __DIR__ . '/Esteira.php';
+require_once __DIR__ . '/Sites.php'; // Esteira de Sites
 require_once __DIR__ . '/Onboarding.php';
 require_once __DIR__ . '/Mcp.php';
 require_once __DIR__ . '/Plataformas.php';

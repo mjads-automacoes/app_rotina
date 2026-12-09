@@ -90,6 +90,7 @@ final class App
             $this->n->automacoes->tickSeNecessario($this->agora());
             $this->n->esteira->novoCiclo($this->agora());
             $this->n->esteira->lembretes($this->agora());
+            $this->n->sites->sincronizar($this->agora()); // Esteira de Sites: clientes com LP entram em "Confirmar"; fora do plano vão para "Não fazer"
             Clientes::resetAcompanhamento($this->n->pdo, $this->agora());
         } catch (Throwable $e) {
             error_log('[rotina] tick falhou: ' . $e->getMessage());
