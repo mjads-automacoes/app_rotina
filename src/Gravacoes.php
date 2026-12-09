@@ -315,6 +315,39 @@ final class Gravacoes
         return $linha === false ? null : self::formatar($linha);
     }
 
+    /** Clientes que a pessoa pode escolher no pedido (com o endereço, que preenche o local): gestor, os dele; administrador, todos. Sem churn e inativos. */
+    public function clientesDoUsuario(array $actor): array
+    {
+        $sql = "SELECT id, nome, endereco FROM clientes WHERE status NOT IN ('churn', 'inativo')";
+        $args = [];
+
+        if (($actor['papel'] ?? '') !== 'admin') {
+            $sql .= ' AND gestor_id = ?';
+            $args[] = (int) ($actor['id'] ?? 0);
+        }
+
+        $st = $this->pdo->prepare($sql . ' ORDER BY nome COLLATE NOCASE, id');
+        $st->execute($args);
+
+        return array_map(static fn (array $c): array => ['id' => (int) $c['id'], 'nome' => (string) $c['nome'], 'endereco' => (string) ($c['endereco'] ?? '')], $st->fetchAll());
+    }
+
+    /** A pessoa é o videomaker que recebe os pedidos (a mesma regra de quem recebe o aviso)? */
+    public function ehVideomaker(array $actor): bool
+    {
+        $ids = array_map('intval', array_column($this->esteira->pessoas('video'), 'id'));
+
+        return $ids !== [] && (int) ($actor['id'] ?? 0) === min($ids);
+    }
+
+    /** Nome do videomaker que recebe os pedidos ('' se ninguém tem a aba Esteira · Video Maker). */
+    public function nomeDoVideomaker(): string
+    {
+        $ids = array_map('intval', array_column($this->esteira->pessoas('video'), 'id'));
+
+        return $ids === [] ? '' : (string) $this->usuario(min($ids))['nome'];
+    }
+
     /** O que o computador do escritório precisa fazer: eventos do Google a criar/apagar e roteiros a escrever. */
     public function pendenciasEscritorio(): array
     {

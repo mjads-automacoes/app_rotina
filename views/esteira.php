@@ -8,7 +8,7 @@ $titulo = 'Esteira';
 $tipos ??= [$tipo];
 $diaHoje = (int) $hoje->format('N') <= 5 ? Rotina::DIAS[(int) $hoje->format('N') - 1] : '';
 ?>
-<section id="esteira" data-tipo="<?= e($tipo) ?>" data-papel="<?= e((string) $usuario['papel']) ?>" data-eu="<?= (int) $usuario['id'] ?>" data-hoje="<?= e($diaHoje) ?>">
+<section id="esteira" data-tipo="<?= e($tipo) ?>" data-papel="<?= e((string) $usuario['papel']) ?>" data-eu="<?= (int) $usuario['id'] ?>" data-hoje="<?= e($diaHoje) ?>" data-gravacoes="<?= in_array('gravacoes', Auth::abasDe($usuario), true) ? '1' : '0' ?>">
   <header class="pagina-topo">
     <div>
       <div class="titulo-abas">

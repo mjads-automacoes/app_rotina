@@ -15,6 +15,8 @@ $menu = [
         'agentes' => ['/agentes', 'Agentes', 'robo'],
         // Esteira (02/12/2026): Social Media e Video Maker numa aba so
         'esteira' => ['/esteira', 'Esteira', 'lapis'],
+        // Gravações com o videomaker (09/12/2026): grade de turnos, pedido do gestor e confirmação do Saulo
+        'gravacoes' => ['/gravacoes', 'Gravações', 'video'],
     ],
     'Sistema' => [
         'automacoes' => ['/automacoes', 'Automações', 'automacoes'],
@@ -45,6 +47,7 @@ if ($usuario !== null) {
 $ativoMenu = $ativo === 'cliente' ? 'clientes' : (str_starts_with((string) $ativo, 'agentes') ? 'agentes' : $ativo);
 $scriptsDaPagina = ['onboarding' => ['onboarding.js'], 'esteira' => ['esteira.js'], 'rotina' => ['rotina.js', 'tarefas.js'], 'automacoes' => ['automacoes.js'], 'clientes' => ['clientes.js'], 'cliente' => ['entregaveis.js', 'ficha-plataformas.js'], 'agentes-novo' => ['agentes.js']][$ativo] ?? [];
 $scriptsDaPagina = $ativo === 'analise' ? ['analise.js'] : $scriptsDaPagina; // Análise do dia
+$scriptsDaPagina = $ativo === 'gravacoes' ? ['gravacoes.js'] : $scriptsDaPagina; // Gravações
 ?><!doctype html>
 <html lang="pt-BR" data-tema="escuro">
 <head>

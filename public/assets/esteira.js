@@ -15,6 +15,8 @@
   const state = { cartoes: [], colunas: [], pessoas: [], arrastando: null, dia: raiz.dataset.hoje || "segunda" };
   const ui = { quadro: $("esteiraQuadro"), hoje: $("esteiraHoje"), pessoa: $("esteiraPessoa"), gaveta: $("gaveta"), fundo: $("gavetaFundo") };
   const url = "/api/esteira/" + tipo;
+  // Gravações (09/12/2026): no Video Maker, quem tem a aba Gravações vê "Marcar gravação" no cartão do cliente
+  const comGravar = tipo === "video" && raiz.dataset.gravacoes === "1";
 
   async function carregar() {
     try {
@@ -28,7 +30,8 @@
 
   function cartao(c) {
     const col = state.colunas.find((x) => x.id === c.coluna) || {};
-    return el("button", { type: "button", class: "cartao cliente-card esteira-card" + (c.dia === raiz.dataset.hoje ? " is-hoje" : ""), draggable: "true", "data-id": c.id, "data-coluna": c.coluna }, [
+    // Gravações: com o botão dentro, o cartão vira um div com papel de botão (botão dentro de botão não vale em HTML)
+    return el(comGravar ? "div" : "button", { type: comGravar ? false : "button", role: comGravar ? "button" : false, tabindex: comGravar ? "0" : false, class: "cartao cliente-card esteira-card" + (c.dia === raiz.dataset.hoje ? " is-hoje" : ""), draggable: "true", "data-id": c.id, "data-coluna": c.coluna }, [
       el("strong", { class: "cliente-nome", text: c.cliente_nome }),
       el("span", { class: "esteira-linha" }, [
         c.rebranding ? el("span", { class: "esteira-selo is-rebranding", text: "Re-Branding" }) : null,
@@ -37,6 +40,7 @@
         c.proxima_data ? el("span", { class: "esteira-selo", title: "Próxima gravação", text: "🎬 " + c.proxima_data.slice(8, 10) + "/" + c.proxima_data.slice(5, 7) }) : null,
       ]),
       el("span", { class: "muted esteira-resp", text: c.responsavel_nome || "Sem responsável" }),
+      comGravar ? el("a", { class: "btn btn-contorno btn-mini esteira-gravar", href: "/gravacoes?cliente=" + c.cliente_id, draggable: "false", text: "Marcar gravação" }) : null,
     ]);
   }
 
@@ -148,8 +152,14 @@
     ui.fundo.hidden = false;
   }
   raiz.addEventListener("click", (ev) => {
+    if (ev.target.closest(".esteira-gravar")) return; // Gravações: o botão leva para /gravacoes, não abre a gaveta
     const alvo = ev.target.closest(".esteira-card, .esteira-hoje-item");
     if (alvo) abrir(parseInt(alvo.dataset.id, 10));
+  });
+  // Gravações: o cartão em div abre a gaveta também pelo teclado
+  raiz.addEventListener("keydown", (ev) => {
+    const c = ev.target.closest("div.esteira-card");
+    if (c && ev.target === c && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); abrir(parseInt(c.dataset.id, 10)); }
   });
 
   // ---- colunas editaveis (so Video Maker, admin): nome, cor, ordem, criar e excluir

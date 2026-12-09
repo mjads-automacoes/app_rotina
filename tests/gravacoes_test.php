@@ -309,3 +309,88 @@ t('gravacoes: relógio em UTC usa o dia de São Paulo; data ISO estrita', functi
         lanca(fn () => $n->gravacoes->publicarAgenda([gravacoes_ocupado($ruim, '2026-11-10T15:00:00Z')], $agora), 'ISO-8601');
     }
 });
+
+// ---- aba Gravações (tela + API), 09/12/2026
+/** App com o relógio em segunda 09/11/2026 10:00 (São Paulo) e sessões de admin, Ana, Beto e Saulo (videomaker, aba gravacoes liberada). */
+function gravacoes_http(): array
+{
+    $pdo = banco_teste();
+    $app = new App($pdo, static fn (): DateTimeImmutable => new DateTimeImmutable('2026-11-09 10:00', new DateTimeZone('America/Sao_Paulo')));
+    $n = Nucleo::montar($pdo);
+    $admin = $n->auth->buscar($n->auth->criar('Admin', 'admin@exemplo.com', 'senhaforte1', 'admin'));
+    $ana = $n->auth->buscar($n->auth->criar('Ana', 'ana@exemplo.com', 'senhaforte1', 'gestor'));
+    $beto = $n->auth->buscar($n->auth->criar('Beto', 'beto@exemplo.com', 'senhaforte1', 'gestor'));
+    $saulo = $n->auth->buscar($n->auth->criar('Saulo', 'saulo@exemplo.com', 'senhaforte1', 'gestor'));
+    $n->auth->definirAbas((int) $saulo['id'], ['video_maker', 'gravacoes']);
+    $ids = [
+        'bill' => $n->clientes->criar($ana, ['nome' => 'BILL BORRACHA', 'dias' => ['segunda'], 'turno' => 'manha', 'endereco' => 'Rua das Flores, 10']),
+        'db' => $n->clientes->criar($beto, ['nome' => 'DB CAMARÕES', 'dias' => ['terca'], 'turno' => 'manha']),
+        'fora' => $n->clientes->criar($ana, ['nome' => 'CLIENTE PERDIDO', 'dias' => ['terca'], 'turno' => 'manha', 'status' => 'churn']),
+    ];
+    $sessoes = [];
+
+    foreach (['admin' => 'admin@exemplo.com', 'ana' => 'ana@exemplo.com', 'beto' => 'beto@exemplo.com', 'saulo' => 'saulo@exemplo.com'] as $quem => $email) {
+        $s = new Sessao();
+        $app->handle(new Request('GET', '/login', [], [], [], '10.0.0.1', $s));
+        $app->handle(new Request('POST', '/login', [], ['csrf' => (string) $s->d['csrf'], 'email' => $email, 'senha' => 'senhaforte1'], [], '10.0.0.1', $s));
+        $sessoes[$quem] = $s;
+    }
+
+    return [$app, $n, $sessoes, $ids, ['ana' => $ana, 'beto' => $beto]];
+}
+
+function gravacoes_req(App $app, Sessao $s, string $metodo, string $caminho, array $dados = []): array
+{
+    $r = $app->handle(new Request($metodo, $caminho, $metodo === 'GET' ? $dados : [], $metodo === 'POST' ? $dados : [], ['X-CSRF-Token' => (string) $s->d['csrf']], '10.0.0.1', $s));
+
+    return ['status' => $r->status, 'body' => $r->body] + (json_decode($r->body, true) ?: []);
+}
+
+t('gravacoes http: a aba só abre para quem tem; confirmar por quem não é o videomaker dá 403', function (): void {
+    [$app, $n, $s, $ids, $u] = gravacoes_http();
+    eq(403, gravacoes_req($app, $s['ana'], 'GET', '/gravacoes')['status'], 'gestor sem a aba');
+    eq(403, gravacoes_req($app, $s['ana'], 'GET', '/api/gravacoes/turnos')['status'], 'API também bloqueada');
+    eq(403, gravacoes_req($app, $s['ana'], 'POST', '/api/gravacoes', gravacoes_pedido($ids['bill']))['status']);
+    $n->auth->definirAbas((int) $u['ana']['id'], ['rotina', 'gravacoes']);
+    $ana = gravacoes_req($app, $s['ana'], 'GET', '/gravacoes');
+    eq(200, $ana['status'], 'com a aba liberada');
+    ok(str_contains($ana['body'], 'id="gravacoes"') && str_contains($ana['body'], 'gravacoes.js') && str_contains($ana['body'], 'href="/gravacoes"'), 'tela, script e menu');
+    eq(200, gravacoes_req($app, $s['admin'], 'GET', '/gravacoes')['status'], 'admin abre a aba');
+    $g = gravacoes_req($app, $s['ana'], 'POST', '/api/gravacoes', gravacoes_pedido($ids['bill']));
+    eq([200, 'aguardando'], [$g['status'], $g['gravacao']['estado'] ?? null], 'Ana pede');
+    eq(403, gravacoes_req($app, $s['ana'], 'POST', '/api/gravacoes/' . $g['gravacao']['id'] . '/confirmar')['status'], 'Ana não é o videomaker');
+    eq(200, gravacoes_req($app, $s['saulo'], 'GET', '/gravacoes')['status'], 'Saulo tem a aba');
+    $r = gravacoes_req($app, $s['saulo'], 'POST', '/api/gravacoes/' . $g['gravacao']['id'] . '/confirmar');
+    eq([200, 'confirmada'], [$r['status'], $r['gravacao']['estado'] ?? null]);
+});
+
+t('gravacoes http: API de turnos, clientes por papel, pedir, recusar com motivo e cancelar', function (): void {
+    [$app, $n, $s, $ids, $u] = gravacoes_http();
+    $n->auth->definirAbas((int) $u['ana']['id'], ['gravacoes']);
+    $n->auth->definirAbas((int) $u['beto']['id'], ['gravacoes']);
+    $t = gravacoes_req($app, $s['ana'], 'GET', '/api/gravacoes/turnos');
+    eq(200, $t['status']);
+    eq(30, count($t['turnos']), 'janela de 3 semanas');
+    eq(true, $t['agenda_desatualizada']);
+    eq(['BILL BORRACHA'], array_column($t['clientes'], 'nome'), 'gestor: só os dele, sem churn');
+    eq('Rua das Flores, 10', $t['clientes'][0]['endereco'], 'endereço para preencher o local');
+    eq(false, $t['sou_videomaker']);
+    eq(true, gravacoes_req($app, $s['saulo'], 'GET', '/api/gravacoes/turnos')['sou_videomaker']);
+    eq(['BILL BORRACHA', 'DB CAMARÕES'], array_column(gravacoes_req($app, $s['admin'], 'GET', '/api/gravacoes/turnos')['clientes'], 'nome'), 'admin: todos os ativos');
+    eq(403, gravacoes_req($app, $s['beto'], 'POST', '/api/gravacoes', gravacoes_pedido($ids['bill']))['status'], 'cliente de outro gestor');
+    $r = gravacoes_req($app, $s['ana'], 'POST', '/api/gravacoes', gravacoes_pedido($ids['bill'], '2026-11-10', 'manha', ['roteiro_link' => '', 'roteiro_escritorio' => '1']));
+    eq([200, 'a_fazer'], [$r['status'], $r['gravacao']['roteiro_estado'] ?? null], 'escritório faz o roteiro');
+    $id = $r['gravacao']['id'];
+    eq(422, gravacoes_req($app, $s['ana'], 'POST', '/api/gravacoes', gravacoes_pedido($ids['bill']))['status'], 'turno já pedido');
+    eq(422, gravacoes_req($app, $s['ana'], 'POST', '/api/gravacoes', gravacoes_pedido($ids['bill'], '2026-11-11', 'tarde', ['roteiro_link' => '']))['status'], 'sem roteiro');
+    $lista = gravacoes_req($app, $s['ana'], 'GET', '/api/gravacoes', ['estado' => 'aguardando', 'cliente_id' => (string) $ids['bill']]);
+    eq([200, [$id]], [$lista['status'], array_column($lista['gravacoes'], 'id')]);
+    eq(422, gravacoes_req($app, $s['saulo'], 'POST', '/api/gravacoes/' . $id . '/recusar')['status'], 'recusar exige motivo');
+    eq('recusada', gravacoes_req($app, $s['saulo'], 'POST', '/api/gravacoes/' . $id . '/recusar', ['motivo' => 'Viagem'])['gravacao']['estado']);
+    $outra = gravacoes_req($app, $s['ana'], 'POST', '/api/gravacoes', gravacoes_pedido($ids['bill'], '2026-11-12'))['gravacao']['id'];
+    eq(403, gravacoes_req($app, $s['beto'], 'POST', '/api/gravacoes/' . $outra . '/cancelar', ['motivo' => 'x'])['status'], 'só quem pediu cancela');
+    eq(422, gravacoes_req($app, $s['ana'], 'POST', '/api/gravacoes/' . $outra . '/cancelar')['status'], 'cancelar exige motivo');
+    eq('cancelada', gravacoes_req($app, $s['ana'], 'POST', '/api/gravacoes/' . $outra . '/cancelar', ['motivo' => 'Mudou'])['gravacao']['estado']);
+    eq(404, gravacoes_req($app, $s['saulo'], 'POST', '/api/gravacoes/99999/confirmar')['status']);
+    eq(403, $app->handle(new Request('POST', '/api/gravacoes', [], gravacoes_pedido($ids['bill'], '2026-11-13'), [], '10.0.0.1', $s['ana']))->status, 'POST sem CSRF');
+});

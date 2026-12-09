@@ -283,6 +283,11 @@ final class App
 
             return $this->tela($r, $u, 'analise', ['hoje' => $this->agora()->format('Y-m-d')]);
         }
+
+        // Gravações com o videomaker (09/12/2026): a tela é montada pelo gravacoes.js a partir de /api/gravacoes
+        if ($caminho === '/gravacoes' && $r->metodo === 'GET') {
+            return $this->tela($r, $u, 'gravacoes', ['hoje' => $this->agora()->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('Y-m-d')]);
+        }
         // Visao geral (pedido do dono 01/12/2026): quem ve e decidido pelas abas da Equipe
         if ($caminho === '/visao-geral' && $r->metodo === 'GET') {
             return $this->tela($r, $u, 'visao_geral', ['vg' => $this->n->rotina->visaoGeral($this->agora())]);
@@ -494,6 +499,7 @@ final class App
             str_starts_with($c, '/integracoes') || str_starts_with($c, '/importar') => 'integracoes',
             $c === '/equipe' || str_starts_with($c, '/equipe/') => 'equipe',
             $c === '/analise' || str_starts_with($c, '/api/analise') => 'analise', // Análise do dia
+            $c === '/gravacoes' || str_starts_with($c, '/api/gravacoes') => 'gravacoes', // Gravações com o videomaker
             default => null,
         };
     }
@@ -883,6 +889,25 @@ final class App
 
         if ($post && preg_match('#^/api/analise/orcamento/(\d+)$#', $caminho, $m)) {
             return $ok(['id' => $n->analise->confirmarOrcamento($u, (int) $m[1], array_intersect_key($p, array_flip(['valor', 'unidade', 'meta', 'google', 'meta_custo'])))]);
+        }
+
+        // ---- Gravações com o videomaker (09/12/2026): turnos, pedidos, confirmar/recusar e cancelar
+        if ($caminho === '/api/gravacoes/turnos' && $get) {
+            return $ok($n->gravacoes->turnosLivres($this->agora()) + ['clientes' => $n->gravacoes->clientesDoUsuario($u), 'sou_videomaker' => $n->gravacoes->ehVideomaker($u), 'videomaker' => $n->gravacoes->nomeDoVideomaker(), 'hoje' => $this->agora()->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('Y-m-d')]);
+        }
+
+        if ($caminho === '/api/gravacoes' && $get) {
+            return $ok(['gravacoes' => $n->gravacoes->listar($u, array_intersect_key($r->query, array_flip(['estado', 'cliente_id', 'de', 'ate'])))]);
+        }
+
+        if ($caminho === '/api/gravacoes' && $post) {
+            return $ok(['gravacao' => $n->gravacoes->pedir($u, $p, 'rotina', $this->agora())]);
+        }
+
+        if ($post && preg_match('#^/api/gravacoes/(\d+)/(confirmar|recusar|cancelar)$#', $caminho, $m)) {
+            $motivo = (string) ($p['motivo'] ?? '');
+
+            return $ok(['gravacao' => $m[2] === 'cancelar' ? $n->gravacoes->cancelar($u, (int) $m[1], $motivo, $this->agora()) : $n->gravacoes->responder($u, (int) $m[1], $m[2], $motivo, $this->agora())]);
         }
         if ($caminho === '/api/meta' && $get) {
             return $ok([
