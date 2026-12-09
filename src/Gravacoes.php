@@ -202,7 +202,7 @@ final class Gravacoes
 
         $confirmar = $acao === 'confirmar';
 
-        if ($confirmar && (string) $g['data'] < $agora->format('Y-m-d')) {
+        if ($confirmar && (string) $g['data'] < $agora->setTimezone(self::tz())->format('Y-m-d')) {
             throw new InvalidArgumentException('Essa data já passou.');
         }
 
@@ -255,7 +255,7 @@ final class Gravacoes
             throw new InvalidArgumentException('Informe o motivo do cancelamento.');
         }
 
-        if ((string) $g['data'] < $agora->format('Y-m-d')) {
+        if ((string) $g['data'] < $agora->setTimezone(self::tz())->format('Y-m-d')) {
             throw new InvalidArgumentException('Só dá para cancelar até a data da gravação.');
         }
 
@@ -473,7 +473,7 @@ final class Gravacoes
     /** Data e hora em ISO-8601 (ex.: 2026-11-10T11:30:00-03:00 ou ...Z); vazio ou texto relativo ("tomorrow") é recusado. */
     private static function dataIso(mixed $v, string $nome): DateTimeImmutable
     {
-        if (!is_string($v) || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/', $v)) {
+        if (!is_string($v) || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/', $v)) {
             throw new InvalidArgumentException('A data (' . $nome . ') precisa estar no formato ISO-8601.');
         }
 

@@ -297,3 +297,15 @@ t('gravacoes: não confirma data que já passou; id inválido não é gestor', f
     eq('aguardando', $n->gravacoes->obter($g['id'])['estado']);
     lanca(fn () => $n->gravacoes->pedir(['id' => 0, 'papel' => 'gestor', 'nome' => 'X'], gravacoes_pedido($ids['bill'], '2026-11-12'), 'rotina', $agora), 'gestor');
 });
+
+t('gravacoes: relógio em UTC usa o dia de São Paulo; data ISO estrita', function (): void {
+    [$n, , $ana, , $saulo, $ids, $agora] = gravacoes_cenario();
+    $g = $n->gravacoes->pedir($ana, gravacoes_pedido($ids['bill']), 'rotina', $agora);
+    // 11/11 01:00 UTC = 10/11 22:00 em São Paulo: a gravação de 10/11 ainda não passou
+    eq('confirmada', $n->gravacoes->responder($saulo, $g['id'], 'confirmar', '', new DateTimeImmutable('2026-11-11T01:00:00Z'))['estado']);
+    $utc = new DateTimeImmutable('2026-11-11T01:00:00Z');
+    eq('cancelada', $n->gravacoes->cancelar($ana, $g['id'], 'Mudou', $utc)['estado']);
+    foreach (['2026-11-10T14:30 tomorrow', '2026-11-10T14:30:00 +1 day'] as $ruim) {
+        lanca(fn () => $n->gravacoes->publicarAgenda([gravacoes_ocupado($ruim, '2026-11-10T15:00:00Z')], $agora), 'ISO-8601');
+    }
+});
