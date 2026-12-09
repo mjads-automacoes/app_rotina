@@ -17,7 +17,7 @@ final class Mcp
     public const ESCRITORIO = 'escritorio';
     public const GESTOR_TRAFEGO = 'gestor_trafego'; // Análise do dia
 
-    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre, private ?Esteira $esteira = null, private ?Analise $analise = null)
+    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre, private ?Esteira $esteira = null, private ?Analise $analise = null, private ?Gravacoes $gravacoes = null)
     {
     }
 
@@ -223,7 +223,7 @@ final class Mcp
                 'status' => ['type' => 'string', 'enum' => ['a_fazer', 'fazendo', 'para_aprovacao', 'concluido'], 'description' => 'Situação atual (padrão: a_fazer).'],
             ], 'required' => $geral ? ['agente', 'pedido'] : ['pedido']]];
 
-        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$esteira, ...$extras, ...$this->ferramentasAnalise($agente)];
+        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$esteira, ...$extras, ...$this->ferramentasAnalise($agente), ...$this->ferramentasGravacoes($agente)];
     }
 
     private function ferramentasPedidos(array $idPedido, bool $geral, array $agentes): array
@@ -287,6 +287,107 @@ final class Mcp
             ['name' => 'marcar_orcamento_lido', 'title' => 'Marcar orçamento como lido', 'description' => 'Depois de gravar o orçamento confirmado na ficha do cliente.',
                 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer']], 'required' => ['id']]],
         ];
+    }
+
+    // ---------- Gravações com o videomaker (09/12/2026) ----------
+
+    /** Só a chave geral (Diretor) vê estas ferramentas. O pedido fica aguardando o videomaker; nada vai para o cliente. */
+    private function ferramentasGravacoes(string $agente): array
+    {
+        if ($agente !== self::ESCRITORIO) {
+            return [];
+        }
+
+        $nada = ['type' => 'object', 'properties' => new stdClass()];
+        $id = ['type' => 'integer', 'description' => 'Id da gravação.'];
+        $txt = static fn (string $d): array => ['type' => 'string', 'description' => $d];
+        $aviso = ' O pedido fica aguardando o videomaker (Saulo) confirmar; nada vai para o cliente.';
+
+        return [
+            ['name' => 'turnos_livres_video', 'title' => 'Turnos livres do videomaker', 'description' => 'Turnos (manhã/tarde) de amanhã até 21 dias, segunda a sexta, livres ou ocupados (gravação ou agenda do Google), e se a agenda está desatualizada.',
+                'inputSchema' => $nada, 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'pedir_gravacao', 'title' => 'Pedir gravação', 'description' => 'Cria o pedido de gravação com o videomaker em nome de um gestor (pedido_por_nome).' . $aviso,
+                'inputSchema' => ['type' => 'object', 'properties' => [
+                    'cliente_id' => ['type' => 'integer', 'description' => 'Use buscar_cliente para achar o id.'], 'data' => $txt('AAAA-MM-DD'), 'turno' => ['type' => 'string', 'enum' => ['manha', 'tarde']],
+                    'roteiro_link' => $txt('Link do roteiro (Google Drive).'), 'roteiro_escritorio' => ['type' => 'boolean', 'description' => 'true = o escritório escreve o roteiro.'],
+                    'referencia_link' => $txt('Link de referência.'), 'local' => $txt('Local da gravação.'), 'observacao' => $txt('Observação.'),
+                    'pedido_por_nome' => $txt('Nome de quem pediu, como cadastrado na Rotina (gestor do cliente).'),
+                ], 'required' => ['cliente_id', 'data', 'turno', 'pedido_por_nome']]],
+            ['name' => 'listar_gravacoes', 'title' => 'Listar gravações', 'description' => 'Lista todas as gravações, com links e detalhes.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['estado' => $txt('aguardando, confirmada, recusada, cancelada ou feita.'), 'de' => $txt('AAAA-MM-DD'), 'ate' => $txt('AAAA-MM-DD')]], 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'responder_gravacao', 'title' => 'Responder gravação', 'description' => 'Confirma ou recusa em nome do videomaker. Só o videomaker pode responder.' . $aviso,
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => $id, 'acao' => ['type' => 'string', 'enum' => ['confirmar', 'recusar']], 'motivo' => $txt('Motivo (obrigatório ao recusar).'), 'quem_nome' => $txt('Nome de quem responde.')], 'required' => ['id', 'acao', 'quem_nome']]],
+            ['name' => 'cancelar_gravacao', 'title' => 'Cancelar gravação', 'description' => 'Cancela a gravação (avisa o videomaker no privado). Nada vai para o cliente.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => $id, 'motivo' => $txt('Motivo.'), 'quem_nome' => $txt('Nome de quem cancela.')], 'required' => ['id', 'motivo', 'quem_nome']], 'annotations' => ['destructiveHint' => true]],
+            ['name' => 'publicar_agenda_video', 'title' => 'Publicar agenda do Google do videomaker', 'description' => 'O computador publica os horários ocupados lidos do Google Agenda (substitui a leitura anterior). Lote com erro não grava nada.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['ocupados' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['inicio' => $txt('ISO-8601 com fuso.'), 'fim' => $txt('ISO-8601 com fuso.')], 'required' => ['inicio', 'fim']]], 'lido_em' => $txt('ISO-8601: quando a agenda foi lida.')], 'required' => ['ocupados', 'lido_em']]],
+            ['name' => 'pendencias_gravacao', 'title' => 'Pendências de gravação do escritório', 'description' => 'Eventos do Google a criar/apagar e roteiros que o escritório precisa escrever.',
+                'inputSchema' => $nada, 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'marcar_evento_gravacao', 'title' => 'Marcar evento do Google', 'description' => 'Depois de criar (estado criado, com evento_id) ou apagar (estado apagado) o evento no Google Agenda.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => $id, 'estado' => ['type' => 'string', 'enum' => ['criado', 'apagado']], 'evento_id' => $txt('Id do evento criado.')], 'required' => ['id', 'estado']]],
+            ['name' => 'anexar_roteiro_gravacao', 'title' => 'Anexar roteiro', 'description' => 'O escritório entrega o roteiro (link do Drive) de uma gravação que estava esperando por ele.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => $id, 'link' => $txt('Link do roteiro.')], 'required' => ['id', 'link']]],
+            ['name' => 'buscar_cliente', 'title' => 'Buscar cliente', 'description' => 'Acha clientes ativos pelo nome (trecho, sem acento e sem caixa): até 5, com id e gestor.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['nome' => $txt('Trecho do nome.')], 'required' => ['nome']], 'annotations' => ['readOnlyHint' => true]],
+        ];
+    }
+
+    /** Gravações: só a chave geral. */
+    private function soGravacoes(string $agente, callable $fn): array
+    {
+        if ($agente !== self::ESCRITORIO || $this->gravacoes === null) {
+            throw new InvalidArgumentException('Ferramenta só da chave geral do Escritório.');
+        }
+
+        return $fn($this->gravacoes);
+    }
+
+    private static function semAcentoGravacoes(string $s): string
+    {
+        return trim(strtr(mb_strtolower($s), ['á' => 'a', 'à' => 'a', 'ã' => 'a', 'â' => 'a', 'ä' => 'a', 'é' => 'e', 'è' => 'e', 'ê' => 'e', 'í' => 'i', 'ì' => 'i', 'ó' => 'o', 'ò' => 'o', 'õ' => 'o', 'ô' => 'o', 'ö' => 'o', 'ú' => 'u', 'ù' => 'u', 'ü' => 'u', 'ç' => 'c', 'ñ' => 'n']));
+    }
+
+    /** Usuário ativo da Rotina pelo nome (inteiro ou primeiro nome; minúsculas, sem acento): exatamente um, senão erro. */
+    private function pessoaPorNome(string $nome): array
+    {
+        $alvo = self::semAcentoGravacoes($nome);
+        $achados = [];
+
+        if ($alvo !== '') {
+            foreach ($this->pdo->query('SELECT id, nome, papel FROM usuarios WHERE ativo = 1')->fetchAll() as $u) {
+                $completo = self::semAcentoGravacoes((string) $u['nome']);
+
+                if ($completo === $alvo || explode(' ', $completo)[0] === $alvo) {
+                    $achados[] = $u;
+                }
+            }
+        }
+
+        if (count($achados) !== 1) {
+            throw new InvalidArgumentException('pessoa não encontrada na Rotina: ' . trim($nome));
+        }
+
+        return ['id' => (int) $achados[0]['id'], 'nome' => (string) $achados[0]['nome'], 'papel' => (string) $achados[0]['papel']];
+    }
+
+    /** Clientes que não estão desligados, por trecho do nome (sem acento e sem caixa): até 5. */
+    private function buscarCliente(string $nome): array
+    {
+        $alvo = self::semAcentoGravacoes($nome);
+        $r = [];
+        $st = $this->pdo->query("SELECT c.id, c.nome, u.nome AS gestor_nome FROM clientes c LEFT JOIN usuarios u ON u.id = c.gestor_id WHERE c.status != 'desligado' ORDER BY c.nome");
+
+        foreach ($st->fetchAll() as $c) {
+            if ($alvo === '' || str_contains(self::semAcentoGravacoes((string) $c['nome']), $alvo)) {
+                $r[] = ['id' => (int) $c['id'], 'nome' => (string) $c['nome'], 'gestor_nome' => $c['gestor_nome'] === null ? null : (string) $c['gestor_nome']];
+            }
+
+            if (count($r) === 5) {
+                break;
+            }
+        }
+
+        return $r;
     }
 
     /** Ferramentas da Análise do dia: só a chave gestor_trafego. */
@@ -369,6 +470,29 @@ final class Mcp
 
                     return ['ok' => true];
                 }),
+                // Gravações com o videomaker
+                'turnos_livres_video' => $this->soGravacoes($agente, fn (Gravacoes $g): array => $g->turnosLivres(new DateTimeImmutable('now', new DateTimeZone('America/Sao_Paulo')))),
+                'pedir_gravacao' => $this->soGravacoes($agente, fn (Gravacoes $g): array => $g->pedir($this->pessoaPorNome((string) ($args['pedido_por_nome'] ?? '')), $args, 'whatsapp')),
+                'listar_gravacoes' => $this->soGravacoes($agente, fn (Gravacoes $g): array => ['gravacoes' => $g->listar(['id' => 0, 'nome' => 'Escritório', 'papel' => 'admin'], array_intersect_key($args, array_flip(['estado', 'de', 'ate'])))]),
+                'responder_gravacao' => $this->soGravacoes($agente, fn (Gravacoes $g): array => $g->responder($this->pessoaPorNome((string) ($args['quem_nome'] ?? '')), (int) ($args['id'] ?? 0), (string) ($args['acao'] ?? ''), (string) ($args['motivo'] ?? ''))),
+                'cancelar_gravacao' => $this->soGravacoes($agente, fn (Gravacoes $g): array => $g->cancelar($this->pessoaPorNome((string) ($args['quem_nome'] ?? '')), (int) ($args['id'] ?? 0), (string) ($args['motivo'] ?? ''))),
+                'publicar_agenda_video' => $this->soGravacoes($agente, function (Gravacoes $g) use ($args): array {
+                    $lido = is_string($args['lido_em'] ?? null) ? date_create_immutable($args['lido_em']) : false;
+
+                    if ($lido === false || !is_array($args['ocupados'] ?? null)) {
+                        throw new InvalidArgumentException('Informe os horários ocupados e lido_em (ISO-8601).');
+                    }
+
+                    return ['ok' => true, 'total' => $g->publicarAgenda($args['ocupados'], $lido)];
+                }),
+                'pendencias_gravacao' => $this->soGravacoes($agente, fn (Gravacoes $g): array => $g->pendenciasEscritorio()),
+                'marcar_evento_gravacao' => $this->soGravacoes($agente, function (Gravacoes $g) use ($args): array {
+                    $g->marcarEvento((int) ($args['id'] ?? 0), (string) ($args['estado'] ?? ''), (string) ($args['evento_id'] ?? ''));
+
+                    return ['ok' => true];
+                }),
+                'anexar_roteiro_gravacao' => $this->soGravacoes($agente, fn (Gravacoes $g): array => $g->anexarRoteiro((int) ($args['id'] ?? 0), (string) ($args['link'] ?? ''))),
+                'buscar_cliente' => $this->soGravacoes($agente, fn (Gravacoes $g): array => ['clientes' => $this->buscarCliente((string) ($args['nome'] ?? ''))]),
                 'listar_avisos' => ['avisos' => $this->esteira?->avisos(empty($args['todos'])) ?? []],
                 'marcar_aviso_enviado' => ['ok' => (bool) $this->esteira?->marcarAvisoEnviado((int) ($args['id'] ?? 0)), 'id' => (int) ($args['id'] ?? 0)],
                 'listar_chaves' => ['chaves' => array_map(fn (array $c): array => $c + ['chave' => $c['ativa'] ? $this->lerChave($c['agente']) : null],
