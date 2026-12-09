@@ -342,29 +342,42 @@ final class Mcp
         return $fn($this->gravacoes);
     }
 
+    /** Minúsculas, sem acento (composto ou decomposto), sem espaços sobrando. */
     private static function semAcentoGravacoes(string $s): string
     {
-        return trim(strtr(mb_strtolower($s), ['á' => 'a', 'à' => 'a', 'ã' => 'a', 'â' => 'a', 'ä' => 'a', 'é' => 'e', 'è' => 'e', 'ê' => 'e', 'í' => 'i', 'ì' => 'i', 'ó' => 'o', 'ò' => 'o', 'õ' => 'o', 'ô' => 'o', 'ö' => 'o', 'ú' => 'u', 'ù' => 'u', 'ü' => 'u', 'ç' => 'c', 'ñ' => 'n']));
+        $s = (string) preg_replace('/\p{Mn}/u', '', strtr($s, ['á' => 'a', 'à' => 'a', 'ã' => 'a', 'â' => 'a', 'ä' => 'a', 'é' => 'e', 'è' => 'e', 'ê' => 'e', 'í' => 'i', 'ì' => 'i', 'ó' => 'o', 'ò' => 'o', 'õ' => 'o', 'ô' => 'o', 'ö' => 'o', 'ú' => 'u', 'ù' => 'u', 'ü' => 'u', 'ç' => 'c', 'ñ' => 'n',
+            'Á' => 'a', 'À' => 'a', 'Ã' => 'a', 'Â' => 'a', 'É' => 'e', 'Ê' => 'e', 'Í' => 'i', 'Ó' => 'o', 'Õ' => 'o', 'Ô' => 'o', 'Ú' => 'u', 'Ç' => 'c']));
+
+        return trim((string) preg_replace('/\s+/', ' ', mb_strtolower($s)));
     }
 
-    /** Usuário ativo da Rotina pelo nome (inteiro ou primeiro nome; minúsculas, sem acento): exatamente um, senão erro. */
+    /** Usuário ativo da Rotina pelo nome. Nome inteiro único vence; senão o primeiro nome precisa ser único. */
     private function pessoaPorNome(string $nome): array
     {
         $alvo = self::semAcentoGravacoes($nome);
-        $achados = [];
+        $inteiros = [];
+        $primeiros = [];
 
         if ($alvo !== '') {
             foreach ($this->pdo->query('SELECT id, nome, papel FROM usuarios WHERE ativo = 1')->fetchAll() as $u) {
                 $completo = self::semAcentoGravacoes((string) $u['nome']);
 
-                if ($completo === $alvo || explode(' ', $completo)[0] === $alvo) {
-                    $achados[] = $u;
+                if ($completo === $alvo) {
+                    $inteiros[] = $u;
+                } elseif (explode(' ', $completo)[0] === $alvo) {
+                    $primeiros[] = $u;
                 }
             }
         }
 
-        if (count($achados) !== 1) {
+        $achados = count($inteiros) === 1 ? $inteiros : [...$inteiros, ...$primeiros];
+
+        if ($achados === []) {
             throw new InvalidArgumentException('pessoa não encontrada na Rotina: ' . trim($nome));
+        }
+
+        if (count($achados) > 1) {
+            throw new InvalidArgumentException('nome ambíguo na Rotina: ' . trim($nome) . ' (' . implode(', ', array_column($achados, 'nome')) . ')');
         }
 
         return ['id' => (int) $achados[0]['id'], 'nome' => (string) $achados[0]['nome'], 'papel' => (string) $achados[0]['papel']];
@@ -374,11 +387,16 @@ final class Mcp
     private function buscarCliente(string $nome): array
     {
         $alvo = self::semAcentoGravacoes($nome);
+
+        if ($alvo === '') {
+            throw new InvalidArgumentException('informe o nome do cliente');
+        }
+
         $r = [];
         $st = $this->pdo->query("SELECT c.id, c.nome, u.nome AS gestor_nome FROM clientes c LEFT JOIN usuarios u ON u.id = c.gestor_id WHERE c.status != 'desligado' ORDER BY c.nome");
 
         foreach ($st->fetchAll() as $c) {
-            if ($alvo === '' || str_contains(self::semAcentoGravacoes((string) $c['nome']), $alvo)) {
+            if (str_contains(self::semAcentoGravacoes((string) $c['nome']), $alvo)) {
                 $r[] = ['id' => (int) $c['id'], 'nome' => (string) $c['nome'], 'gestor_nome' => $c['gestor_nome'] === null ? null : (string) $c['gestor_nome']];
             }
 
@@ -477,11 +495,11 @@ final class Mcp
                 'responder_gravacao' => $this->soGravacoes($agente, fn (Gravacoes $g): array => $g->responder($this->pessoaPorNome((string) ($args['quem_nome'] ?? '')), (int) ($args['id'] ?? 0), (string) ($args['acao'] ?? ''), (string) ($args['motivo'] ?? ''))),
                 'cancelar_gravacao' => $this->soGravacoes($agente, fn (Gravacoes $g): array => $g->cancelar($this->pessoaPorNome((string) ($args['quem_nome'] ?? '')), (int) ($args['id'] ?? 0), (string) ($args['motivo'] ?? ''))),
                 'publicar_agenda_video' => $this->soGravacoes($agente, function (Gravacoes $g) use ($args): array {
-                    $lido = is_string($args['lido_em'] ?? null) ? date_create_immutable($args['lido_em']) : false;
-
-                    if ($lido === false || !is_array($args['ocupados'] ?? null)) {
-                        throw new InvalidArgumentException('Informe os horários ocupados e lido_em (ISO-8601).');
+                    if (!is_array($args['ocupados'] ?? null)) {
+                        throw new InvalidArgumentException('Informe os horários ocupados.');
                     }
+
+                    $lido = Gravacoes::dataIso($args['lido_em'] ?? null, 'lido_em');
 
                     return ['ok' => true, 'total' => $g->publicarAgenda($args['ocupados'], $lido)];
                 }),

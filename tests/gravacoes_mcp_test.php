@@ -84,7 +84,12 @@ t('gravacoes mcp: buscar_cliente sem acento e sem caixa', function (): void {
     $r = gmcp_chamar($n, Mcp::ESCRITORIO, 'buscar_cliente', ['nome' => 'camaro'])['structuredContent'];
     eq(['DB CAMARÕES'], array_column($r['clientes'], 'nome'));
     ok(array_key_exists('gestor_nome', $r['clientes'][0]), 'gestor_nome');
-    eq(5, count(gmcp_chamar($n, Mcp::ESCRITORIO, 'buscar_cliente', ['nome' => ''])['structuredContent']['clientes']), 'limite 5');
+    ok(gmcp_chamar($n, Mcp::ESCRITORIO, 'buscar_cliente', ['nome' => '  '])['isError'] ?? false, 'nome vazio');
+    foreach (['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7'] as $x) {
+        $n->clientes->criar($n->auth->buscar(2), ['nome' => 'LIMITE ' . $x]);
+    }
+    eq(5, count(gmcp_chamar($n, Mcp::ESCRITORIO, 'buscar_cliente', ['nome' => 'limite'])['structuredContent']['clientes']), 'limite 5');
+    eq(['DB CAMARÕES'], array_column(gmcp_chamar($n, Mcp::ESCRITORIO, 'buscar_cliente', ['nome' => "camaro\u{0301}"])['structuredContent']['clientes'], 'nome'), 'acento decomposto');
 });
 
 t('gravacoes mcp: publicar_agenda_video valida e nao muda a agenda em erro', function (): void {
@@ -96,6 +101,13 @@ t('gravacoes mcp: publicar_agenda_video valida e nao muda a agenda em erro', fun
     ok($e['isError'] ?? false, 'fim < inicio');
     eq($antes, (string) $n->pdo->query("SELECT valor FROM meta WHERE chave = 'agenda_video_ocupado'")->fetchColumn(), 'agenda intacta');
     ok(gmcp_chamar($n, Mcp::ESCRITORIO, 'publicar_agenda_video', ['ocupados' => [], 'lido_em' => 'lixo'])['isError'] ?? false, 'lido_em invalido');
+    $depois = (string) $n->pdo->query("SELECT valor FROM meta WHERE chave = 'agenda_video_ocupado'")->fetchColumn();
+
+    foreach (['tomorrow', 'now'] as $rel) {
+        ok(gmcp_chamar($n, Mcp::ESCRITORIO, 'publicar_agenda_video', ['ocupados' => [], 'lido_em' => $rel])['isError'] ?? false, "lido_em $rel");
+    }
+
+    eq($depois, (string) $n->pdo->query("SELECT valor FROM meta WHERE chave = 'agenda_video_ocupado'")->fetchColumn(), 'agenda intacta');
 });
 
 t('gravacoes mcp: pendencias, marcar evento e anexar roteiro', function (): void {
@@ -108,4 +120,31 @@ t('gravacoes mcp: pendencias, marcar evento e anexar roteiro', function (): void
     $m = gmcp_chamar($n, Mcp::ESCRITORIO, 'marcar_evento_gravacao', ['id' => $id, 'estado' => 'criado', 'evento_id' => 'ev1']);
     ok(!($m['isError'] ?? false), json_encode($m));
     eq('criado', $n->gravacoes->obter($id)['evento_estado'] ?? null);
+});
+
+t('gravacoes mcp: nomes ambiguos, inteiro vence, acento decomposto', function (): void {
+    [$n, , , , , $ids] = gmcp_cenario();
+    $n->auth->criar('Ana Paula', 'anap@exemplo.com', 'senhaforte1', 'gestor');
+    $n->auth->criar('Vitória', 'vit@exemplo.com', 'senhaforte1', 'gestor');
+    $pedido = fn (string $quem): array => gmcp_chamar($n, Mcp::ESCRITORIO, 'pedir_gravacao', ['cliente_id' => $ids['bill'], 'data' => gmcp_dia(), 'turno' => 'tarde', 'roteiro_link' => 'https://docs.google.com/r', 'pedido_por_nome' => $quem]);
+    $r = $pedido('Ana');
+    ok(!($r['isError'] ?? false), json_encode($r));
+    eq('Ana', $n->gravacoes->obter((int) $r['structuredContent']['id'])['pedido_por']['nome']);
+    $e = $pedido('ana paula');
+    ok(!str_contains($e['content'][0]['text'] ?? '', 'não encontrada') && !str_contains($e['content'][0]['text'] ?? '', 'ambíguo'), 'ana paula resolve: ' . ($e['content'][0]['text'] ?? ''));
+    $e = $pedido("Vito\u{0301}ria");
+    ok(!str_contains($e['content'][0]['text'] ?? '', 'pessoa não encontrada'), 'vitória decomposta achou');
+    $n->pdo->exec("UPDATE usuarios SET nome = 'Ana Clara' WHERE nome = 'Ana'");
+    $e = $pedido('Ana');
+    ok($e['isError'] ?? false, 'ambiguo');
+    ok(str_contains($e['content'][0]['text'], 'nome ambíguo na Rotina: Ana (') && str_contains($e['content'][0]['text'], 'Ana Paula') && str_contains($e['content'][0]['text'], 'Ana Clara'), $e['content'][0]['text']);
+});
+
+t('gravacoes mcp: Saulo confirma e a pendencia de evento aparece', function (): void {
+    [$n, , , , , $ids] = gmcp_cenario();
+    $id = (int) gmcp_chamar($n, Mcp::ESCRITORIO, 'pedir_gravacao', ['cliente_id' => $ids['bill'], 'data' => gmcp_dia(), 'turno' => 'manha', 'roteiro_link' => 'https://docs.google.com/r', 'pedido_por_nome' => 'Ana'])['structuredContent']['id'];
+    $r = gmcp_chamar($n, Mcp::ESCRITORIO, 'responder_gravacao', ['id' => $id, 'acao' => 'confirmar', 'quem_nome' => 'Saulo']);
+    ok(!($r['isError'] ?? false), json_encode($r));
+    eq('confirmada', $n->gravacoes->obter($id)['estado']);
+    eq([$id], array_column(gmcp_chamar($n, Mcp::ESCRITORIO, 'pendencias_gravacao')['structuredContent']['eventos'], 'id'));
 });

@@ -471,7 +471,7 @@ final class Gravacoes
     }
 
     /** Data e hora em ISO-8601 (ex.: 2026-11-10T11:30:00-03:00 ou ...Z); vazio ou texto relativo ("tomorrow") é recusado. */
-    private static function dataIso(mixed $v, string $nome): DateTimeImmutable
+    public static function dataIso(mixed $v, string $nome): DateTimeImmutable
     {
         if (!is_string($v) || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/', $v)) {
             throw new InvalidArgumentException('A data (' . $nome . ') precisa estar no formato ISO-8601.');
