@@ -434,6 +434,17 @@
     tarefasDoCliente(cliente, lado);
   }
 
+  // ---- Análise do dia (escritório, 04/12/2026): link "Ver análise" no cliente em foco (cartão REVISAR CLIENTE), só para quem tem a aba
+  const focoSemAnalise = foco;
+  foco = function () {
+    focoSemAnalise();
+    const c = clientesDo(state.turno).find((x) => x.id === state.foco);
+    const acoes = ui.foco.querySelector(".rotina-foco-acoes");
+    if (!c || !c.cliente_id || !acoes || !/REVISAR CLIENTE/i.test(c.titulo || "") || !document.querySelector('.menu a[href="/analise"]')) return;
+    const link = el("a", { class: "btn btn-contorno ver-analise", href: "/analise#cliente-" + c.cliente_id, text: "Ver análise" });
+    const verMais = acoes.querySelector('[data-acao="abrir-cliente"]');
+    if (verMais) verMais.after(link); else acoes.prepend(link); // o Iniciar continua na ponta direita
+  };
   // lado direito do foco: as tarefas vinculadas ao cliente em foco, com o status de cada uma
   async function tarefasDoCliente(cliente, lado) {
     const titulo = () => el("h3", { text: "Tarefas do cliente" });

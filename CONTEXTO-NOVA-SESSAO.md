@@ -514,3 +514,43 @@ O dono tem pendências no WhatsRedirect (outra pasta, outro repositório): um er
 - 01/12/2026 — Situação oculta **"Desligado da operação"** (`Clientes::DESLIGADO`, id `desligado`, `rotina` false, `oculta` true; `situacoesDe` sempre a inclui e põe as ocultas no fim; `ordenarSituacoes` aceita a ordem sem elas). v22 moveu para ela todos os clientes sem responsável. Fora de tudo: `Rotina::dia` pula tarefas de cliente desligado, a Visão geral também, `Automacoes::eDoDono` recusa tarefas de cliente desligado, a rotina automática não o pega (rotina false) e a importação do ClickUp não muda a situação dele. Tela: coluna/grupo com `data-oculta hidden`; botão "Desligados (N)" mostra/esconde; o filtro de gestor não conta desligados. No selo da Lista aparece só "Desligado".
 - 01/12/2026 — Visão geral: blocos sempre do mesmo tamanho (`.vg-grade` com `grid-auto-rows: 1fr` e stretch; bloco em coluna com "Ver rotina" no fim). "O que está faltando" aparece sempre ("Nada faltando" quando vazio) e a lista abre flutuando por cima, sem esticar o bloco.
 - 01/12/2026 — Equipe: cartões do mesmo tamanho (`grid-auto-rows: 1fr`); "Editar" virou ícone de lápis (abre o formulário flutuando abaixo dos botões, ✕ fecha) e "Desativar" virou ícone de lixeira (com a mesma confirmação). "Reativar" continua em texto. Para desligar: escolher a situação na ficha, na Lista (clique na Situação) ou arrastar com os desligados à mostra.
+
+## 14. Análise do dia (escritório) · 03/12/2026
+
+**Não remova nem refaça esta parte; ela é de outra sessão (a do escritório de agentes da MJ ADS).** Se mexer em arquivos comuns, só acrescente.
+
+**O que é.** Por dia, a Rotina mostra ao gestor a análise de cada cliente dele: nível (vermelho, amarelo, verde, cinza), números do dia e até 3 sugestões (tipos `otm`, `criativo`, `verba`, `manual`) com botões. A Rotina só guarda e mostra: não calcula ritmo nem meta e não chama Meta nem Google. Nenhum botão muda orçamento, ativa campanha ou mexe em pagamento.
+
+**Quem alimenta.** O escritório de agentes, pelo MCP (`/mcp`) com a chave do agente `gestor_trafego`. As 6 ferramentas abaixo só aparecem para essa chave (as outras chaves, inclusive a geral do Escritório, não as veem e levam erro se chamarem):
+- `listar_clientes`, `listar_clientes_do_dia {data?}`: clientes ativos (com gestor, dias, turno, orçamento).
+- `publicar_analises {data, analises}`: grava ou substitui; republicar no mesmo dia mantém as decisões já tomadas. Lote com erro não grava nada.
+- `listar_decisoes`: decisões do gestor ainda não tratadas e orçamentos confirmados ainda não lidos.
+- `marcar_decisao {codigo, resultado, texto?}`: `executada`, `falhou` ou `registrada`.
+- `marcar_orcamento_lido {id}`.
+
+**Arquivos.**
+- `src/Analise.php` (classe `Analise`, em `Nucleo::$analise`): regras. Gestor só vê e decide os clientes com `clientes.gestor_id` dele; admin vê tudo. Código da sugestão = `<data>:<cliente_id>:<tipo>`.
+- `src/Mcp.php`: bloco "Análise do dia" (`ferramentasAnalise`, `soAnalise`, constante `GESTOR_TRAFEGO`, 6 braços no `match` de `chamar`).
+- `tests/analise_test.php`: testes da classe e do MCP.
+- Banco, migração `v34` em `src/Db.php` (`VERSAO = 34`): `analises` (uma por data e cliente), `analise_sugestoes` (código único; estados `pendente`, `aprovada`, `pedida`, `feita`, `ignorada`, `executada`, `falhou`; `tratada_em` marca que o escritório já tratou) e `orcamento_confirmacoes` (valor, unidade dia/semana/mês, divisão Meta/Google, meta de custo, `lido_em`).
+
+**Se outra sessão também criar migração:** renumere a `v34` para o próximo número livre depois do rebase (e `VERSAO`), sem mudar o conteúdo.
+
+### Aba "Análise do dia" (04/12/2026)
+- **Aba `analise`** (`Auth::ABAS`, depois de `rotina`; menu Trabalho). Está em `ABAS_FORA_DO_PADRAO_GESTOR`: por enquanto só admin vê; liberar para gestores é decisão do Guilherme (pela Equipe, ou tirando da lista).
+- **Página** `GET /analise?data=&gestor=` → `views/analise.php` + `public/assets/analise.js` (bloco CSS `Análise do dia` no fim do `app.css`). Admin troca o gestor pelo seletor (fonte: `/api/meta`, quem tem a aba Rotina). Gestor que pede `?gestor=` de outra pessoa recebe 403.
+- **API** (CSRF como as outras; `AcessoNegado` 403, `InvalidArgumentException` 422, inexistente 404):
+  - `GET /api/analise?data=&gestor=` → `Analise::doDia` + `orcamentos` (confirmações ainda não lidas pelo escritório, por `cliente_id`, só dos clientes da resposta) + `agora` (ISO) + `hoje`.
+  - `POST /api/analise/sugestoes/{id}/{aprovar|pedir|feito|ignorar|desfazer}` → `Analise::decidir` (devolve `sugestao`).
+  - `POST /api/analise/orcamento/{clienteId}` com `valor, unidade (dia|semana|mes), meta, google, meta_custo` → `Analise::confirmarOrcamento` (devolve `id`).
+- **Tela:** cartão por cliente com `campanha_ativa` (`id="cliente-<id>"`), ordem 🔴, 🟡, outros com sugestão, resto; sem campanha só na linha "Sem campanha ativa hoje: …". Botões: 🤖 Aprovar/Ignorar, 🎨 Pedir criativo/Ignorar (marca `pedida` e abre `/agentes/novo?agente=criativos&cliente=<id>&tipo=imagem&recado=<dados.angulo>`), 💰 e ✋ Já fiz/Ignorar; decidida mostra quem/hora e "Desfazer" enquanto `tratada_em` for nulo; `resultado` vira "✅ Feito às 9h12: …" ou "⚠️ Não deu: …"; `aprovada|pedida` sem resposta há mais de 30 min (seg a sáb, 8h–21h, pela hora do servidor) mostra "⏳ aguardando o escritório desde 9h12". Sem análise no dia: "A análise de hoje ainda não chegou (sai às 8h30)."
+- **Link "Ver análise"** → `/analise#cliente-<cliente_id>`: no Quadro (`tarefas.js`, cartões com `REVISAR CLIENTE` no título) e no cliente em foco da Rotina (`rotina.js`), só se o menu tem a aba (`.menu a[href="/analise"]`). Os dois são blocos `Análise do dia` que embrulham `cartaoQuadro`/`foco` sem mexer nelas.
+- **`/agentes/novo`** aceita `?tipo=` e `?recado=` (`data-tipo`/`data-recado` em `views/agentes-novo.php`; o bloco `Análise do dia` do `agentes.js` escolhe o tipo e preenche o campo `recado` só no primeiro desenho).
+- **Chaves de `dados` que a tela lê** (o escritório preenche; chave ausente = a linha some; dinheiro em número, a tela formata "R$ 1.234,56"):
+  - `orcamento`: `{estado: confirmado|sugerido|pendente, mensal, meta, google, metaCusto, sugestao: {valor, origem: ficha|rotina|gasto30}}`. `pendente` = selo "💰 orçamento pendente" + formulário; `sugerido` = "⚠️ orçamento não confirmado" + formulário (valor vem de `sugestao.valor`).
+  - `verba`: `{gasto, orcamento, nivel: vermelho|amarelo|verde, frase, verbaDiariaIdeal, projecaoMes}` → "Verba do mês [barra] R$ 410,00 de R$ 600,00 · <frase>" e "Ideal: R$ 15,00/dia · projeção R$ 790,00". Sem `orcamento`: "Gasto do mês R$ …".
+  - `linhas`: `{meta: "texto", google: "texto"}` → linhas "Meta: …" e "Google: …" (texto pronto do escritório).
+  - `meta`: `{valor, origem, selo, tendencia, custo}` → "(meta R$ 8,00 · categoria) 🟡 · ↑12% na semana"; `custo` só aparece se não houver `linhas.meta`.
+  - `efeito`: texto → "📈 …" (efeito de OTM medido).
+  - Sugestões: `otm` → `dados.otm`; `criativo` → `dados.angulo` (vai para o recado do pedido); `verba` → `dados.plano: [{id, nome, de, para}]` (linha pequena "Conjunto A: R$ 30,00 → R$ 36,00/dia").
+- Testes: `tests/analise_test.php` (rotas: aba, 403, decidir, orçamento) e o bloco "Análise do dia" do `tests/browser_test.js` (o teste publica uma análise de hoje com `Analise::publicar` antes de subir o servidor).

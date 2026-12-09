@@ -238,5 +238,19 @@
     } catch (e) { toast(e.message, true); botao.disabled = false; }
   }
 
+  // ---- Análise do dia (escritório, 04/12/2026): "Pedir criativo" abre esta tela com ?tipo= e ?recado= (o ângulo da sugestão).
+  // Só no primeiro desenho: escolhe o tipo de pedido e preenche o campo "recado" (se vazio); depois o formulário segue normal.
+  const desenharSemAnalise = desenhar;
+  let analisePreenchida = !raiz.dataset.tipo && !raiz.dataset.recado;
+  desenhar = function (manter) {
+    const primeiro = !analisePreenchida;
+    analisePreenchida = true;
+    const formas = primeiro && manter.agente && dados.esquema.agents[manter.agente] ? dados.esquema.agents[manter.agente].forms : {};
+    const tipoInicial = primeiro && !manter.tipo && formas[raiz.dataset.tipo] ? raiz.dataset.tipo : "";
+    desenharSemAnalise(tipoInicial ? Object.assign({}, manter, { tipo: tipoInicial }) : manter);
+    const recado = primeiro && campos.recado && campos.recado.caixa ? campos.recado.caixa.querySelector("input, textarea") : null;
+    if (recado && !recado.value && raiz.dataset.recado) recado.value = raiz.dataset.recado;
+  };
+
   chamar("GET", "/api/agentes/esquema").then((d) => { dados = d; desenhar({ agente: d.esquema.agents[raiz.dataset.agente] ? raiz.dataset.agente : "" }); }).catch((e) => { raiz.replaceChildren(el("p", { class: "aviso aviso-erro", text: e.message })); });
 })();

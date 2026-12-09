@@ -20,6 +20,38 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
   const env = { ...process.env, ROTINA_DATA_DIR: dados };
   const seed = spawnSync('php', [...EXT, path.join(RAIZ, 'scripts', 'seed-demo.php')], { env, encoding: 'utf8' });
   assert.ok(seed.stdout.includes('Pronto'), 'dados de exemplo: ' + seed.stdout + seed.stderr);
+  // Análise do dia: o escritório publica a análise de hoje de 5 clientes do admin (🔴 com 3 sugestões, 🟡 com orçamento pendente, 🟢, sem campanha, sem campanha com sugestão)
+  const seedAnalise = path.join(dados, 'seed-analise.php');
+  fs.writeFileSync(seedAnalise, `<?php
+require '${RAIZ.replace(/\\/g, '/')}/src/bootstrap.php';
+$pdo = Db::padrao();
+$n = Nucleo::montar($pdo);
+$adm = (int) $pdo->query("SELECT id FROM usuarios WHERE email = 'admin'")->fetchColumn();
+$c = $pdo->query("SELECT id, nome FROM clientes WHERE gestor_id = $adm AND status = 'ativo' ORDER BY id LIMIT 5")->fetchAll();
+$orcOk = ['estado' => 'confirmado', 'mensal' => 600, 'meta' => 450, 'google' => 150, 'metaCusto' => 8];
+$n->analise->publicar(date('Y-m-d'), [
+  ['cliente_id' => (int) $c[0]['id'], 'nivel' => 'verde', 'campanha_ativa' => true, 'dados' => ['orcamento' => $orcOk, 'verba' => ['gasto' => 180, 'orcamento' => 600, 'nivel' => 'verde', 'frase' => 'no ritmo'], 'linhas' => ['meta' => 'R$ 20,00 ontem · 4 conversas · R$ 5,00 cada']], 'sugestoes' => []],
+  ['cliente_id' => (int) $c[1]['id'], 'nivel' => 'vermelho', 'campanha_ativa' => true, 'dados' => [
+      'orcamento' => $orcOk,
+      'verba' => ['gasto' => 410, 'orcamento' => 600, 'nivel' => 'vermelho', 'frase' => '32% acima', 'verbaDiariaIdeal' => 15, 'projecaoMes' => 790],
+      'meta' => ['valor' => 8, 'origem' => 'categoria', 'selo' => '🟡', 'tendencia' => '↑12% na semana'],
+      'linhas' => ['meta' => 'R$ 28,00 ontem · 3 conversas · R$ 9,30 cada', 'google' => 'R$ 12,00 · 1 conversão · R$ 12,00 (sem meta definida)'],
+      'efeito' => 'OTM-028 de 25/11: custo por conversa caiu 18%',
+      'cliente' => ['quer' => 'volume', 'termometro' => 'risco', 'evidencias' => [['data' => date('Y-m-d'), 'frase' => 'estamos sem leads', 'quem' => 'Ana']]]],
+    'sugestoes' => [
+      ['tipo' => 'verba', 'texto' => 'Conjunto B R$ 30→24 · A R$ 30→36/dia (total igual)', 'dados' => ['plano' => [['id' => '1', 'nome' => 'Conjunto A', 'de' => 30, 'para' => 36], ['id' => '2', 'nome' => 'Conjunto B', 'de' => 30, 'para' => 24]]]],
+      ['tipo' => 'criativo', 'texto' => 'Criativo: "barulho na suspensão antes da viagem"', 'dados' => ['angulo' => 'barulho na suspensão antes da viagem']],
+      ['tipo' => 'otm', 'texto' => 'OTM-031: 4 negativas no Google', 'dados' => ['otm' => 'OTM-031']],
+    ]],
+  ['cliente_id' => (int) $c[2]['id'], 'nivel' => 'amarelo', 'campanha_ativa' => true, 'dados' => ['orcamento' => ['estado' => 'pendente', 'sugestao' => ['valor' => 800, 'origem' => 'gasto30']], 'verba' => ['gasto' => 350]], 'sugestoes' => [['tipo' => 'manual', 'texto' => 'Responder os comentários do anúncio', 'dados' => []]]],
+  ['cliente_id' => (int) $c[3]['id'], 'nivel' => 'cinza', 'campanha_ativa' => false, 'dados' => [], 'sugestoes' => []],
+  ['cliente_id' => (int) $c[4]['id'], 'nivel' => 'cinza', 'campanha_ativa' => false, 'dados' => [], 'sugestoes' => [['tipo' => 'manual', 'texto' => 'Retomar a campanha pausada', 'dados' => []]]],
+]);
+echo json_encode(['vermelho' => (int) $c[1]['id'], 'pendente' => (int) $c[2]['id'], 'semCampanha' => $c[3]['nome'], 'paradoComSugestao' => (int) $c[4]['id']]);
+`);
+  const seedA = spawnSync('php', [...EXT, seedAnalise], { env, encoding: 'utf8' });
+  const ANALISE = JSON.parse(seedA.stdout.trim().split('\n').pop() || 'null');
+  assert.ok(ANALISE && ANALISE.vermelho > 0, 'análise do dia publicada: ' + seedA.stdout + seedA.stderr);
   const php = spawn('php', [...EXT, '-S', `127.0.0.1:${PORTA}`, '-t', path.join(RAIZ, 'public'), path.join(RAIZ, 'public', 'router.php')], { env, stdio: 'ignore' });
   const edge = spawn(EDGE, [...EXTRA_NAV, '--headless=new', '--remote-debugging-port=9362', '--window-size=1440,900', '--user-data-dir=' + path.join(dados, 'edge'), 'about:blank'], { stdio: 'ignore' });
   let ws;
@@ -428,6 +460,61 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     assert.ok(await esperar("document.readyState === 'complete' && document.querySelector('.pedido-linha').textContent.includes('Comentario de teste')"), 'comentario no pedido');
     await ir('/agentes?setor=gestor_trafego');
     assert.ok((await n('#col-fila .org-cartao')) >= 1, 'pedido aparece no quadro do setor, na fila');
+
+    // ---- Análise do dia (escritório, 04/12/2026): cartões por nível, botões das sugestões, orçamento e pedido de criativo
+    await ir('/analise');
+    assert.ok(await esperar("document.querySelectorAll('#analiseLista .analise-cartao').length === 4"), 'um cartão por cliente com campanha ativa ou com sugestão');
+    assert.equal(await ev("document.querySelector('.menu a.ativo') && document.querySelector('.menu a.ativo').getAttribute('href')"), '/analise', 'aba no menu, marcada');
+    assert.equal(await ev("(() => { const c = document.querySelector('#analiseLista .analise-cartao'); return c.id + '|' + c.classList.contains('nivel-vermelho') + '|' + c.querySelector('.analise-nivel').textContent; })()"), 'cliente-' + ANALISE.vermelho + '|true|🔴', 'cartão 🔴 primeiro, com id para o link');
+    assert.ok((await texto('#analiseResumo')).includes('5 clientes · 1 🔴 · 1 🟡 · 1 🟢'), 'resumo do dia');
+    assert.ok((await texto('#analiseAtualizado')).startsWith('Atualizado '), 'hora da publicação');
+    assert.ok((await texto('.analise-sem-campanha')).includes(ANALISE.semCampanha), 'sem campanha só na linha final');
+    assert.ok((await texto('#cliente-' + ANALISE.paradoComSugestao)).includes('Retomar a campanha pausada'), 'sem campanha mas com sugestão ganha cartão');
+    const verm = '#cliente-' + ANALISE.vermelho;
+    assert.ok((await texto(verm + ' .analise-verba')).includes('R$ 410,00 de R$ 600,00 · 32% acima'), 'verba do mês com 2 casas');
+    assert.ok((await texto(verm)).includes('Ideal: R$ 15,00/dia · projeção R$ 790,00') && (await texto(verm)).includes('(meta R$ 8,00 · categoria) 🟡'), 'ritmo e meta');
+    assert.equal(await ev(`[...document.querySelectorAll('${verm} [data-sugestao-tipo]')].map(s => s.dataset.sugestaoTipo + ':' + [...s.querySelectorAll('button')].map(b => b.textContent).join('/')).join(',')`), 'verba:Já fiz/Ignorar,criativo:Pedir criativo/Ignorar,otm:Aprovar/Ignorar', 'botões por tipo');
+    await clicar(verm + ' [data-sugestao-tipo=otm] [data-acao=aprovar]');
+    assert.ok(await esperar(`(() => { const s = document.querySelector('${verm} [data-sugestao-tipo=otm]'); return /aprovada/i.test(s.textContent) && !!s.querySelector('[data-acao=desfazer]') && !s.querySelector('[data-acao=aprovar]'); })()`), 'Aprovar: vê aprovada e o Desfazer');
+    await clicar(verm + ' [data-sugestao-tipo=otm] [data-acao=desfazer]');
+    assert.ok(await esperar(`!!document.querySelector('${verm} [data-sugestao-tipo=otm] [data-acao=aprovar]')`), 'Desfazer volta os botões');
+    // orçamento pendente: valor sugerido já preenchido; divisão que não soma é recusada na tela; depois confirma
+    // sinal do cliente: termômetro + o que ele disse (só quando há dados.cliente)
+    assert.equal(await texto(verm + ' .analise-termometro'), '⚠️', 'termômetro de risco no cartão 🔴');
+    assert.equal(await ev(`document.querySelector('${verm} .analise-termometro').title`), 'Cliente em risco', 'título do termômetro');
+    const sinal = await texto(verm + ' .analise-sinal');
+    assert.ok(sinal.includes('O que o cliente sinalizou') && sinal.includes('estamos sem leads') && sinal.includes('mais contatos'), 'linha do sinal com a frase e o que ele quer: ' + sinal);
+    assert.equal(await n('#analiseLista .analise-sinal'), 1, 'só o cliente com dados.cliente tem a linha do sinal');
+    assert.equal(await n('#analiseLista .analise-termometro'), 1, 'sem dados.cliente, sem termômetro');
+    const pendA = '#cliente-' + ANALISE.pendente;
+    assert.ok((await texto(pendA + ' .analise-cartao-topo')).includes('💰 orçamento pendente'), 'selo de orçamento pendente');
+    assert.equal(await ev(`document.querySelector('${pendA} form.analise-orc [name=valor]').value + '|' + document.querySelector('${pendA} form.analise-orc [name=unidade]').value`), '800|mes', 'sugestão pré-preenchida');
+    await ev(`document.querySelector('${pendA}').scrollIntoView()`);
+    await shot('13b-analise-orcamento-escuro.png');
+    await ev(`(() => { const f = document.querySelector('${pendA} form.analise-orc'); f.querySelector('[name=meta]').value = '500'; f.querySelector('[name=google]').value = '200'; f.requestSubmit(); })()`);
+    assert.ok(await esperar("[...document.querySelectorAll('#notificacoes .notificacao.is-erro')].some(x => x.textContent.includes('somar'))"), 'Meta + Google precisa somar');
+    await ev(`(() => { const f = document.querySelector('${pendA} form.analise-orc'); f.querySelector('[name=google]').value = '300'; f.querySelector('[name=meta_custo]').value = '12,50'; f.requestSubmit(); })()`);
+    assert.ok(await esperar(`(document.querySelector('${pendA} .analise-orc-enviado') || {}).textContent?.includes('R$ 800,00/mês')`), 'orçamento confirmado aparece no cartão');
+    assert.equal(await ev(semNull.replace("'rotina'", "'analise'")), true, 'a Análise não mostra null nem undefined');
+    await ev("document.querySelectorAll('#notificacoes .notificacao').forEach(x => x.remove()); scrollTo(0, 0)");
+    await shot('13-analise-escuro.png');
+    await tema('claro');
+    await shot('14-analise-claro.png');
+    await tema('escuro');
+    // Pedir criativo: marca "pedida" e abre o formulário do agente de criativos com cliente, tipo e recado (ângulo) preenchidos
+    await clicar(verm + ' [data-sugestao-tipo=criativo] [data-acao=pedir]');
+    assert.ok(await esperar("location.pathname === '/agentes/novo' && !!document.querySelector('[data-campo=recado] input')"), 'abre o pedido de criativos');
+    assert.equal(await ev("document.getElementById('pedAgente').value + '|' + document.getElementById('pedTipo').value + '|' + document.querySelector('[data-campo=recado] input').value + '|' + document.querySelector('[data-campo=cliente_id] select').value"), 'criativos|imagem|barulho na suspensão antes da viagem|' + ANALISE.vermelho, 'agente, tipo, recado e cliente preenchidos');
+    await ir('/agentes/novo?agente=criativos&cliente=' + ANALISE.vermelho + '&tipo=imagem&recado=' + encodeURIComponent('Recado X'));
+    assert.ok(await esperar("(document.querySelector('[data-campo=recado] input') || {}).value === 'Recado X'"), 'recado da URL no campo');
+    await ir('/analise');
+    assert.ok(await esperar(`/pedido/i.test((document.querySelector('${verm} [data-sugestao-tipo=criativo]') || {}).textContent || '')`), 'sugestão de criativo fica pedida');
+    // link "Ver análise" nos cartões REVISAR CLIENTE do Quadro (só para quem tem a aba)
+    await ir('/');
+    await esperar("document.querySelectorAll('.cq-card').length > 0");
+    assert.equal(await ev("[...document.querySelectorAll('.cq-card')].every(c => !!c.querySelector('a.ver-analise') === /REVISAR CLIENTE/i.test(c.querySelector('.cq-titulo').textContent)) && [...document.querySelectorAll('a.ver-analise')].every(a => /^\\/analise#cliente-\\d+$/.test(a.getAttribute('href')))"), true, 'Ver análise só nos cartões REVISAR CLIENTE');
+    if (new Date().getDay() >= 1 && new Date().getDay() <= 5) assert.ok((await n('.cq-card a.ver-analise')) > 0, 'dia útil: há cartões REVISAR CLIENTE com o link');
+    await shot('16-quadro-ver-analise-escuro.png');
     // ---- Integracoes
     await ir('/integracoes');
     assert.ok((await texto('main')).includes('Integrações') && (await texto('main')).includes('ClickUp'), 'tela de integracoes');
@@ -453,6 +540,12 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     assert.ok(await esperar("document.querySelector('#rotinaDias strong')"));
     assert.ok(await ev('document.documentElement.scrollWidth <= window.innerWidth + 1'), 'sem rolagem horizontal no celular');
     await shot('12-rotina-celular.png');
+    // Análise do dia no celular (largura 400)
+    await send('Emulation.setDeviceMetricsOverride', { width: 400, height: 860, deviceScaleFactor: 2, mobile: true });
+    await ir('/analise');
+    assert.ok(await esperar("document.querySelectorAll('#analiseLista .analise-cartao').length === 4"), 'Análise no celular');
+    assert.ok(await ev('document.documentElement.scrollWidth <= window.innerWidth + 1'), 'Análise sem rolagem horizontal no celular');
+    await shot('15-analise-celular.png');
 
     assert.equal((await fetch(BASE + '/api/tarefas')).status, 401, 'a API exige login');
     assert.deepEqual(erros, [], 'sem erros de JavaScript/console: ' + erros.join(' / '));
