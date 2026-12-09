@@ -457,7 +457,7 @@ final class Pedidos
         $st->execute([$quem]);
         $usuario = $quem !== '' ? $st->fetchColumn() : false;
 
-        $campos = ['descricao' => mb_substr($descricao, 0, 5000), 'whatsapp_de' => mb_substr($quem, 0, 120)];
+        $campos = ['descricao' => mb_substr($descricao, 0, 20000), 'whatsapp_de' => mb_substr($quem, 0, 120)];
         $this->pdo->prepare('INSERT INTO pedidos (agente, tipo, cliente_id, cliente_nome, prioridade, prazo, solicitante_id, aprovador_id, status, campos, origem, criado_em, atualizado_em)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute([$agente, $tipo, $cliente ? (int) $cliente['id'] : null, $cliente ? $cliente['nome'] : mb_substr($nomeCliente, 0, 120), $prioridade, $prazo,
@@ -641,13 +641,24 @@ final class Pedidos
     private function evento(int $id, array $autor, string $tipo, string $texto, array $dados = []): void
     {
         $this->pdo->prepare('INSERT INTO pedido_eventos (pedido_id, autor, usuario_id, tipo, texto, dados, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$id, (string) ($autor['nome'] ?? ''), $autor['id'] ?? null, $tipo, mb_substr($texto, 0, 5000), json_encode($dados, JSON_UNESCAPED_UNICODE), date(DATE_ATOM)]);
+            ->execute([$id, (string) ($autor['nome'] ?? ''), $autor['id'] ?? null, $tipo, mb_substr($texto, 0, 20000), json_encode($dados, JSON_UNESCAPED_UNICODE), date(DATE_ATOM)]);
     }
 
     private function exigirTexto(string $texto, string $mensagem): void
     {
-        if (trim($texto) === '' || mb_strlen($texto) > 5000) {
+        if (trim($texto) === '') {
             throw new InvalidArgumentException($mensagem);
+        }
+        // Antes o limite era 5.000 caracteres e o texto longo dava a mesma mensagem do texto vazio
+        // ("Explique o ajuste que precisa."), sem dizer o motivo. Briefings da equipe passam de 7.000.
+        $max = 20000;
+        $tamanho = mb_strlen($texto);
+        if ($tamanho > $max) {
+            throw new InvalidArgumentException(sprintf(
+                'Texto longo demais: %s caracteres (o máximo é %s). Resuma ou mande o detalhe num link.',
+                number_format($tamanho, 0, ',', '.'),
+                number_format($max, 0, ',', '.')
+            ));
         }
     }
 }
