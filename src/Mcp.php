@@ -15,9 +15,10 @@ final class Mcp
 {
     public const VERSOES = ['2025-06-18', '2025-03-26', '2024-11-05'];
     public const ESCRITORIO = 'escritorio';
+    private const URL_PESQUISA = 'https://rotina.whatsredirect.pro/pesquisa/'; // mesma base fixa de Gravacoes
     public const GESTOR_TRAFEGO = 'gestor_trafego'; // Análise do dia
 
-    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre, private ?Esteira $esteira = null, private ?Analise $analise = null, private ?Gravacoes $gravacoes = null, private ?Sites $sites = null)
+    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre, private ?Esteira $esteira = null, private ?Analise $analise = null, private ?Gravacoes $gravacoes = null, private ?Sites $sites = null, private ?PesquisasSocial $pesquisas = null)
     {
     }
 
@@ -209,6 +210,12 @@ final class Mcp
                 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'o_que_falta' => ['type' => 'string']], 'required' => ['id', 'o_que_falta']]],
             ['name' => 'entregar_post', 'title' => 'Entregar post para aprovação', 'description' => 'Manda o post para "Aprovação do designer" com o link da arte (Google Drive) e a legenda. Nada é publicado: a equipe aprova, manda ao cliente, agenda e publica.',
                 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'link_arte' => ['type' => 'string'], 'legenda' => ['type' => 'string', 'description' => 'Legenda pronta, com data e horário sugeridos no topo.']], 'required' => ['id', 'link_arte', 'legenda']]],
+            ['name' => 'gerar_pesquisas_social', 'title' => 'Gerar pesquisas de satisfação do mês', 'description' => 'Cria (ou devolve, sem duplicar) a pesquisa de satisfação do mês de cada cliente de social e devolve o link de cada uma para a equipe mandar no grupo do cliente.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['mes' => ['type' => 'string', 'description' => 'AAAA-MM']], 'required' => ['mes']]],
+            ['name' => 'listar_respostas_pesquisa', 'title' => 'Respostas da pesquisa ainda não tratadas', 'description' => 'Respostas da pesquisa de satisfação que ainda não foram tratadas, com a nota e o que faltou para o 10.',
+                'inputSchema' => ['type' => 'object', 'properties' => new stdClass()], 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'marcar_pesquisa_tratada', 'title' => 'Marcar resposta da pesquisa como tratada', 'description' => 'Registra o que foi feito com a resposta (até 500 caracteres) e tira da lista de pendentes.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'resumo' => ['type' => 'string']], 'required' => ['id', 'resumo']]],
         ] : [];
 
         // Esteira de Sites (09/12/2026): o Escritório e o agente dev_sites produzem e movem; o gestor decide pelos botões na tela
@@ -489,6 +496,13 @@ final class Mcp
                 'comecar_post' => $this->soSocial($agente, fn (): array => $this->esteira->agente((int) ($args['id'] ?? 0), 'comecar')),
                 'post_falta_dado' => $this->soSocial($agente, fn (): array => $this->esteira->agente((int) ($args['id'] ?? 0), 'falta_dado', (string) ($args['o_que_falta'] ?? ''))),
                 'entregar_post' => $this->soSocial($agente, fn (): array => $this->esteira->agente((int) ($args['id'] ?? 0), 'entregar', (string) ($args['legenda'] ?? ''), (string) ($args['link_arte'] ?? ''))),
+                'gerar_pesquisas_social' => $this->soSocial($agente, fn (): array => ['pesquisas' => array_map(static fn (array $p): array => ['id' => $p['id'], 'cliente_id' => $p['cliente_id'], 'nome' => $p['nome'], 'link' => self::URL_PESQUISA . $p['token'], 'nova' => $p['nova']], $this->pesquisas->gerarDoMes((string) ($args['mes'] ?? '')))]),
+                'listar_respostas_pesquisa' => $this->soSocial($agente, fn (): array => ['respostas' => $this->pesquisas->pendentes()]),
+                'marcar_pesquisa_tratada' => $this->soSocial($agente, function () use ($args): array {
+                    $this->pesquisas->marcarTratada((int) ($args['id'] ?? 0), (string) ($args['resumo'] ?? ''));
+
+                    return ['ok' => true];
+                }),
                 // Esteira de Sites
                 'listar_sites' => $this->soSites($agente, fn (Sites $s): array => ['sites' => $s->paraEscritorio(isset($args['coluna']) ? (string) $args['coluna'] : null)]),
                 'site_mover' => $this->soSites($agente, fn (Sites $s): array => $s->moverEscritorio((int) ($args['id'] ?? 0), (string) ($args['coluna'] ?? ''), (string) ($args['nota'] ?? ''))),

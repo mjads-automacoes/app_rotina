@@ -130,3 +130,47 @@ t('historico: filtra por situacao (fila, aprovacao, entregues) e por origem (Rot
     eq(1, count($n->pedidos->listar($admin, ['origem' => 'whatsapp', 'grupo' => 'entregues'])));
     eq(3, count($n->pedidos->listar($admin, ['grupo' => 'qualquer'])), 'grupo desconhecido nao filtra');
 });
+
+t('mcp: pesquisa social · gerar devolve link com token e repete sem duplicar', function (): void {
+    [$n, , $ana] = nucleo_teste();
+    $n->clientes->criar($ana, ['nome' => 'Studio Aurora', 'entregaveis' => 'trafego_social', 'status' => 'ativo']);
+    $a = mcp_chamar($n, 'social_media', 'gerar_pesquisas_social', ['mes' => '2026-12'])['structuredContent']['pesquisas'];
+    eq(1, count($a));
+    ok($a[0]['nova'] === true, 'primeira vez e nova');
+    ok(preg_match('#^https://rotina\.whatsredirect\.pro/pesquisa/[A-Za-z0-9_-]+$#', $a[0]['link']) === 1, 'link com token');
+    ok(!isset($a[0]['token']), 'token solto nao vai na resposta');
+    $b = mcp_chamar($n, Mcp::ESCRITORIO, 'gerar_pesquisas_social', ['mes' => '2026-12'])['structuredContent']['pesquisas'];
+    eq(1, count($b));
+    eq($a[0]['link'], $b[0]['link'], 'mesmo link');
+    ok($b[0]['nova'] === false, 'repetida nao e nova');
+    ok(mcp_chamar($n, 'social_media', 'gerar_pesquisas_social', ['mes' => 'dezembro'])['isError'] ?? false, 'mes fora do formato');
+});
+
+t('mcp: pesquisa social · listar e marcar tratada', function (): void {
+    [$n, , $ana] = nucleo_teste();
+    $n->clientes->criar($ana, ['nome' => 'Studio Aurora', 'entregaveis' => 'trafego_social', 'status' => 'ativo']);
+    $n->pesquisas->gerarDoMes('2026-12');
+    $token = (string) $n->pdo->query('SELECT token FROM pesquisas_social LIMIT 1')->fetchColumn();
+    $n->pesquisas->responder($token, 6, 'Mais fotos reais');
+    $l = mcp_chamar($n, 'social_media', 'listar_respostas_pesquisa')['structuredContent']['respostas'];
+    eq(1, count($l));
+    eq(6, $l[0]['nota']);
+    $id = $l[0]['id'];
+    ok(mcp_chamar($n, 'social_media', 'marcar_pesquisa_tratada', ['id' => $id, 'resumo' => str_repeat('x', 501)])['isError'] ?? false, 'resumo longo');
+    eq(['ok' => true], mcp_chamar($n, 'social_media', 'marcar_pesquisa_tratada', ['id' => $id, 'resumo' => 'Falei com o cliente'])['structuredContent']);
+    eq(0, count(mcp_chamar($n, 'social_media', 'listar_respostas_pesquisa')['structuredContent']['respostas']));
+    ok(mcp_chamar($n, 'social_media', 'marcar_pesquisa_tratada', ['id' => $id, 'resumo' => 'de novo'])['isError'] ?? false, 'ja tratada');
+});
+
+t('mcp: pesquisa social · criativos e gestor_trafego não enxergam as ferramentas', function (): void {
+    [$n] = nucleo_teste();
+    foreach (['criativos', 'gestor_trafego'] as $ag) {
+        foreach (['gerar_pesquisas_social' => ['mes' => '2026-12'], 'listar_respostas_pesquisa' => [], 'marcar_pesquisa_tratada' => ['id' => 1, 'resumo' => 'x']] as $f => $args) {
+            ok(mcp_chamar($n, $ag, $f, $args)['isError'] ?? false, "$ag nao chama $f");
+        }
+        $nomes = array_column($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], $ag)['result']['tools'], 'name');
+        ok(!array_intersect($nomes, ['gerar_pesquisas_social', 'listar_respostas_pesquisa', 'marcar_pesquisa_tratada']), "$ag nao lista");
+    }
+    $nomes = array_column($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], 'social_media')['result']['tools'], 'name');
+    ok(in_array('gerar_pesquisas_social', $nomes, true), 'social_media lista');
+});
