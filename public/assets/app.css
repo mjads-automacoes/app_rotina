@@ -2216,3 +2216,25 @@ html:has(#rotina)::-webkit-scrollbar, body:has(#rotina)::-webkit-scrollbar, #rot
   .grav-dia.is-vazio { display: none; }
   .grav-dia { grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
 }
+
+/* Esteira de Sites (09/12/2026) */
+.sites-todos { display: flex; align-items: center; gap: 6px; font-size: 0.9rem; }
+.sites-legenda { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.sites-quadro { overflow-x: auto; }
+.sites-prazo { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 800; white-space: nowrap; }
+.sites-prazo.is-verde { background: color-mix(in srgb, var(--verde) 22%, transparent); color: color-mix(in srgb, var(--verde) 70%, var(--texto)); }
+.sites-prazo.is-amarelo { background: color-mix(in srgb, var(--amarelo) 25%, transparent); color: color-mix(in srgb, var(--amarelo) 60%, var(--texto)); }
+.sites-prazo.is-vermelho { background: color-mix(in srgb, var(--vermelho) 22%, transparent); color: color-mix(in srgb, var(--vermelho) 75%, var(--texto)); }
+.sites-prazo.is-pausado { background: var(--panel-2); color: var(--muted); border: 1px dashed var(--borda-forte); }
+.sites-cartao { display: grid; gap: 8px; cursor: default; }
+.kanban-cartoes .sites-cartao { cursor: default; }
+.sites-cartao p { margin: 0; }
+.sites-cartao-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.sites-links { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 0.85rem; }
+.sites-pendencias { margin: 0; padding: 8px 10px; list-style: none; display: grid; gap: 8px; border-radius: 10px; background: color-mix(in srgb, var(--amarelo) 10%, transparent); font-size: 0.85rem; }
+.sites-resposta { font-size: 0.8rem; color: var(--muted); }
+.sites-texto { display: grid; gap: 6px; margin-top: 4px; }
+.sites-texto textarea { width: 100%; resize: vertical; }
+.sites-acoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.sites-linha summary { cursor: pointer; font-size: 0.8rem; color: var(--muted); }
+.sites-linha ol { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 0.8rem; }

@@ -17,6 +17,8 @@ $menu = [
         'esteira' => ['/esteira', 'Esteira', 'lapis'],
         // Gravações com o videomaker (09/12/2026): grade de turnos, pedido do gestor e confirmação do Saulo
         'gravacoes' => ['/gravacoes', 'Gravações', 'video'],
+        // Esteira de Sites (09/12/2026): site automático em até 7 dias, com os botões do gestor
+        'sites' => ['/sites', 'Sites', 'elo'],
     ],
     'Sistema' => [
         'automacoes' => ['/automacoes', 'Automações', 'automacoes'],
@@ -48,6 +50,7 @@ $ativoMenu = $ativo === 'cliente' ? 'clientes' : (str_starts_with((string) $ativ
 $scriptsDaPagina = ['onboarding' => ['onboarding.js'], 'esteira' => ['esteira.js'], 'rotina' => ['rotina.js', 'tarefas.js'], 'automacoes' => ['automacoes.js'], 'clientes' => ['clientes.js'], 'cliente' => ['entregaveis.js', 'ficha-plataformas.js'], 'agentes-novo' => ['agentes.js']][$ativo] ?? [];
 $scriptsDaPagina = $ativo === 'analise' ? ['analise.js'] : $scriptsDaPagina; // Análise do dia
 $scriptsDaPagina = $ativo === 'gravacoes' ? ['gravacoes.js'] : $scriptsDaPagina; // Gravações
+$scriptsDaPagina = $ativo === 'sites' ? ['sites.js'] : $scriptsDaPagina; // Esteira de Sites
 ?><!doctype html>
 <html lang="pt-BR" data-tema="escuro">
 <head>

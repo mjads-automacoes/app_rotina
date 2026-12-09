@@ -77,3 +77,70 @@ t('sites: Falta dado e Com o cliente pausam o prazo; prazoSite pinta verde, amar
     $n->sites->moverEscritorio($id, 'entregue', 'ok', new DateTimeImmutable('2026-12-19 09:00'));
     eq('', $n->sites->prazoSite($n->sites->obter($id), new DateTimeImmutable('2026-12-30 09:00'))['cor'], 'entregue não tem cor de prazo');
 });
+
+t('sites: botões do gestor levam à coluna certa, fora de hora são recusados e gestor de outro cliente não mexe', function (): void {
+    [$n, $admin, $ana, $beto] = nucleo_teste();
+    $c = sites_cliente($n, $ana, 'Botões');
+    $n->sites->sincronizar(new DateTimeImmutable('2026-12-09 10:00'));
+    $id = $n->sites->cartoes($admin)[0]['id'];
+    lanca(fn () => $n->sites->acaoGestor($beto, $id, 'fazer'), 'não encontrado');
+    lanca(fn () => $n->sites->acaoGestor($ana, $id, 'publiquei'), 'agora não');
+    lanca(fn () => $n->sites->acaoGestor($ana, $id, 'voar'), 'inválida');
+    $n->sites->acaoGestor($ana, $id, 'fazer', '', null, new DateTimeImmutable('2026-12-09 11:00'));
+    eq(['na_fila', '2026-12-16'], [$n->sites->obter($id)['coluna'], $n->sites->obter($id)['prazo']], 'Fazer o site: entra na fila com prazo');
+    $n->sites->moverEscritorio($id, 'em_producao');
+    $n->sites->moverEscritorio($id, 'previa');
+    $n->sites->acaoGestor($ana, $id, 'mandei_cliente');
+    eq('com_cliente', $n->sites->obter($id)['coluna']);
+    lanca(fn () => $n->sites->acaoGestor($ana, $id, 'pedir_ajuste'), 'ajuste');
+    lanca(fn () => $n->sites->acaoGestor($ana, $id, 'pedir_ajuste', str_repeat('a', 20001)), 'longo demais');
+    $n->sites->acaoGestor($ana, $id, 'pedir_ajuste', 'Trocar a foto do topo. ' . str_repeat('detalhe ', 900));
+    eq('ajuste', $n->sites->obter($id)['coluna']);
+    $n->sites->moverEscritorio($id, 'previa');
+    $n->sites->acaoGestor($ana, $id, 'aprovado');
+    $n->sites->acaoGestor($admin, $id, 'publiquei');
+    eq('publicado', $n->sites->obter($id)['coluna'], 'admin também pode');
+    lanca(fn () => $n->sites->acaoGestor($ana, $id, 'nao_fazer'), 'motivo');
+    $acoes = array_column($n->sites->respostas(), 'acao');
+    eq(['fazer', 'mandei_cliente', 'pedir_ajuste', 'aprovado', 'publiquei'], $acoes, 'o escritório vê tudo o que o gestor fez');
+    eq(true, mb_strlen($n->sites->respostas()[2]['texto']) > 7000, 'ajuste longo guardado inteiro');
+});
+
+t('sites: responder pendência guarda a resposta sem fechar; nova lista mantém a resposta; escritório marca como tratado', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $c = sites_cliente($n, $ana, 'Pendências', 'Tráfego + LP', 'novo');
+    $n->onboarding->concluir($ana, $c, new DateTimeImmutable('2026-12-09 10:00'));
+    $id = $n->sites->cartoes($admin)[0]['id'];
+    $n->sites->pendencias($id, [['texto' => 'Número de WhatsApp com DDD', 'quem' => 'gestor'], ['texto' => 'Logo em boa qualidade']]);
+    $n->sites->moverEscritorio($id, 'falta_dado', 'faltam 2 dados');
+    $p = $n->sites->obter($id)['extra']['pendencias'];
+    eq(2, count($p));
+    lanca(fn () => $n->sites->acaoGestor($ana, $id, 'responder_pendencia', 'x', 'naoexiste'), 'Pendência');
+    $n->sites->acaoGestor($ana, $id, 'responder_pendencia', '(18) 99999-0000', $p[0]['id']);
+    eq(['(18) 99999-0000', 'falta_dado'], [$n->sites->obter($id)['extra']['pendencias'][0]['resposta'], $n->sites->obter($id)['coluna']], 'resposta não fecha nem move');
+    // o escritório manda a lista nova (só a logo continua): a do WhatsApp sai; repetir a da logo mantém o id
+    $n->sites->pendencias($id, [['texto' => 'Logo em boa qualidade']]);
+    $q = $n->sites->obter($id)['extra']['pendencias'];
+    eq([$p[1]['id']], array_column($q, 'id'));
+    $r = $n->sites->respostas();
+    eq([['responder_pendencia', 'Número de WhatsApp com DDD']], array_map(static fn (array $x): array => [$x['acao'], $x['pendencia']], $r));
+    $n->sites->marcarTratado($id, $r[0]['id']);
+    eq([], $n->sites->respostas());
+    lanca(fn () => $n->sites->marcarTratado($id, 'zzz'), 'não encontrado');
+    // escritório não põe em coluna do gestor nem mexe em "Confirmar"
+    lanca(fn () => $n->sites->moverEscritorio($id, 'aprovado'), 'gestor');
+    lanca(fn () => $n->sites->dados($id, ['previa' => 'ftp://x']), 'https');
+    lanca(fn () => $n->sites->dados($id, ['gtm' => 'abc']), 'GTM-');
+    $n->sites->dados($id, ['previa' => 'https://pendencias.vercel.app', 'gtm' => 'GTM-AB12CD3', 'rastreamento' => 'amarelo']);
+    eq(['https://pendencias.vercel.app', 'GTM-AB12CD3', 'amarelo'], array_values(array_intersect_key($n->sites->obter($id)['extra'], ['previa' => 1, 'gtm' => 1, 'rastreamento' => 1])));
+});
+
+t('sites: cliente sem gestor aparece para o admin e não quebra', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $c = sites_cliente($n, $ana, 'Sem Gestor');
+    $n->pdo->exec('UPDATE clientes SET gestor_id = NULL');
+    $n->sites->sincronizar(new DateTimeImmutable('2026-12-09 10:00'));
+    $s = $n->sites->cartoes($admin);
+    eq([['Sem Gestor', null]], array_map(static fn (array $x): array => [$x['cliente_nome'], $x['gestor_nome']], $s));
+    eq([], $n->sites->cartoes($ana));
+});

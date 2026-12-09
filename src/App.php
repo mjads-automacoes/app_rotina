@@ -285,6 +285,11 @@ final class App
             return $this->tela($r, $u, 'analise', ['hoje' => $this->agora()->format('Y-m-d')]);
         }
 
+        // Esteira de Sites (site automático, 09/12/2026): a tela é montada pelo sites.js a partir de /api/sites
+        if ($caminho === '/sites' && $r->metodo === 'GET') {
+            return $this->tela($r, $u, 'sites', ['hoje' => $this->agora()->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('Y-m-d')]);
+        }
+
         // Gravações com o videomaker (09/12/2026): a tela é montada pelo gravacoes.js a partir de /api/gravacoes
         if ($caminho === '/gravacoes' && $r->metodo === 'GET') {
             return $this->tela($r, $u, 'gravacoes', ['hoje' => $this->agora()->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('Y-m-d')]);
@@ -501,6 +506,7 @@ final class App
             $c === '/equipe' || str_starts_with($c, '/equipe/') => 'equipe',
             $c === '/analise' || str_starts_with($c, '/api/analise') => 'analise', // Análise do dia
             $c === '/gravacoes' || str_starts_with($c, '/api/gravacoes') => 'gravacoes', // Gravações com o videomaker
+            $c === '/sites' || str_starts_with($c, '/api/sites') => 'sites', // Esteira de Sites
             default => null,
         };
     }
@@ -890,6 +896,15 @@ final class App
 
         if ($post && preg_match('#^/api/analise/orcamento/(\d+)$#', $caminho, $m)) {
             return $ok(['id' => $n->analise->confirmarOrcamento($u, (int) $m[1], array_intersect_key($p, array_flip(['valor', 'unidade', 'meta', 'google', 'meta_custo'])))]);
+        }
+
+        // ---- Esteira de Sites (09/12/2026): cartões do gestor (ou todos, para o admin) e os botões
+        if ($caminho === '/api/sites' && $get) {
+            return $ok(['cartoes' => $n->sites->cartoes($u, !empty($r->query['todos']), $this->agora()), 'colunas' => Sites::COLUNAS]);
+        }
+
+        if ($post && preg_match('#^/api/sites/(\d+)/([a-z_]+)$#', $caminho, $m)) {
+            return $ok(['site' => $n->sites->acaoGestor($u, (int) $m[1], $m[2], (string) ($p['texto'] ?? ''), isset($p['pendencia']) ? (string) $p['pendencia'] : null, $this->agora())]);
         }
 
         // ---- Gravações com o videomaker (09/12/2026): turnos, pedidos, confirmar/recusar e cancelar
