@@ -2111,7 +2111,7 @@ html:has(#rotina)::-webkit-scrollbar, body:has(#rotina)::-webkit-scrollbar, #rot
 .analise-cartao p, .analise-vazio p { margin: 0; }
 .analise-cartao-topo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .analise-cartao-topo h2 { margin: 0; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.analise-nivel, .analise-termometro { font-size: 1.1rem; line-height: 1; }
+.analise-nivel, .analise-termometro, .analise-churn { font-size: 1.1rem; line-height: 1; }
 .analise-selo { padding: 3px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; background: var(--panel-2); color: var(--amarelo); }
 .analise-verba { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
 .analise-rotulo { font-weight: 700; }
@@ -2124,6 +2124,13 @@ html:has(#rotina)::-webkit-scrollbar, body:has(#rotina)::-webkit-scrollbar, #rot
 .analise-ritmo, .analise-meta-alvo, .analise-efeito, .analise-plataforma { font-size: 0.92rem; overflow-wrap: anywhere; }
 .analise-meta-alvo { padding-left: 14px; }
 .analise-sinal { font-size: 0.92rem; overflow-wrap: anywhere; }
+.analise-relacao { display: grid; gap: 8px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--borda); }
+.analise-relacao h3 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.analise-relacao h4 { margin: 0 0 4px; font-size: 0.9rem; }
+.analise-relacao ul { margin: 0; padding-left: 20px; }
+.analise-relacao p, .analise-relacao-secao { overflow-wrap: anywhere; }
+.analise-relacao-secao { display: grid; gap: 4px; justify-items: start; }
+.analise-mensagem { white-space: pre-wrap; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--borda); user-select: text; width: 100%; box-sizing: border-box; }
 .analise-sugs { display: grid; gap: 8px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--borda); }
 .analise-sugs h3 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .analise-sug { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); }

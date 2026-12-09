@@ -20,17 +20,17 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
   const env = { ...process.env, ROTINA_DATA_DIR: dados };
   const seed = spawnSync('php', [...EXT, path.join(RAIZ, 'scripts', 'seed-demo.php')], { env, encoding: 'utf8' });
   assert.ok(seed.stdout.includes('Pronto'), 'dados de exemplo: ' + seed.stdout + seed.stderr);
-  // Análise do dia: o escritório publica a análise de hoje de 5 clientes do admin (🔴 com 3 sugestões, 🟡 com orçamento pendente, 🟢, sem campanha, sem campanha com sugestão)
+  // Análise do dia: o escritório publica a análise de hoje de 6 clientes do admin (🔴 com 3 sugestões, 🟡 com orçamento pendente, 🟢, sem campanha, sem campanha com sugestão, sem campanha e sem sugestão em risco de churn)
   const seedAnalise = path.join(dados, 'seed-analise.php');
   fs.writeFileSync(seedAnalise, `<?php
 require '${RAIZ.replace(/\\/g, '/')}/src/bootstrap.php';
 $pdo = Db::padrao();
 $n = Nucleo::montar($pdo);
 $adm = (int) $pdo->query("SELECT id FROM usuarios WHERE email = 'admin'")->fetchColumn();
-$c = $pdo->query("SELECT id, nome FROM clientes WHERE gestor_id = $adm AND status = 'ativo' ORDER BY id LIMIT 5")->fetchAll();
+$c = $pdo->query("SELECT id, nome FROM clientes WHERE gestor_id = $adm AND status = 'ativo' ORDER BY id LIMIT 6")->fetchAll();
 $orcOk = ['estado' => 'confirmado', 'mensal' => 600, 'meta' => 450, 'google' => 150, 'metaCusto' => 8];
 $n->analise->publicar(date('Y-m-d'), [
-  ['cliente_id' => (int) $c[0]['id'], 'nivel' => 'verde', 'campanha_ativa' => true, 'dados' => ['orcamento' => $orcOk, 'verba' => ['gasto' => 180, 'orcamento' => 600, 'nivel' => 'verde', 'frase' => 'no ritmo'], 'linhas' => ['meta' => 'R$ 20,00 ontem · 4 conversas · R$ 5,00 cada']], 'sugestoes' => []],
+  ['cliente_id' => (int) $c[0]['id'], 'nivel' => 'verde', 'campanha_ativa' => true, 'dados' => ['relacao' => ['churn' => 'satisfeito', 'como' => 'Elogiou os resultados.', 'emAberto' => [], 'tratar' => ['Agradecer'], 'mensagem' => 'Obrigado pela confiança!', 'oportunidade' => 'Propor segunda campanha'], 'orcamento' => $orcOk, 'verba' => ['gasto' => 180, 'orcamento' => 600, 'nivel' => 'verde', 'frase' => 'no ritmo'], 'linhas' => ['meta' => 'R$ 20,00 ontem · 4 conversas · R$ 5,00 cada']], 'sugestoes' => []],
   ['cliente_id' => (int) $c[1]['id'], 'nivel' => 'vermelho', 'campanha_ativa' => true, 'dados' => [
       'orcamento' => $orcOk,
       'verba' => ['gasto' => 410, 'orcamento' => 600, 'nivel' => 'vermelho', 'frase' => '32% acima', 'verbaDiariaIdeal' => 15, 'projecaoMes' => 790],
@@ -43,11 +43,12 @@ $n->analise->publicar(date('Y-m-d'), [
       ['tipo' => 'criativo', 'texto' => 'Criativo: "barulho na suspensão antes da viagem"', 'dados' => ['angulo' => 'barulho na suspensão antes da viagem']],
       ['tipo' => 'otm', 'texto' => 'OTM-031: 4 negativas no Google', 'dados' => ['otm' => 'OTM-031']],
     ]],
-  ['cliente_id' => (int) $c[2]['id'], 'nivel' => 'amarelo', 'campanha_ativa' => true, 'dados' => ['orcamento' => ['estado' => 'pendente', 'sugestao' => ['valor' => 800, 'origem' => 'gasto30']], 'verba' => ['gasto' => 350]], 'sugestoes' => [['tipo' => 'manual', 'texto' => 'Responder os comentários do anúncio', 'dados' => []]]],
+  ['cliente_id' => (int) $c[2]['id'], 'nivel' => 'amarelo', 'campanha_ativa' => true, 'dados' => ['relacao' => ['churn' => 'neutro', 'como' => 'Sem novidades.', 'emAberto' => [], 'tratar' => ['Acompanhar'], 'mensagem' => 'Tudo certo por aqui.'], 'orcamento' => ['estado' => 'pendente', 'sugestao' => ['valor' => 800, 'origem' => 'gasto30']], 'verba' => ['gasto' => 350]], 'sugestoes' => [['tipo' => 'manual', 'texto' => 'Responder os comentários do anúncio', 'dados' => []]]],
   ['cliente_id' => (int) $c[3]['id'], 'nivel' => 'cinza', 'campanha_ativa' => false, 'dados' => [], 'sugestoes' => []],
-  ['cliente_id' => (int) $c[4]['id'], 'nivel' => 'cinza', 'campanha_ativa' => false, 'dados' => [], 'sugestoes' => [['tipo' => 'manual', 'texto' => 'Retomar a campanha pausada', 'dados' => []]]],
+  ['cliente_id' => (int) $c[4]['id'], 'nivel' => 'cinza', 'campanha_ativa' => false, 'dados' => ['relacao' => ['churn' => 'cancelar', 'como' => 'Cliente irritado com a falta de retorno.', 'emAberto' => ['Pediu relatório', 'Reclamou do custo'], 'tratar' => ['Ligar hoje', 'Mostrar resultado'], 'mensagem' => "Oi, tudo bem?\nVamos conversar hoje.", 'plano' => ['Reunião de alinhamento', 'Oferta de teste']]], 'sugestoes' => [['tipo' => 'manual', 'texto' => 'Retomar a campanha pausada', 'dados' => []]]],
+  ['cliente_id' => (int) $c[5]['id'], 'nivel' => 'cinza', 'campanha_ativa' => false, 'dados' => ['relacao' => ['churn' => 'risco', 'como' => 'Campanha pausada e cliente cobrando retorno.', 'emAberto' => ['Perguntou quando volta'], 'tratar' => ['Responder hoje'], 'mensagem' => 'Oi! Podemos falar hoje sobre a volta da campanha?']], 'sugestoes' => []],
 ]);
-echo json_encode(['vermelho' => (int) $c[1]['id'], 'pendente' => (int) $c[2]['id'], 'semCampanha' => $c[3]['nome'], 'paradoComSugestao' => (int) $c[4]['id']]);
+echo json_encode(['verde' => (int) $c[0]['id'], 'vermelho' => (int) $c[1]['id'], 'pendente' => (int) $c[2]['id'], 'semCampanha' => $c[3]['nome'], 'paradoComSugestao' => (int) $c[4]['id'], 'riscoParado' => (int) $c[5]['id'], 'riscoParadoNome' => $c[5]['nome']]);
 `);
   const seedA = spawnSync('php', [...EXT, seedAnalise], { env, encoding: 'utf8' });
   const ANALISE = JSON.parse(seedA.stdout.trim().split('\n').pop() || 'null');
@@ -463,12 +464,19 @@ echo json_encode(['vermelho' => (int) $c[1]['id'], 'pendente' => (int) $c[2]['id
 
     // ---- Análise do dia (escritório, 04/12/2026): cartões por nível, botões das sugestões, orçamento e pedido de criativo
     await ir('/analise');
-    assert.ok(await esperar("document.querySelectorAll('#analiseLista .analise-cartao').length === 4"), 'um cartão por cliente com campanha ativa ou com sugestão');
+    assert.ok(await esperar("document.querySelectorAll('#analiseLista .analise-cartao').length === 5"), 'um cartão por cliente com campanha ativa, com sugestão ou em potencial churn');
     assert.equal(await ev("document.querySelector('.menu a.ativo') && document.querySelector('.menu a.ativo').getAttribute('href')"), '/analise', 'aba no menu, marcada');
-    assert.equal(await ev("(() => { const c = document.querySelector('#analiseLista .analise-cartao'); return c.id + '|' + c.classList.contains('nivel-vermelho') + '|' + c.querySelector('.analise-nivel').textContent; })()"), 'cliente-' + ANALISE.vermelho + '|true|🔴', 'cartão 🔴 primeiro, com id para o link');
-    assert.ok((await texto('#analiseResumo')).includes('5 clientes · 1 🔴 · 1 🟡 · 1 🟢'), 'resumo do dia');
+    assert.equal(await ev("(() => { const c = document.querySelector('#analiseLista .analise-cartao'); return c.id + '|' + c.classList.contains('nivel-vermelho') + '|' + c.querySelector('.analise-nivel').textContent; })()"), 'cliente-' + ANALISE.paradoComSugestao + '|false|⚪', 'cartão com churn cancelar vem primeiro');
+    assert.equal(await ev("document.querySelectorAll('#analiseLista .analise-cartao')[1].id"), 'cliente-' + ANALISE.riscoParado, 'depois dele, o risco de churn (mesmo sem campanha e sem sugestão)');
+    assert.equal(await ev("document.querySelectorAll('#analiseLista .analise-cartao')[2].id"), 'cliente-' + ANALISE.vermelho, 'depois do churn, o 🔴, com id para o link');
+    assert.ok((await texto('#analiseResumo')).includes('6 clientes · 1 🔴 · 1 🟡 · 1 🟢 · 2 em potencial churn'), 'resumo do dia');
     assert.ok((await texto('#analiseAtualizado')).startsWith('Atualizado '), 'hora da publicação');
     assert.ok((await texto('.analise-sem-campanha')).includes(ANALISE.semCampanha), 'sem campanha só na linha final');
+    assert.ok(!(await texto('.analise-sem-campanha')).includes(ANALISE.riscoParadoNome), 'cliente em risco de churn não fica só na linha final');
+    const risco = '#cliente-' + ANALISE.riscoParado;
+    assert.equal(await texto(risco + ' .analise-churn'), '⚠️', 'selo do risco de churn');
+    assert.equal(await ev(`document.querySelector('${risco} .analise-churn').title`), 'Potencial churn', 'título do risco de churn');
+    assert.ok((await texto(risco + ' .analise-relacao')).includes('Perguntou quando volta'), 'bloco da relação no cartão do risco parado');
     assert.ok((await texto('#cliente-' + ANALISE.paradoComSugestao)).includes('Retomar a campanha pausada'), 'sem campanha mas com sugestão ganha cartão');
     const verm = '#cliente-' + ANALISE.vermelho;
     assert.ok((await texto(verm + ' .analise-verba')).includes('R$ 410,00 de R$ 600,00 · 32% acima'), 'verba do mês com 2 casas');
@@ -486,6 +494,27 @@ echo json_encode(['vermelho' => (int) $c[1]['id'], 'pendente' => (int) $c[2]['id
     assert.ok(sinal.includes('O que o cliente sinalizou') && sinal.includes('estamos sem leads') && sinal.includes('mais contatos'), 'linha do sinal com a frase e o que ele quer: ' + sinal);
     assert.equal(await n('#analiseLista .analise-sinal'), 1, 'só o cliente com dados.cliente tem a linha do sinal');
     assert.equal(await n('#analiseLista .analise-termometro'), 1, 'sem dados.cliente, sem termômetro');
+    // relação com o cliente (dados.relacao)
+    const canc = '#cliente-' + ANALISE.paradoComSugestao;
+    assert.equal(await texto(canc + ' .analise-churn'), '🚨', 'churn cancelar');
+    assert.equal(await ev(`document.querySelector('${canc} .analise-churn').title`), 'Falou em cancelar', 'título do churn');
+    assert.equal(await n(canc + ' .analise-termometro'), 0, 'churn substitui o termômetro');
+    assert.equal(await n('#analiseLista .analise-relacao'), 4, 'bloco só nos clientes com relacao');
+    const rc = await texto(canc + ' .analise-relacao');
+    assert.ok(rc.includes('Relação com o cliente') && rc.includes('Cliente irritado') && rc.includes('Em aberto no grupo') && rc.includes('Reclamou do custo') && rc.includes('Tratar hoje') && rc.includes('Ligar hoje') && rc.includes('Mensagem sugerida') && rc.includes('Plano de retenção') && rc.includes('Reunião de alinhamento'), 'bloco completo do cancelar');
+    assert.ok(!rc.includes('Oportunidade'), 'sem oportunidade no cancelar');
+    const sat = '#cliente-' + ANALISE.verde;
+    assert.equal(await texto(sat + ' .analise-churn'), '🙂', 'churn satisfeito');
+    const rs = await texto(sat + ' .analise-relacao');
+    assert.ok(rs.includes('🚀 Oportunidade: Propor segunda campanha') && !rs.includes('Plano de retenção') && !rs.includes('Em aberto no grupo'), 'oportunidade só no satisfeito; sem listas vazias');
+    assert.equal(await texto('#cliente-' + ANALISE.pendente + ' .analise-churn'), '😐', 'churn neutro');
+    assert.equal(await n(verm + ' .analise-relacao'), 0, 'sem relacao, sem bloco');
+    assert.equal(await ev(`getComputedStyle(document.querySelector('${canc} .analise-mensagem')).whiteSpace`), 'pre-wrap', 'mensagem mantém quebras');
+    await ev("window.__copiado = null; navigator.clipboard.writeText = (t) => { window.__copiado = t; return Promise.resolve(); }");
+    await clicar(canc + ' .analise-relacao button');
+    assert.ok(await esperar(`document.querySelector('${canc} .analise-relacao button').textContent === 'Copiado ✓'`), 'botão vira Copiado');
+    assert.equal(await ev('window.__copiado'), 'Oi, tudo bem?\nVamos conversar hoje.', 'mensagem copiada');
+    assert.ok(await esperar(`document.querySelector('${canc} .analise-relacao button').textContent === 'Copiar'`, 30), 'botão volta a Copiar');
     const pendA = '#cliente-' + ANALISE.pendente;
     assert.ok((await texto(pendA + ' .analise-cartao-topo')).includes('💰 orçamento pendente'), 'selo de orçamento pendente');
     assert.equal(await ev(`document.querySelector('${pendA} form.analise-orc [name=valor]').value + '|' + document.querySelector('${pendA} form.analise-orc [name=unidade]').value`), '800|mes', 'sugestão pré-preenchida');
@@ -543,7 +572,7 @@ echo json_encode(['vermelho' => (int) $c[1]['id'], 'pendente' => (int) $c[2]['id
     // Análise do dia no celular (largura 400)
     await send('Emulation.setDeviceMetricsOverride', { width: 400, height: 860, deviceScaleFactor: 2, mobile: true });
     await ir('/analise');
-    assert.ok(await esperar("document.querySelectorAll('#analiseLista .analise-cartao').length === 4"), 'Análise no celular');
+    assert.ok(await esperar("document.querySelectorAll('#analiseLista .analise-cartao').length === 5"), 'Análise no celular');
     assert.ok(await ev('document.documentElement.scrollWidth <= window.innerWidth + 1'), 'Análise sem rolagem horizontal no celular');
     await shot('15-analise-celular.png');
 
