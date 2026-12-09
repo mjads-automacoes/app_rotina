@@ -264,3 +264,36 @@ t('gravacoes: listar filtra e ordena', function (): void {
     eq([$c['id']], array_column($n->gravacoes->listar($admin, ['ate' => '2026-11-10']), 'id'));
     eq(null, $n->gravacoes->obter(9999));
 });
+
+t('gravacoes: agenda só aceita ISO-8601 e normaliza o fuso', function (): void {
+    [$n, , , , , , $agora] = gravacoes_cenario();
+    lanca(fn () => $n->gravacoes->publicarAgenda([gravacoes_ocupado('', '2026-11-10T10:00:00-03:00')], $agora));
+    lanca(fn () => $n->gravacoes->publicarAgenda([gravacoes_ocupado('2026-11-10T09:00:00-03:00', 'tomorrow')], $agora));
+    eq(null, $n->gravacoes->turnosLivres($agora)['lido_em'], 'nada gravado');
+    $n->gravacoes->publicarAgenda([gravacoes_ocupado('2026-11-10T14:30:00Z', '2026-11-10T15:00:00Z')], $agora);
+    $x = $n->gravacoes->turnosLivres($agora)['turnos'];
+    eq([false, 'agenda'], [$x[0]['livre'], $x[0]['motivo']]);
+    eq(true, $x[1]['livre']);
+    $salvo = json_decode((string) $n->pdo->query("SELECT valor FROM meta WHERE chave = 'agenda_video_ocupado'")->fetchColumn(), true);
+    eq('2026-11-10T11:30:00-03:00', $salvo['ocupados'][0]['inicio']);
+});
+
+t('gravacoes: evento criado de gravação cancelada vira apagar', function (): void {
+    [$n, , $ana, , $saulo, $ids, $agora] = gravacoes_cenario();
+    $g = $n->gravacoes->pedir($ana, gravacoes_pedido($ids['bill']), 'rotina', $agora);
+    $n->gravacoes->responder($saulo, $g['id'], 'confirmar', '', $agora);
+    $n->gravacoes->cancelar($ana, $g['id'], 'Mudou', $agora);
+    eq('nenhum', $n->gravacoes->obter($g['id'])['evento_estado']);
+    $n->gravacoes->marcarEvento($g['id'], 'criado', 'evX');
+    $o = $n->gravacoes->obter($g['id']);
+    eq(['apagar', 'evX'], [$o['evento_estado'], $o['evento_id']]);
+});
+
+t('gravacoes: não confirma data que já passou; id inválido não é gestor', function (): void {
+    [$n, , $ana, , $saulo, $ids, $agora] = gravacoes_cenario();
+    $g = $n->gravacoes->pedir($ana, gravacoes_pedido($ids['bill']), 'rotina', $agora);
+    $depois = new DateTimeImmutable('2026-11-11 08:00', new DateTimeZone('America/Sao_Paulo'));
+    lanca(fn () => $n->gravacoes->responder($saulo, $g['id'], 'confirmar', '', $depois), 'Essa data já passou.');
+    eq('aguardando', $n->gravacoes->obter($g['id'])['estado']);
+    lanca(fn () => $n->gravacoes->pedir(['id' => 0, 'papel' => 'gestor', 'nome' => 'X'], gravacoes_pedido($ids['bill'], '2026-11-12'), 'rotina', $agora), 'gestor');
+});

@@ -31,14 +31,14 @@ final class Gravacoes
         $lista = [];
 
         foreach (array_values($ocupados) as $i => $o) {
-            $inicio = self::data((string) ($o['inicio'] ?? ''), 'início do item ' . ($i + 1));
-            $fim = self::data((string) ($o['fim'] ?? ''), 'fim do item ' . ($i + 1));
+            $inicio = self::dataIso($o['inicio'] ?? null, 'início do item ' . ($i + 1));
+            $fim = self::dataIso($o['fim'] ?? null, 'fim do item ' . ($i + 1));
 
             if ($fim <= $inicio) {
                 throw new InvalidArgumentException('O fim do item ' . ($i + 1) . ' precisa ser depois do início.');
             }
 
-            $lista[] = ['inicio' => (string) $o['inicio'], 'fim' => (string) $o['fim']];
+            $lista[] = ['inicio' => $inicio->format(DATE_ATOM), 'fim' => $fim->format(DATE_ATOM)];
         }
 
         $this->pdo->prepare('INSERT OR REPLACE INTO meta (chave, valor) VALUES (?, ?)')
@@ -117,7 +117,7 @@ final class Gravacoes
             throw new InvalidArgumentException('Cliente não encontrado.');
         }
 
-        if (($actor['papel'] ?? '') !== 'admin' && (int) ($cliente['gestor_id'] ?? 0) !== (int) ($actor['id'] ?? 0)) {
+        if (($actor['papel'] ?? '') !== 'admin' && ((int) ($actor['id'] ?? 0) <= 0 || (int) ($cliente['gestor_id'] ?? 0) !== (int) ($actor['id'] ?? 0))) {
             throw new AcessoNegado('Só o gestor do cliente ou o administrador pode pedir gravação.');
         }
 
@@ -201,6 +201,11 @@ final class Gravacoes
         }
 
         $confirmar = $acao === 'confirmar';
+
+        if ($confirmar && (string) $g['data'] < $agora->format('Y-m-d')) {
+            throw new InvalidArgumentException('Essa data já passou.');
+        }
+
         $quando = $agora->format(DATE_ATOM);
         $this->pdo->beginTransaction();
 
@@ -287,7 +292,7 @@ final class Gravacoes
 
         foreach ($st->fetchAll() as $linha) {
             $g = self::formatar($linha);
-            $pode = ($actor['papel'] ?? '') === 'admin' || in_array((int) ($actor['id'] ?? 0), [(int) $linha['videomaker_id'], (int) $linha['pedido_por'], (int) ($linha['gestor_id'] ?? 0)], true);
+            $pode = ($actor['papel'] ?? '') === 'admin' || ((int) ($actor['id'] ?? 0) > 0 && in_array((int) ($actor['id'] ?? 0), [(int) $linha['videomaker_id'], (int) $linha['pedido_por'], (int) ($linha['gestor_id'] ?? 0)], true));
 
             if (!$pode) {
                 foreach (['roteiro_link', 'referencia_link', 'local', 'observacao'] as $campo) {
@@ -322,7 +327,7 @@ final class Gravacoes
     /** O computador conta que criou ($estado = criado, com o id do evento) ou apagou ($estado = apagado) o evento no Google. */
     public function marcarEvento(int $id, string $estado, string $eventoId = ''): void
     {
-        $this->existente($id);
+        $g = $this->existente($id);
 
         if (!in_array($estado, ['criado', 'apagado'], true)) {
             throw new InvalidArgumentException('O estado do evento precisa ser criado ou apagado.');
@@ -334,8 +339,16 @@ final class Gravacoes
             throw new InvalidArgumentException('Informe o id do evento criado.');
         }
 
+        $criado = $estado === 'criado';
+
+        // pedido já cancelado/recusado: o evento que acabou de ser criado ficou órfão e o próximo sync apaga
+        if ($estado === 'criado' && !in_array($g['estado'], ['aguardando', 'confirmada'], true)) {
+            $estado = 'apagar';
+            $criado = true;
+        }
+
         $this->pdo->prepare('UPDATE gravacoes SET evento_estado = ?, evento_id = CASE WHEN ? = \'criado\' THEN ? ELSE evento_id END, atualizado_em = ? WHERE id = ?')
-            ->execute([$estado, $estado, self::limitar($eventoId, 200), date(DATE_ATOM), $id]);
+            ->execute([$estado, $criado ? 'criado' : $estado, self::limitar($eventoId, 200), date(DATE_ATOM), $id]);
     }
 
     /** O escritório entrega o roteiro: guarda o link e muda o roteiro de "a fazer" para "feito". */
@@ -455,6 +468,16 @@ final class Gravacoes
         } catch (Exception) {
             throw new InvalidArgumentException('A data (' . $nome . ') é inválida.');
         }
+    }
+
+    /** Data e hora em ISO-8601 (ex.: 2026-11-10T11:30:00-03:00 ou ...Z); vazio ou texto relativo ("tomorrow") é recusado. */
+    private static function dataIso(mixed $v, string $nome): DateTimeImmutable
+    {
+        if (!is_string($v) || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/', $v)) {
+            throw new InvalidArgumentException('A data (' . $nome . ') precisa estar no formato ISO-8601.');
+        }
+
+        return self::data($v, $nome);
     }
 
     /** Link opcional: vazio vira ''; senão precisa começar com http:// ou https://. */
