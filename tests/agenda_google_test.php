@@ -174,3 +174,181 @@ t('agenda google: transporte recusa outro host', function (): void {
     lanca(fn () => AgendaGoogle::transporteReal('GET', 'https://example.com/x', null, null), 'Endereço não permitido.');
     lanca(fn () => AgendaGoogle::transporteReal('GET', 'https://oauth2.googleapis.com.evil.com/token', null, null), 'Endereço não permitido.');
 });
+
+// ---- Tarefa 2: sincronização pela Rotina ----
+
+const AG_FB = 'https://www.googleapis.com/calendar/v3/freeBusy';
+const AG_EV = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+const AG_TOKEN_AT1 = ['https://oauth2.googleapis.com/token', ['status' => 200, 'json' => ['access_token' => 'at1']]];
+
+/** Cenário conectado, com uma gravação confirmada (evento_estado 'criar'). */
+function agenda_google_sync_cenario(array $respostas, string $data = '2026-11-10', string $turno = 'manha'): array
+{
+    [$n, , $ana, , $saulo, $ids, $agora] = gravacoes_cenario();
+    [$tr, $chamadas] = agenda_google_falso(array_merge([agenda_google_ok_token()], $respostas));
+    $g = agenda_google_conectado($n, $saulo, $tr);
+    $grav = $n->gravacoes->pedir($ana, gravacoes_pedido($ids['bill'], $data, $turno), 'rotina', $agora);
+    $n->gravacoes->responder($saulo, $grav['id'], 'confirmar', '', $agora);
+
+    return [$n, $g, $chamadas, (int) $grav['id'], $agora, $ana];
+}
+
+function agenda_google_fb_ok(array $busy = []): array
+{
+    return [AG_FB, ['status' => 200, 'json' => ['calendars' => ['primary' => ['busy' => $busy]]]]];
+}
+
+function agenda_google_metodos(ArrayObject $chamadas, string $metodo): int
+{
+    return count(array_filter($chamadas->getArrayCopy(), fn ($c) => $c[0] === $metodo && str_contains($c[1], 'googleapis.com/calendar')));
+}
+
+t('agenda google: janela', function (): void {
+    [$n] = gravacoes_cenario();
+    [$tr] = agenda_google_falso([]);
+    $g = agenda_google_instancia($n, $tr);
+    eq(['de' => '2026-11-10T00:00:00-03:00', 'ate' => '2026-12-01T00:00:00-03:00'], $g->janela(new DateTimeImmutable('2026-11-09T13:00:00Z')));
+    eq('2026-11-10T00:00:00-03:00', $g->janela(new DateTimeImmutable('2026-11-10T02:30:00Z'))['de']);
+});
+
+t('agenda google: montarEvento', function (): void {
+    [$n, , $ana, , , $ids, $agora] = gravacoes_cenario();
+    [$tr] = agenda_google_falso([]);
+    $gi = agenda_google_instancia($n, $tr);
+    $g = $n->gravacoes->pedir($ana, gravacoes_pedido($ids['bill'], '2026-11-12', 'tarde', ['roteiro_link' => null, 'roteiro_escritorio' => true]), 'rotina', $agora);
+    $e = $gi->montarEvento($n->gravacoes->obter($g['id']));
+    ok(str_starts_with($e['summary'], 'Gravação · '), $e['summary']);
+    eq('2026-11-12T13:30:00', $e['start']['dateTime']);
+    eq('2026-11-12T18:00:00', $e['end']['dateTime']);
+    eq('America/Sao_Paulo', $e['start']['timeZone']);
+    eq('America/Sao_Paulo', $e['end']['timeZone']);
+    ok(!array_key_exists('location', $e));
+    ok(str_contains($e['description'], 'em produção pelo escritório'));
+    ok(str_contains($e['description'], 'Rotina: https://rotina.whatsredirect.pro/gravacoes'));
+    eq((string) $g['id'], $e['extendedProperties']['private']['gravacao_id']);
+    $n->pdo->prepare("UPDATE gravacoes SET local = 'Rua A, 10' WHERE id = ?")->execute([$g['id']]);
+    eq('Rua A, 10', $gi->montarEvento($n->gravacoes->obter($g['id']))['location']);
+});
+
+t('agenda google: sincronizar publica ocupados e cria evento', function (): void {
+    [$n, $gi, $chamadas, $id, $agora] = agenda_google_sync_cenario([
+        agenda_google_fb_ok([['start' => '2026-11-10T09:00:00-03:00', 'end' => '2026-11-10T10:00:00-03:00']]),
+        [AG_EV . '?privateExtendedProperty', ['status' => 200, 'json' => ['items' => []]]],
+        [AG_EV, ['status' => 200, 'json' => ['id' => 'ev1']]],
+        AG_TOKEN_AT1,
+    ]);
+    $r = $gi->sincronizar($agora);
+    eq(['ocupados' => 1, 'criados' => 1, 'apagados' => 0, 'erros' => []], $r);
+    $t = array_values(array_filter($n->gravacoes->turnosLivres($agora)['turnos'], fn ($x) => $x['data'] === '2026-11-10' && $x['turno'] === 'manha'));
+    eq(false, $t[0]['livre']);
+    $g = $n->gravacoes->obter($id);
+    eq(['criado', 'ev1'], [$g['evento_estado'], $g['evento_id']]);
+    $fb = array_values(array_filter($chamadas->getArrayCopy(), fn ($c) => $c[1] === AG_FB))[0];
+    eq('at1', $fb[4]);
+    eq('primary', $fb[3]['items'][0]['id']);
+    eq('2026-11-10T00:00:00-03:00', $fb[3]['timeMin']);
+    $e = $gi->estado();
+    ok($e['sincronizado_em'] !== null);
+    ok(in_array($e['erro'], [null, ''], true));
+    ok(!str_contains(json_encode($e), 'at1'));
+});
+
+t('agenda google: evento já existente não duplica', function (): void {
+    [$n, $gi, $chamadas, $id, $agora] = agenda_google_sync_cenario([
+        agenda_google_fb_ok(),
+        [AG_EV . '?privateExtendedProperty', ['status' => 200, 'json' => ['items' => [['id' => 'ev9']]]]],
+        AG_TOKEN_AT1,
+    ]);
+    $r = $gi->sincronizar($agora);
+    eq(1, $r['criados']);
+    eq(1, agenda_google_metodos($chamadas, 'POST'), 'só o freeBusy usa POST');
+    eq('ev9', $n->gravacoes->obter($id)['evento_id']);
+    $get = array_values(array_filter($chamadas->getArrayCopy(), fn ($c) => $c[0] === 'GET'))[0];
+    ok(str_contains($get[1], 'privateExtendedProperty=gravacao_id%3D' . $id), $get[1]);
+});
+
+t('agenda google: apagar', function (): void {
+    foreach ([200, 404, 410] as $status) {
+        [$n, $gi, $chamadas, $id, $agora, $ana] = agenda_google_sync_cenario([agenda_google_fb_ok(), [AG_EV . '/ev1', ['status' => $status, 'json' => null]], AG_TOKEN_AT1]);
+        $n->gravacoes->marcarEvento($id, 'criado', 'ev1');
+        $n->gravacoes->cancelar($ana, $id, 'mudou', $agora);
+        eq('apagar', $n->gravacoes->obter($id)['evento_estado']);
+        $r = $gi->sincronizar($agora);
+        eq(1, $r['apagados']);
+        eq([], $r['erros']);
+        eq('apagado', $n->gravacoes->obter($id)['evento_estado']);
+        eq(1, agenda_google_metodos($chamadas, 'DELETE'));
+    }
+
+    [$n, $gi, $chamadas, $id, $agora] = agenda_google_sync_cenario([agenda_google_fb_ok(), [AG_EV . '?privateExtendedProperty', ['status' => 200, 'json' => ['items' => []]]], AG_TOKEN_AT1]);
+    $n->pdo->prepare("UPDATE gravacoes SET estado = 'cancelada', evento_estado = 'apagar', evento_id = '' WHERE id = ?")->execute([$id]);
+    eq(1, $gi->sincronizar($agora)['apagados']);
+    eq('apagado', $n->gravacoes->obter($id)['evento_estado']);
+    eq(0, agenda_google_metodos($chamadas, 'DELETE'));
+
+    [$n, $gi, $chamadas, $id, $agora] = agenda_google_sync_cenario([agenda_google_fb_ok(), [AG_EV . '?privateExtendedProperty', ['status' => 200, 'json' => ['items' => [['id' => 'ev7']]]]], [AG_EV . '/ev7', ['status' => 204, 'json' => null]], AG_TOKEN_AT1]);
+    $n->pdo->prepare("UPDATE gravacoes SET estado = 'cancelada', evento_estado = 'apagar', evento_id = '' WHERE id = ?")->execute([$id]);
+    eq(1, $gi->sincronizar($agora)['apagados']);
+    eq(1, agenda_google_metodos($chamadas, 'DELETE'));
+});
+
+t('agenda google: freeBusy com erro não publica', function (): void {
+    [$n, $gi, , , $agora] = agenda_google_sync_cenario([
+        [AG_FB, ['status' => 200, 'json' => ['calendars' => ['primary' => ['errors' => [['domain' => 'global', 'reason' => 'notFound']], 'busy' => []]]]]],
+        AG_TOKEN_AT1,
+    ]);
+    $r = $gi->sincronizar($agora);
+    eq(null, $n->gravacoes->turnosLivres($agora)['lido_em']);
+    ok(count(array_filter($r['erros'], fn ($e) => str_contains($e, 'notFound'))) === 1, json_encode($r));
+    ok(!str_contains(json_encode($r), 'at1'));
+    eq(null, $gi->estado()['sincronizado_em']);
+    ok(str_contains((string) $gi->estado()['erro'], 'notFound'));
+
+    [$n, $gi, , , $agora] = agenda_google_sync_cenario([[AG_FB, ['status' => 500, 'json' => ['error' => ['message' => 'segredo-at1', 'errors' => [['reason' => 'backendError']]]]]], AG_TOKEN_AT1]);
+    $r = $gi->sincronizar($agora);
+    eq(null, $n->gravacoes->turnosLivres($agora)['lido_em']);
+    ok(str_contains($r['erros'][0], '500') && !str_contains(json_encode($r), 'segredo') && !str_contains(json_encode($r), 'at1'), json_encode($r));
+});
+
+t('agenda google: ritmo', function (): void {
+    $cenario = fn () => agenda_google_sync_cenario([agenda_google_fb_ok(), [AG_EV . '?privateExtendedProperty', ['status' => 200, 'json' => ['items' => []]]], [AG_EV, ['status' => 200, 'json' => ['id' => 'evN']]], AG_TOKEN_AT1]);
+    $sp = new DateTimeZone('America/Sao_Paulo');
+
+    [, $gi] = $cenario();
+    ok($gi->sincronizarSeNaHora(new DateTimeImmutable('2026-11-09 10:00', $sp)) !== null, '10:00 roda');
+    eq(null, $gi->sincronizarSeNaHora(new DateTimeImmutable('2026-11-09 10:03', $sp)), '10:03 não roda');
+    ok($gi->sincronizarSeNaHora(new DateTimeImmutable('2026-11-09 10:05', $sp)) !== null, '10:05 roda');
+
+    [$n, $gi, , $id] = $cenario();
+    $gi->sincronizarSeNaHora(new DateTimeImmutable('2026-11-09 10:00', $sp));
+    eq(null, $gi->sincronizarSeNaHora(new DateTimeImmutable('2026-11-09 10:02', $sp)));
+    $n->pdo->prepare("UPDATE gravacoes SET evento_estado = 'criar', evento_id = '' WHERE id = ?")->execute([$id]);
+    $r = $gi->sincronizarSeNaHora(new DateTimeImmutable('2026-11-09 10:03', $sp));
+    eq(1, $r['criados']);
+    eq('criado', $n->gravacoes->obter($id)['evento_estado']);
+
+    [$n] = gravacoes_cenario();
+    [$tr, $chamadas] = agenda_google_falso([]);
+    eq(null, agenda_google_instancia($n, $tr)->sincronizarSeNaHora(new DateTimeImmutable('2026-11-09 10:00', $sp)));
+    eq(null, agenda_google_instancia($n, $tr, '')->sincronizarSeNaHora(new DateTimeImmutable('2026-11-09 10:00', $sp)));
+    eq(0, count($chamadas));
+});
+
+t('agenda google: falha no freeBusy não repete a cada minuto', function (): void {
+    $sp = new DateTimeZone('America/Sao_Paulo');
+    [$n, $gi, $chamadas, $id] = agenda_google_sync_cenario([[AG_FB, ['status' => 500, 'json' => null]], AG_TOKEN_AT1]);
+    $n->gravacoes->marcarEvento($id, 'criado', 'ev1');
+    $gi->sincronizarSeNaHora(new DateTimeImmutable('2026-11-09 10:00', $sp));
+    $antes = count($chamadas);
+    eq(null, $gi->sincronizarSeNaHora(new DateTimeImmutable('2026-11-09 10:01', $sp)));
+    eq($antes, count($chamadas));
+});
+
+t('agenda google: expirada no meio não quebra', function (): void {
+    $sp = new DateTimeZone('America/Sao_Paulo');
+    [, $gi] = agenda_google_sync_cenario([['https://oauth2.googleapis.com/token', ['status' => 400, 'json' => ['error' => 'invalid_grant']]]]);
+    $r = $gi->sincronizarSeNaHora(new DateTimeImmutable('2026-11-09 10:00', $sp));
+    eq(['Google Agenda desconectada.'], $r['erros']);
+    eq('expirada', $gi->estado()['situacao']);
+    eq(null, $gi->sincronizarSeNaHora(new DateTimeImmutable('2026-11-09 10:10', $sp)));
+});

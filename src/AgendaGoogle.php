@@ -159,6 +159,200 @@ final class AgendaGoogle
         return $acesso;
     }
 
+    private const CALENDARIO = 'primary';
+    private const API = 'https://www.googleapis.com/calendar/v3/';
+    private const INTERVALO = 300;
+
+    /** Janela de consulta: de amanhã 00:00 até 21 dias depois, em horário de São Paulo. */
+    public function janela(DateTimeImmutable $agora): array
+    {
+        $amanha = $agora->setTimezone(new DateTimeZone('America/Sao_Paulo'))->setTime(0, 0)->modify('+1 day');
+
+        return ['de' => $amanha->format('Y-m-d') . 'T00:00:00-03:00', 'ate' => $amanha->modify('+21 days')->format('Y-m-d') . 'T00:00:00-03:00'];
+    }
+
+    /** Evento do Google para uma gravação (formato de Gravacoes::obter). */
+    public function montarEvento(array $g): array
+    {
+        $horas = Gravacoes::TURNOS[$g['turno'] ?? ''] ?? null;
+
+        if ($horas === null) {
+            throw new InvalidArgumentException('Turno inválido.');
+        }
+
+        $linhas = [
+            'Pedido por: ' . (string) ($g['pedido_por']['nome'] ?? ''),
+            'Roteiro: ' . (($g['roteiro_link'] ?? '') !== '' ? $g['roteiro_link'] : 'em produção pelo escritório'),
+            'Referência: ' . (($g['referencia_link'] ?? '') !== '' ? $g['referencia_link'] : 'sem referência'),
+            'Observação: ' . (string) ($g['observacao'] ?? ''),
+            'Rotina: https://rotina.whatsredirect.pro/gravacoes',
+        ];
+
+        return ['summary' => 'Gravação · ' . $g['cliente_nome']]
+            + (($g['local'] ?? '') !== '' ? ['location' => $g['local']] : [])
+            + [
+                'description' => implode("\n", $linhas),
+                'start' => ['dateTime' => $g['data'] . 'T' . $horas[0] . ':00', 'timeZone' => 'America/Sao_Paulo'],
+                'end' => ['dateTime' => $g['data'] . 'T' . $horas[1] . ':00', 'timeZone' => 'America/Sao_Paulo'],
+                'extendedProperties' => ['private' => ['gravacao_id' => (string) $g['id']]],
+            ];
+    }
+
+    /** Roda só quando é hora (a cada 5 min, ou já quando há evento a criar/apagar). null = nada a fazer. */
+    public function sincronizarSeNaHora(DateTimeImmutable $agora): ?array
+    {
+        if (!$this->configurado() || $this->estado()['situacao'] !== 'conectado') {
+            return null;
+        }
+
+        $ultima = $this->lerEstado()['tentado_em'] ?? null;
+        $vencido = !is_string($ultima) || $agora->getTimestamp() - (new DateTimeImmutable($ultima))->getTimestamp() >= self::INTERVALO;
+        $pendentes = $this->gravacoes->pendenciasEscritorio($agora)['eventos'] !== [];
+
+        if (!$vencido && !$pendentes) {
+            return null;
+        }
+
+        return $this->executar($agora, $vencido);
+    }
+
+    /** Lê a agenda do videomaker, publica os ocupados e cria/apaga os eventos pendentes. Nunca lança por falha do Google. */
+    public function sincronizar(DateTimeImmutable $agora): array
+    {
+        return $this->executar($agora, true);
+    }
+
+    private function executar(DateTimeImmutable $agora, bool $comOcupados): array
+    {
+        $r = ['ocupados' => 0, 'criados' => 0, 'apagados' => 0, 'erros' => []];
+        $this->mesclarEstado(['tentado_em' => $agora->format(DATE_ATOM)]);
+
+        try {
+            $token = $this->tokenDeAcesso();
+        } catch (Throwable $e) {
+            $r['erros'][] = $e->getMessage();
+
+            return $r;
+        }
+
+        $falhouFb = false;
+
+        if ($comOcupados) {
+            try {
+                $r['ocupados'] = $this->gravacoes->publicarAgenda($this->ocupados($token, $agora), $agora);
+            } catch (Throwable $e) {
+                $falhouFb = true;
+                $r['erros'][] = $e->getMessage();
+            }
+        }
+
+        foreach ($this->gravacoes->pendenciasEscritorio($agora)['eventos'] as $g) {
+            try {
+                if ($g['evento_estado'] === 'criar') {
+                    $id = $this->buscarEvento($token, (int) $g['id']) ?? $this->criarEvento($token, $g);
+                    $this->gravacoes->marcarEvento((int) $g['id'], 'criado', $id);
+                    $r['criados']++;
+                } else {
+                    $this->apagarEvento($token, $g);
+                    $this->gravacoes->marcarEvento((int) $g['id'], 'apagado');
+                    $r['apagados']++;
+                }
+            } catch (Throwable $e) {
+                $r['erros'][] = 'Gravação ' . $g['id'] . ': ' . $e->getMessage();
+            }
+        }
+
+        $estado = ['erro' => $r['erros'] === [] ? '' : implode(' | ', $r['erros'])];
+
+        if ($comOcupados && !$falhouFb) {
+            $estado['sincronizado_em'] = $agora->format(DATE_ATOM);
+        }
+
+        $this->mesclarEstado($estado);
+
+        return $r;
+    }
+
+    /** @return list<array{inicio:string,fim:string}> */
+    private function ocupados(string $token, DateTimeImmutable $agora): array
+    {
+        $j = $this->chamar($token, 'POST', self::API . 'freeBusy', [
+            'timeMin' => $this->janela($agora)['de'], 'timeMax' => $this->janela($agora)['ate'],
+            'timeZone' => 'America/Sao_Paulo', 'items' => [['id' => self::CALENDARIO]],
+        ], 'Não foi possível ler a agenda')[1];
+        $cal = $j['calendars'][self::CALENDARIO] ?? null;
+
+        if (!is_array($cal)) {
+            throw new RuntimeException('A agenda não veio na resposta do Google.');
+        }
+
+        if (!empty($cal['errors'])) {
+            $motivos = array_map(fn ($x) => $this->limpo((string) (is_array($x) ? ($x['reason'] ?? '') : '')), (array) $cal['errors']);
+
+            throw new RuntimeException('Google recusou a agenda (' . implode(', ', array_filter($motivos)) . ').');
+        }
+
+        return array_map(fn ($b) => ['inicio' => (string) ($b['start'] ?? ''), 'fim' => (string) ($b['end'] ?? '')], (array) ($cal['busy'] ?? []));
+    }
+
+    private function buscarEvento(string $token, int $gravacaoId): ?string
+    {
+        $j = $this->chamar($token, 'GET', self::API . 'calendars/' . self::CALENDARIO . '/events?privateExtendedProperty=gravacao_id%3D' . $gravacaoId . '&showDeleted=false', null, 'Não foi possível procurar o evento')[1];
+        $id = $j['items'][0]['id'] ?? null;
+
+        return is_string($id) && $id !== '' ? $id : null;
+    }
+
+    private function criarEvento(string $token, array $g): string
+    {
+        $j = $this->chamar($token, 'POST', self::API . 'calendars/' . self::CALENDARIO . '/events', $this->montarEvento($g), 'Não foi possível criar o evento')[1];
+        $id = $j['id'] ?? null;
+
+        if (!is_string($id) || $id === '') {
+            throw new RuntimeException('O Google não devolveu o id do evento.');
+        }
+
+        return $id;
+    }
+
+    private function apagarEvento(string $token, array $g): void
+    {
+        $eventoId = (string) $g['evento_id'];
+
+        if ($eventoId === '') {
+            $eventoId = (string) $this->buscarEvento($token, (int) $g['id']);
+        }
+
+        if ($eventoId === '') {
+            return; // nunca chegou ao Google
+        }
+
+        $this->chamar($token, 'DELETE', self::API . 'calendars/' . self::CALENDARIO . '/events/' . rawurlencode($eventoId), null, 'Não foi possível apagar o evento', [404, 410]);
+    }
+
+    /** @return array{0:int,1:array} status e json; falha (fora de 2xx e de $aceitos) lança só com status e motivo do Google. */
+    private function chamar(string $token, string $metodo, string $url, ?array $json, string $falha, array $aceitos = []): array
+    {
+        $r = ($this->transporte)($metodo, $url, null, $json, $token);
+        $status = (int) ($r['status'] ?? 0);
+        $j = is_array($r['json'] ?? null) ? $r['json'] : [];
+
+        if (($status < 200 || $status > 299) && !in_array($status, $aceitos, true)) {
+            $e = $j['error'] ?? null;
+            $motivo = is_array($e) ? (string) ($e['errors'][0]['reason'] ?? $e['status'] ?? '') : (is_string($e) ? $e : '');
+            $motivo = $this->limpo($motivo);
+
+            throw new RuntimeException($falha . ' (status ' . $status . ($motivo !== '' ? ', ' . $motivo : '') . ').');
+        }
+
+        return [$status, $j];
+    }
+
+    private function mesclarEstado(array $novo): void
+    {
+        $this->gravarEstado(array_merge($this->lerEstado(), $novo));
+    }
+
     /** Só o transporte real fala com a internet; só aceita os endereços do Google que usamos. A checagem vem antes de qualquer curl. */
     public static function transporteReal(string $metodo, string $url, ?array $form, ?array $json, string $bearer = ''): array
     {
