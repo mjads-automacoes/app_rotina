@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 37; // Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37
+    public const VERSAO = 38; // Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
 
     public static function open(string $caminho): PDO
     {
@@ -200,6 +200,11 @@ final class Db
                 self::v37($pdo);
             }
 
+            // Gravações com o videomaker (09/12/2026)
+            if ($atual < 38) {
+                self::v38($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -209,6 +214,38 @@ final class Db
         }
 
         $pdo->exec('PRAGMA foreign_keys = ON');
+    }
+
+    /**
+     * Gravações v38 (09/12/2026): pedidos de gravação com o videomaker (pedido do gestor, confirmação ou recusa do videomaker,
+     * evento no Google Agenda e roteiro). Um turno ativo (aguardando ou confirmada) por videomaker, garantido pelo índice único.
+     */
+    private static function v38(PDO $pdo): void
+    {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS gravacoes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+            videomaker_id INTEGER NOT NULL REFERENCES usuarios(id),
+            pedido_por INTEGER NOT NULL REFERENCES usuarios(id),
+            origem TEXT NOT NULL DEFAULT 'rotina',
+            data TEXT NOT NULL,
+            turno TEXT NOT NULL,
+            estado TEXT NOT NULL DEFAULT 'aguardando',
+            roteiro_estado TEXT NOT NULL DEFAULT 'link',
+            roteiro_link TEXT NOT NULL DEFAULT '',
+            referencia_link TEXT NOT NULL DEFAULT '',
+            local TEXT NOT NULL DEFAULT '',
+            observacao TEXT NOT NULL DEFAULT '',
+            motivo TEXT NOT NULL DEFAULT '',
+            evento_estado TEXT NOT NULL DEFAULT 'nenhum',
+            evento_id TEXT NOT NULL DEFAULT '',
+            criado_em TEXT NOT NULL,
+            atualizado_em TEXT NOT NULL,
+            respondido_em TEXT,
+            respondido_por INTEGER REFERENCES usuarios(id)
+        )");
+        $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS gravacoes_turno_ativo ON gravacoes(videomaker_id, data, turno) WHERE estado IN ('aguardando','confirmada')");
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_gravacoes_cliente ON gravacoes(cliente_id)');
     }
 
     /**

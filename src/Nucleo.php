@@ -18,6 +18,7 @@ final class Nucleo
     public Onboarding $onboarding;
     public Esteira $esteira;
     public Analise $analise; // Análise do dia
+    public Gravacoes $gravacoes; // Gravações com o videomaker
 
     private function __construct(public PDO $pdo)
     {
@@ -34,6 +35,7 @@ final class Nucleo
         $this->esteira = new Esteira($pdo, $this->clientes);
         $this->onboarding = new Onboarding($pdo, $this->tarefas, $this->clientes, $this->esteira);
         $this->analise = new Analise($pdo); // Análise do dia
+        $this->gravacoes = new Gravacoes($pdo, $this->esteira); // Gravações com o videomaker
         $this->mcp = new Mcp($pdo, $this->pedidos, $this->clientes, $this->importacao, $this->esteira, $this->analise);
     }
 

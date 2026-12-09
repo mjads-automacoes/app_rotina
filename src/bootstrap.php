@@ -16,6 +16,7 @@ require_once __DIR__ . '/Onboarding.php';
 require_once __DIR__ . '/Mcp.php';
 require_once __DIR__ . '/Plataformas.php';
 require_once __DIR__ . '/Analise.php'; // Análise do dia
+require_once __DIR__ . '/Gravacoes.php'; // Gravações com o videomaker
 require_once __DIR__ . '/Nucleo.php';
 require_once __DIR__ . '/Demo.php';
 require_once __DIR__ . '/App.php';
