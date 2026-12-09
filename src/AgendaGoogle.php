@@ -205,7 +205,7 @@ final class AgendaGoogle
             return null;
         }
 
-        $ultima = $this->lerEstado()['tentado_em'] ?? null;
+        $ultima = $this->lerEstado()['fb_tentado_em'] ?? null;
         $vencido = !is_string($ultima) || $agora->getTimestamp() - (new DateTimeImmutable($ultima))->getTimestamp() >= self::INTERVALO;
         $pendentes = $this->gravacoes->pendenciasEscritorio($agora)['eventos'] !== [];
 
@@ -225,7 +225,9 @@ final class AgendaGoogle
     private function executar(DateTimeImmutable $agora, bool $comOcupados): array
     {
         $r = ['ocupados' => 0, 'criados' => 0, 'apagados' => 0, 'erros' => []];
-        $this->mesclarEstado(['tentado_em' => $agora->format(DATE_ATOM)]);
+        if ($comOcupados) {
+            $this->mesclarEstado(['fb_tentado_em' => $agora->format(DATE_ATOM)]); // relógio só do freeBusy
+        }
 
         try {
             $token = $this->tokenDeAcesso();
@@ -236,13 +238,16 @@ final class AgendaGoogle
         }
 
         $falhouFb = false;
+        $erroFb = '';
+        $errosEv = [];
 
         if ($comOcupados) {
             try {
                 $r['ocupados'] = $this->gravacoes->publicarAgenda($this->ocupados($token, $agora), $agora);
             } catch (Throwable $e) {
                 $falhouFb = true;
-                $r['erros'][] = $e->getMessage();
+                $erroFb = $e->getMessage();
+                $r['erros'][] = $erroFb;
             }
         }
 
@@ -258,15 +263,23 @@ final class AgendaGoogle
                     $r['apagados']++;
                 }
             } catch (Throwable $e) {
-                $r['erros'][] = 'Gravação ' . $g['id'] . ': ' . $e->getMessage();
+                $errosEv[] = 'Gravação ' . $g['id'] . ': ' . $e->getMessage();
+                $r['erros'][] = end($errosEv);
             }
         }
 
-        $estado = ['erro' => $r['erros'] === [] ? '' : implode(' | ', $r['erros'])];
+        // o erro do freeBusy só some quando um freeBusy dá certo; o dos eventos é refeito a cada rodada
+        $estado = ['erro_eventos' => implode(' | ', $errosEv)];
 
-        if ($comOcupados && !$falhouFb) {
-            $estado['sincronizado_em'] = $agora->format(DATE_ATOM);
+        if ($comOcupados) {
+            $estado['erro_fb'] = $erroFb;
+
+            if (!$falhouFb) {
+                $estado['sincronizado_em'] = $agora->format(DATE_ATOM);
+            }
         }
+
+        $estado['erro'] = implode(' | ', array_filter([(string) ($estado['erro_fb'] ?? $this->lerEstado()['erro_fb'] ?? ''), $estado['erro_eventos']]));
 
         $this->mesclarEstado($estado);
 

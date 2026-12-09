@@ -352,3 +352,48 @@ t('agenda google: expirada no meio não quebra', function (): void {
     eq('expirada', $gi->estado()['situacao']);
     eq(null, $gi->sincronizarSeNaHora(new DateTimeImmutable('2026-11-09 10:10', $sp)));
 });
+
+t('agenda google: evento que falha não trava o freeBusy', function (): void {
+    $sp = new DateTimeZone('America/Sao_Paulo');
+    [$n, $gi, $chamadas, $id] = agenda_google_sync_cenario([
+        agenda_google_fb_ok(),
+        [AG_EV . '?privateExtendedProperty', ['status' => 200, 'json' => ['items' => []]]],
+        [AG_EV, ['status' => 500, 'json' => ['error' => ['errors' => [['reason' => 'backendError']]]]]],
+        AG_TOKEN_AT1,
+    ]);
+    $fbs = fn () => count(array_filter($chamadas->getArrayCopy(), fn ($c) => $c[1] === AG_FB));
+    $gi->sincronizarSeNaHora(new DateTimeImmutable('2026-11-09 10:00', $sp));
+    eq(1, $fbs());
+    $s0 = $gi->estado()['sincronizado_em'];
+    ok($s0 !== null);
+
+    foreach (['10:01', '10:02', '10:03', '10:04'] as $h) {
+        $r = $gi->sincronizarSeNaHora(new DateTimeImmutable('2026-11-09 ' . $h, $sp));
+        ok($r !== null && $r['criados'] === 0 && count($r['erros']) === 1, 'evento tentado de novo às ' . $h);
+        eq(1, $fbs(), 'freeBusy não roda às ' . $h);
+    }
+
+    eq('criar', $n->gravacoes->obter($id)['evento_estado']);
+    $gi->sincronizarSeNaHora(new DateTimeImmutable('2026-11-09 10:05', $sp));
+    eq(2, $fbs(), 'freeBusy volta às 10:05');
+    ok($gi->estado()['sincronizado_em'] !== $s0);
+});
+
+t('agenda google: rodada só de eventos não apaga o erro do freeBusy', function (): void {
+    $sp = new DateTimeZone('America/Sao_Paulo');
+    [$n, $gi, , $id] = agenda_google_sync_cenario([
+        [AG_FB, ['status' => 500, 'json' => ['error' => ['errors' => [['reason' => 'backendError']]]]]],
+        [AG_EV . '?privateExtendedProperty', ['status' => 200, 'json' => ['items' => [['id' => 'evX']]]]],
+        AG_TOKEN_AT1,
+    ]);
+    $n->gravacoes->marcarEvento($id, 'criado', 'ev1');
+    $gi->sincronizarSeNaHora(new DateTimeImmutable('2026-11-09 10:00', $sp));
+    ok(str_contains((string) $gi->estado()['erro'], 'backendError'), 'erro do freeBusy registrado');
+    eq(null, $gi->estado()['sincronizado_em']);
+
+    $n->pdo->prepare("UPDATE gravacoes SET evento_estado = 'criar', evento_id = '' WHERE id = ?")->execute([$id]);
+    $r = $gi->sincronizarSeNaHora(new DateTimeImmutable('2026-11-09 10:01', $sp));
+    eq(1, $r['criados']);
+    ok(str_contains((string) $gi->estado()['erro'], 'backendError'), 'rodada de evento limpou o erro do freeBusy: ' . json_encode($gi->estado()['erro']));
+    ok(!str_contains(json_encode($gi->estado()), 'at1'));
+});
