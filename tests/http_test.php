@@ -552,3 +552,41 @@ t('filtro de pessoas da Rotina: so quem tem a aba Rotina vem marcado', function 
     eq(true, $u['Ana']);
     ok(!str_contains(req($app, $admin, 'GET', '/')->body, '>Beto</option>'), 'fora do seletor do topo');
 });
+
+t('agentes: organizador por setor (tabela em Todos, quadro no setor) e aprovar/pedir ajuste no cartao voltando para a tela', function (): void {
+    [$app, $pdo, $admin] = cenario_http();
+    $n = Nucleo::montar($pdo);
+    $hoje = new DateTimeImmutable();
+    $mk = function (string $agente, string $estado, string $prazo, string $prio = 'normal') use ($n): int {
+        $id = $n->pedidos->registrarWhatsapp(['agente' => $agente, 'pedido' => 'Teste ' . $estado, 'solicitante' => 'Fulano', 'prioridade' => $prio, 'prazo' => $prazo], 'Escritório');
+        if ($estado !== 'fila') { $n->pedidos->agenteStatus($id, 'fazendo', $agente); }
+        if ($estado === 'aprovar') { $n->pedidos->agenteEntregar($id, ['resumo' => 'Pronto'], $agente); }
+        if ($estado === 'falta') { $n->pedidos->agentePerguntar($id, 'Qual a cor?', $agente); }
+        return $id;
+    };
+    $a1 = $mk('criativos', 'aprovar', $hoje->modify('-3 days')->format('Y-m-d'), 'urgente');
+    $a2 = $mk('criativos', 'aprovar', $hoje->modify('+2 days')->format('Y-m-d'));
+    $mk('criativos', 'falta', $hoje->modify('+1 day')->format('Y-m-d'));
+    $mk('social_media', 'fila', $hoje->modify('+1 day')->format('Y-m-d'));
+    $adm = $n->auth->buscar((int) $pdo->query("SELECT id FROM usuarios WHERE papel='admin'")->fetchColumn());
+    $org = $n->pedidos->organizador($adm, [], $hoje);
+    eq(['abertos' => 3, 'atrasados' => 1, 'fila' => 0, 'falta' => 1, 'aprovar' => 2], array_intersect_key($org['setores']['criativos'], array_flip(['abertos', 'atrasados', 'aprovar', 'falta', 'fila'])));
+    eq(1, $org['setores']['social_media']['fila']);
+    $c = $n->pedidos->organizador($adm, ['setor' => 'criativos'], $hoje);
+    eq([$a1, $a2], array_column($c['colunas']['aprovar'], 'id'), 'atrasado primeiro');
+    eq(['voce' => 3, 'atrasados' => 1, 'agente' => 0, 'entregues' => 0], $c['resumo']);
+    eq([$a1], array_column($n->pedidos->organizador($adm, ['setor' => 'criativos', 'urgentes' => '1'], $hoje)['colunas']['aprovar'], 'id'), 'so urgentes');
+    $todos = req($app, $admin, 'GET', '/agentes')->body;
+    ok(str_contains($todos, 'class="org-tabela"'), 'Todos mostra a tabela por setor');
+    $setor = req($app, $admin, 'GET', '/agentes', [], ['setor' => 'criativos'])->body;
+    ok(str_contains($setor, 'id="col-aprovar"') && str_contains($setor, '✓ Aprovar'), 'quadro do setor com aprovar');
+    $csrf = (string) $admin->d['csrf'];
+    $r = req($app, $admin, 'POST', "/agentes/{$a1}/aprovar", ['csrf' => $csrf, 'volta' => '/agentes?setor=criativos']);
+    eq('/agentes?setor=criativos', $r->headers['Location']);
+    eq('concluido', $pdo->query("SELECT status FROM pedidos WHERE id={$a1}")->fetchColumn());
+    $r = req($app, $admin, 'POST', "/agentes/{$a2}/ajuste", ['csrf' => $csrf, 'texto' => 'Trocar a cor', 'volta' => 'https://outro.site/x']);
+    eq("/agentes/{$a2}", $r->headers['Location'], 'volta para fora do site e ignorada');
+    eq('ajuste', $pdo->query("SELECT status FROM pedidos WHERE id={$a2}")->fetchColumn());
+    $c = $n->pedidos->organizador($adm, ['setor' => 'criativos'], $hoje);
+    eq([1, 1], [count($c['colunas']['entregues']), count($c['colunas']['agente'])], 'aprovado vai para entregues; ajuste volta para o agente');
+});

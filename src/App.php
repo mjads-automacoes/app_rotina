@@ -397,18 +397,11 @@ final class App
 
         // ---- aba Agentes (27/11/2026): lista, novo pedido, detalhe e as acoes de quem pediu
         if ($caminho === '/agentes' && $r->metodo === 'GET') {
-            $f = array_intersect_key($r->query, array_flip(['agente', 'status', 'cliente_id', 'grupo', 'origem']));
-            // quantos em cada aba do historico (com os outros filtros aplicados)
-            $porGrupo = array_fill_keys(array_keys(Pedidos::GRUPOS), 0);
-            foreach ($this->n->pedidos->listar($u, array_diff_key($f, ['grupo' => 1, 'status' => 1])) as $pp) {
-                foreach (Pedidos::GRUPOS as $g => $sts) {
-                    if (in_array($pp['status'], $sts, true)) {
-                        $porGrupo[$g]++;
-                    }
-                }
-            }
+            // organizador de demandas por setor (pedido do dono 09/12/2026); "agente" (links antigos) vira o setor
+            $f = array_map('strval', array_intersect_key($r->query, array_flip(['setor', 'agente', 'busca', 'atrasados', 'urgentes', 'por', 'ver'])));
+            $f['setor'] ??= $f['agente'] ?? '';
 
-            return $this->tela($r, $u, 'agentes', ['resumo' => $this->n->pedidos->resumoAgentes($u), 'pedidos' => $this->n->pedidos->listar($u, $f), 'porGrupo' => $porGrupo, 'filtros' => $f, 'esquema' => $this->n->pedidos->esquema(), 'clientes' => $this->n->clientes->listar($u)]);
+            return $this->tela($r, $u, 'agentes', ['org' => $this->n->pedidos->organizador($u, $f, $this->agora()), 'filtros' => $f, 'esquema' => $this->n->pedidos->esquema()]);
         }
 
         if ($caminho === '/agentes/novo' && $r->metodo === 'GET') {
@@ -433,7 +426,10 @@ final class App
                     $this->flash($r, 'ok', ['aprovar' => 'Pedido aprovado.', 'ajuste' => 'Ajuste pedido ao agente.', 'cancelar' => 'Pedido cancelado.'][$acao]);
                 }
 
-                return Response::redirect('/agentes/' . $id);
+                // aprovar / pedir ajuste direto no cartao do organizador: volta para a mesma tela
+                $volta = (string) ($r->post['volta'] ?? '');
+
+                return Response::redirect(preg_match('~^/agentes(\?[^\s#]*)?$~', $volta) ? $volta : '/agentes/' . $id);
             }
 
             return $this->tela($r, $u, 'agentes-pedido', ['pedido' => $this->n->pedidos->obter($u, $id), 'esquema' => $this->n->pedidos->esquema()]);

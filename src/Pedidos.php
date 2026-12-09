@@ -157,6 +157,139 @@ final class Pedidos
         'social_media' => ['avatar' => '📱', 'cor' => '#f59e0b', 'frase' => 'Posts com arte e legenda prontos para o feed do cliente.'],
     ];
 
+    /** Colunas do organizador por setor (pedido do dono 09/12/2026): a situacao de cada pedido no quadro. */
+    public const COLUNAS = [
+        'fila' => ['Na fila', ['a_fazer']], 'agente' => ['Com o agente', ['fazendo', 'ajuste']],
+        'falta' => ['Falta informação', ['falta_informacao']], 'aprovar' => ['Para aprovação', ['para_aprovacao']], 'entregues' => ['Entregues (30 dias)', ['concluido']],
+    ];
+
+    /**
+     * Organizador de demandas por setor (pedido do dono 09/12/2026). Monta, com o que a pessoa pode ver:
+     * - setores: abertos e numeros de cada agente (a tabela da aba "Todos");
+     * - colunas: os pedidos do setor escolhido por situacao (entregues = concluidos nos ultimos 30 dias);
+     * - resumo: precisa de voce (falta informacao + aprovacao), atrasados, com o agente, entregues em 30 dias;
+     * - lista: entregues ou cancelados completos (ver=entregues|cancelados) ou o resultado da busca na aba Todos.
+     * Filtros: busca (cliente, codigo ou texto), so atrasados, so urgentes, pedido por (nome).
+     */
+    public function organizador(array $actor, array $f, DateTimeImmutable $agora): array
+    {
+        $agentes = array_keys($this->esquema()['agents']);
+        $setor = in_array((string) ($f['setor'] ?? ''), $agentes, true) ? (string) $f['setor'] : '';
+        $hoje = $agora->format('Y-m-d');
+        $limite = $agora->modify('-30 days')->format(DATE_ATOM);
+        $busca = mb_strtolower(trim((string) ($f['busca'] ?? '')));
+        $por = trim((string) ($f['por'] ?? ''));
+        $todos = $this->listar($actor);
+        $solicitantes = [];
+        $setores = [];
+
+        foreach ($agentes as $a) {
+            $setores[$a] = ['abertos' => 0, 'atrasados' => 0, 'entregues' => 0] + array_fill_keys(array_keys(self::COLUNAS), 0);
+        }
+
+        $coluna = static function (array $p): ?string {
+            foreach (self::COLUNAS as $k => [, $sts]) {
+                if (in_array($p['status'], $sts, true)) {
+                    return $k;
+                }
+            }
+
+            return null;
+        };
+
+        $passa = function (array $p) use ($busca, $por, $f, $hoje): bool {
+            if ($busca !== '') {
+                $texto = mb_strtolower($p['codigo'] . ' ' . $p['cliente_nome'] . ' ' . ($p['campos']['descricao'] ?? '') . ' ' . $p['tipo_nome']);
+
+                if (!str_contains($texto, $busca)) {
+                    return false;
+                }
+            }
+
+            if ($por !== '' && (string) ($p['solicitante_nome'] ?? '') !== $por) {
+                return false;
+            }
+
+            if (!empty($f['atrasados']) && !$p['atrasado']) {
+                return false;
+            }
+
+            return empty($f['urgentes']) || $p['prioridade'] === 'urgente';
+        };
+
+        $r = ['setor' => $setor, 'setores' => [], 'colunas' => array_fill_keys(array_keys(self::COLUNAS), []), 'lista' => [], 'cancelados' => 0,
+            'resumo' => ['voce' => 0, 'atrasados' => 0, 'agente' => 0, 'entregues' => 0], 'solicitantes' => []];
+
+        foreach ($todos as $p) {
+            $aberto = !in_array($p['status'], self::FINAIS, true);
+            $p['atrasado'] = $aberto && (string) $p['prazo'] < $hoje;
+            $p['dias_atraso'] = $p['atrasado'] ? (int) (new DateTimeImmutable($hoje))->diff(new DateTimeImmutable((string) $p['prazo']))->days : 0;
+            $recente = $p['status'] === 'concluido' && (string) $p['atualizado_em'] >= $limite;
+            $k = $coluna($p);
+            $nome = (string) ($p['solicitante_nome'] ?? '');
+
+            if ($nome !== '') {
+                $solicitantes[$nome] = true;
+            }
+
+            if (isset($setores[$p['agente']])) {
+                $s = &$setores[$p['agente']];
+                $s['abertos'] += $aberto ? 1 : 0;
+                $s['atrasados'] += $p['atrasado'] ? 1 : 0;
+                if ($k !== null && ($k !== 'entregues' || $recente)) {
+                    $s[$k]++;
+                }
+                unset($s);
+            }
+
+            if ($setor !== '' && $p['agente'] !== $setor) {
+                continue;
+            }
+
+            if (!$passa($p)) {
+                continue;
+            }
+
+            $r['cancelados'] += $p['status'] === 'cancelado' ? 1 : 0;
+            $r['resumo']['voce'] += in_array($k, ['falta', 'aprovar'], true) ? 1 : 0;
+            $r['resumo']['atrasados'] += $p['atrasado'] ? 1 : 0;
+            $r['resumo']['agente'] += in_array($k, ['fila', 'agente'], true) ? 1 : 0;
+            $r['resumo']['entregues'] += $recente ? 1 : 0;
+
+            $ver = (string) ($f['ver'] ?? '');
+
+            if (($ver === 'entregues' && $p['status'] === 'concluido') || ($ver === 'cancelados' && $p['status'] === 'cancelado')) {
+                $r['lista'][] = $p;
+            } elseif ($ver === '' && $setor === '' && $this->filtrando($f) && $aberto) {
+                $r['lista'][] = $p;
+            }
+
+            if ($k !== null && ($k !== 'entregues' || $recente)) {
+                $r['colunas'][$k][] = $p;
+            }
+        }
+
+        // atrasados primeiro (mais dias de atraso no topo), depois por prazo
+        foreach ($r['colunas'] as $k => &$ps) {
+            usort($ps, static fn (array $a, array $b): int => $k === 'entregues'
+                ? strcmp((string) $b['atualizado_em'], (string) $a['atualizado_em'])
+                : [$b['dias_atraso'], (string) $a['prazo'], $a['id']] <=> [$a['dias_atraso'], (string) $b['prazo'], $b['id']]);
+        }
+        unset($ps);
+
+        $r['setores'] = $setores;
+        $r['solicitantes'] = array_keys($solicitantes);
+        sort($r['solicitantes'], SORT_NATURAL | SORT_FLAG_CASE);
+
+        return $r;
+    }
+
+    /** Algum filtro ligado (busca, atrasados, urgentes ou pedido por). */
+    public function filtrando(array $f): bool
+    {
+        return trim((string) ($f['busca'] ?? '')) !== '' || !empty($f['atrasados']) || !empty($f['urgentes']) || trim((string) ($f['por'] ?? '')) !== '';
+    }
+
     /** Numeros de cada agente para os cartoes de personagem (respeita o que o usuario pode ver). */
     public function resumoAgentes(array $actor): array
     {

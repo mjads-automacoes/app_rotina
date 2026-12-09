@@ -408,8 +408,10 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
 
     // ---- Agentes: formulario montado pela especificacao; envio, detalhe e comentario
     await ir('/agentes');
-    assert.equal(await ev("[...document.querySelectorAll('.agente-card')].map(c => c.querySelector('.agente-funcao').textContent).join(',') + '|' + document.querySelectorAll('.agente-nome').length"), 'Gestor de Tráfego,Criativos,Dev Sites,Social Media|0', 'agentes como personagens, sem nome proprio');
-    await ev("document.querySelector('.agente-card[data-agente=criativos] .agente-pedir').click()");
+    assert.equal(await ev("[...document.querySelectorAll('.org-setor b')].map(b => b.textContent).join(',') + '|' + !!document.querySelector('.org-tabela')"), 'Todos,Gestor de Tráfego,Criativos,Dev Sites,Social Media|true', 'organizador: setores no topo e tabela por setor em Todos');
+    await ir('/agentes?setor=criativos');
+    assert.equal(await n('.org-coluna'), 5, 'quadro do setor com 5 colunas');
+    await ev("document.querySelector('.org-fazer').click()");
     assert.ok(await esperar("location.pathname === '/agentes/novo' && document.getElementById('pedAgente') && document.getElementById('pedAgente').value === 'criativos'"), 'Fazer pedido (Criativos) abre o formulario ja com Criativos');
     await ir('/agentes/novo');
     assert.ok(await esperar("!!document.getElementById('pedAgente')"), 'formulario de pedido carrega');
@@ -424,8 +426,8 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
     assert.ok((await texto('main')).includes('Pedido enviado') && (await texto('.pedido-status')).includes('A fazer'), 'detalhe do pedido com a linha do tempo');
     await ev("(() => { const f = document.querySelector('.pedido-comentar'); f.querySelector('textarea').value = 'Comentario de teste'; f.requestSubmit(); })()");
     assert.ok(await esperar("document.readyState === 'complete' && document.querySelector('.pedido-linha').textContent.includes('Comentario de teste')"), 'comentario no pedido');
-    await ir('/agentes');
-    assert.ok((await n('.pedido-cartao')) >= 1, 'pedido aparece na lista');
+    await ir('/agentes?setor=gestor_trafego');
+    assert.ok((await n('#col-fila .org-cartao')) >= 1, 'pedido aparece no quadro do setor, na fila');
     // ---- Integracoes
     await ir('/integracoes');
     assert.ok((await texto('main')).includes('Integrações') && (await texto('main')).includes('ClickUp'), 'tela de integracoes');

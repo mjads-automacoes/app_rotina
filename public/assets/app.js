@@ -710,5 +710,11 @@
     if (novo) nome.focus();
   });
 
+  // select que envia o formulario ao mudar (ex.: "Pedido por" no organizador da aba Agentes)
+  document.addEventListener("change", (event) => {
+    const sel = event.target.closest && event.target.closest("select[data-enviar-ao-mudar]");
+    if (sel && sel.form) sel.form.requestSubmit();
+  });
+
   window.Rotina = { el, toast, chamar, dataBR, iniciais, confirmar, selecao, carregando };
 })();
