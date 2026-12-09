@@ -10,8 +10,9 @@
   const $ = (id) => document.getElementById(id);
   const ui = { lido: $("gravLido"), aviso: $("gravAviso"), aguardando: $("gravAguardando"), grade: $("gravGrade"), form: $("gravForm"), titulo: $("gravFormTitulo"), proximas: $("gravProximas"), dica: raiz.querySelector(".grav-dica") };
   const eu = parseInt(raiz.dataset.eu, 10);
+  const FAIXAS = { conectado: "Agenda conectada. Os horários aparecem em até 5 minutos.", cancelado: "Conexão cancelada.", erro: "Não foi possível conectar. Tente de novo." };
   const admin = raiz.dataset.papel === "admin";
-  const state = { turnos: [], clientes: [], lidoEm: null, desatualizada: true, videomaker: "", souVideomaker: false, hoje: raiz.dataset.hoje, gravacoes: [], escolhido: null, localAuto: "", clienteInicial: parseInt(raiz.dataset.cliente, 10) || 0, primeira: true };
+  const state = { turnos: [], clientes: [], lidoEm: null, desatualizada: true, videomaker: "", souVideomaker: false, google: null, hoje: raiz.dataset.hoje, gravacoes: [], escolhido: null, localAuto: "", clienteInicial: parseInt(raiz.dataset.cliente, 10) || 0, primeira: true };
 
   const DIAS = ["segunda", "terca", "quarta", "quinta", "sexta"];
   const DIA_CURTO = { segunda: "Seg", terca: "Ter", quarta: "Qua", quinta: "Qui", sexta: "Sex" };
@@ -42,7 +43,7 @@
         chamar("GET", "/api/gravacoes/turnos", undefined, { silencioso: true }),
         chamar("GET", "/api/gravacoes?de=" + encodeURIComponent(raiz.dataset.hoje), undefined, { silencioso: true }),
       ]);
-      Object.assign(state, { turnos: t.turnos, clientes: t.clientes, lidoEm: t.lido_em, desatualizada: t.agenda_desatualizada, videomaker: t.videomaker || "", souVideomaker: t.sou_videomaker, hoje: t.hoje || state.hoje, gravacoes: l.gravacoes });
+      Object.assign(state, { turnos: t.turnos, clientes: t.clientes, lidoEm: t.lido_em, desatualizada: t.agenda_desatualizada, videomaker: t.videomaker || "", souVideomaker: t.sou_videomaker, google: t.google || null, hoje: t.hoje || state.hoje, gravacoes: l.gravacoes });
       if (state.escolhido && !state.turnos.some((x) => x.data === state.escolhido.data && x.turno === state.escolhido.turno && x.livre)) {
         fecharForm();
         toast("Esse turno acabou de ser pedido. Escolha outro.", true);
@@ -53,6 +54,7 @@
 
   function desenhar() {
     cabecalho();
+    desenharGoogle();
     desenharGrade();
     desenharListas();
     if (state.primeira) {
@@ -62,6 +64,41 @@
       if (c) ui.dica.textContent = "Gravação para " + c.nome + ": clique num turno livre.";
     }
   }
+
+  // ---------- conexão com o Google Agenda (o servidor só manda o estado para o videomaker e o admin) ----------
+  function desenharGoogle() {
+    const caixa = $("agenda-google");
+    const g = state.google;
+    const filhos = [];
+    if (g && !g.configurado) {
+      if (admin) filhos.push(el("p", { class: "muted", text: "Integração com o Google não configurada." }));
+    } else if (g && g.situacao === "conectado") {
+      const lido = g.sincronizado_em ? fusoSP(g.sincronizado_em) : null;
+      filhos.push(el("p", { text: "Google Agenda conectado: " + (g.email || "conta Google") + (lido ? " · lida às " + lido.hora : "") }));
+      filhos.push(el("button", { type: "button", class: "btn btn-contorno", "data-acao": "desconectar-google", text: "Desconectar" }));
+    } else if (g) {
+      const caiu = g.situacao === "expirada";
+      filhos.push(el("p", { text: caiu ? "A conexão com o Google Agenda caiu." : state.souVideomaker ? "Conecte seu Google Agenda para a Rotina ver seus horários livres e marcar as gravações confirmadas." : "Google Agenda não conectado." }));
+      if (state.souVideomaker) filhos.push(el("a", { class: "btn btn-primario", href: "/google/conectar", text: caiu ? "Reconectar" : "Conectar meu Google Agenda" }));
+      else if (caiu) filhos.push(el("button", { type: "button", class: "btn btn-contorno", "data-acao": "desconectar-google", text: "Desconectar" }));
+    }
+    caixa.replaceChildren(...filhos);
+    caixa.hidden = filhos.length === 0;
+    const faixa = $("gravGoogleFaixa");
+    const aviso = FAIXAS[new URLSearchParams(location.search).get("google")] || "";
+    faixa.textContent = aviso;
+    faixa.hidden = !aviso;
+  }
+
+  $("agenda-google").addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-acao=desconectar-google]");
+    if (!b) return;
+    if (!(await window.Rotina.confirmar("Desconectar o Google Agenda? A Rotina deixa de ver os horários livres e de marcar as gravações.", "Desconectar"))) return;
+    try {
+      await chamar("POST", "/api/google/desconectar", {});
+      await carregar();
+    } catch (e) { toast(e.message, true); }
+  });
 
   function cabecalho() {
     const nome = primeiroNome();

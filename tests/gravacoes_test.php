@@ -312,10 +312,10 @@ t('gravacoes: relógio em UTC usa o dia de São Paulo; data ISO estrita', functi
 
 // ---- aba Gravações (tela + API), 09/12/2026
 /** App com o relógio em segunda 09/11/2026 10:00 (São Paulo) e sessões de admin, Ana, Beto e Saulo (videomaker, aba gravacoes liberada). */
-function gravacoes_http(): array
+function gravacoes_http(?callable $transporteGoogle = null, ?array $cfgGoogle = null): array
 {
     $pdo = banco_teste();
-    $app = new App($pdo, static fn (): DateTimeImmutable => new DateTimeImmutable('2026-11-09 10:00', new DateTimeZone('America/Sao_Paulo')));
+    $app = new App($pdo, static fn (): DateTimeImmutable => new DateTimeImmutable('2026-11-09 10:00', new DateTimeZone('America/Sao_Paulo')), $transporteGoogle, $cfgGoogle);
     $n = Nucleo::montar($pdo);
     $admin = $n->auth->buscar($n->auth->criar('Admin', 'admin@exemplo.com', 'senhaforte1', 'admin'));
     $ana = $n->auth->buscar($n->auth->criar('Ana', 'ana@exemplo.com', 'senhaforte1', 'gestor'));

@@ -16,6 +16,9 @@
     </div>
   </header>
 
+  <div id="gravGoogleFaixa" class="aviso aviso-info grav-aviso" role="status" hidden></div>
+  <div id="agenda-google" class="agenda-google" hidden></div>
+
   <div id="gravAviso" class="aviso aviso-info grav-aviso" role="status" hidden></div>
 
   <section class="cartao grav-aguardando" hidden aria-labelledby="gravAguardandoTitulo">

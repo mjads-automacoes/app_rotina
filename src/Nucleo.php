@@ -25,7 +25,7 @@ final class Nucleo
     public Metas $metas; // Metas dos gestores
     public AgendaGoogle $agendaGoogle; // Google Agenda do videomaker
 
-    private function __construct(public PDO $pdo)
+    private function __construct(public PDO $pdo, ?callable $transporteGoogle = null, ?array $cfgGoogle = null)
     {
         $this->auth = new Auth($pdo);
         $this->clientes = new Clientes($pdo);
@@ -45,17 +45,18 @@ final class Nucleo
         $this->pesquisas = new PesquisasSocial($pdo); // Pesquisa de satisfação do social media
         $this->semana = new Semana($pdo, $this->clientes); // Minha semana
         $this->metas = new Metas($pdo, $this->rotina, $this->clientes); // Metas dos gestores
-        $this->agendaGoogle = new AgendaGoogle($pdo, $this->importacao, $this->gravacoes, [
+        $this->agendaGoogle = new AgendaGoogle($pdo, $this->importacao, $this->gravacoes, $cfgGoogle ?? [
             'client_id' => (string) rotina_config('google_client_id'),
             'client_secret' => (string) rotina_config('google_client_secret'),
             'url_publica' => (string) rotina_config('url_publica'),
-        ]);
+        ], $transporteGoogle);
         $this->mcp = new Mcp($pdo, $this->pedidos, $this->clientes, $this->importacao, $this->esteira, $this->analise, $this->gravacoes, $this->sites, $this->pesquisas, $this->semana); // Gravações e Sites: o Mcp recebe as classes
     }
 
-    public static function montar(PDO $pdo): self
+    /** $transporteGoogle e $cfgGoogle: só os testes passam (transporte falso e config do Google). */
+    public static function montar(PDO $pdo, ?callable $transporteGoogle = null, ?array $cfgGoogle = null): self
     {
-        return new self($pdo);
+        return new self($pdo, $transporteGoogle, $cfgGoogle);
     }
 
     /** Usuario "Sistema": quem age quando uma automacao roda. */

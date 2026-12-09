@@ -10,9 +10,9 @@ final class App
     /** @var callable(): DateTimeImmutable */
     private $relogio;
 
-    public function __construct(PDO $pdo, ?callable $relogio = null)
+    public function __construct(PDO $pdo, ?callable $relogio = null, ?callable $transporteGoogle = null, ?array $cfgGoogle = null)
     {
-        $this->n = Nucleo::montar($pdo);
+        $this->n = Nucleo::montar($pdo, $transporteGoogle, $cfgGoogle);
         $this->relogio = $relogio ?? static fn (): DateTimeImmutable => new DateTimeImmutable('now');
     }
 
@@ -372,6 +372,44 @@ final class App
         if ($caminho === '/gravacoes' && $r->metodo === 'GET') {
             return $this->tela($r, $u, 'gravacoes', ['hoje' => $this->agora()->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('Y-m-d')]);
         }
+        // Conexão do videomaker com o Google Agenda (OAuth): ida e volta ficam na aba Gravações
+        if ($caminho === '/google/conectar' && $r->metodo === 'GET') {
+            if (!$this->n->gravacoes->ehVideomaker($u)) {
+                throw new AcessoNegado('Só o videomaker conecta a agenda.');
+            }
+
+            if (!$this->n->agendaGoogle->configurado()) {
+                return Response::redirect('/gravacoes?google=erro');
+            }
+
+            $state = bin2hex(random_bytes(16));
+            $r->sessao->d['google_state'] = $state;
+
+            return Response::redirect($this->n->agendaGoogle->urlAutorizacao($state));
+        }
+
+        if ($caminho === '/google/retorno' && $r->metodo === 'GET') {
+            $esperado = (string) ($r->sessao->d['google_state'] ?? '');
+            $recebido = (string) ($r->query['state'] ?? '');
+
+            if ($esperado === '' || !hash_equals($esperado, $recebido)) {
+                return $this->erro($r, 400, 'Conexão com o Google', 'Pedido de conexão inválido. Volte para Gravações e tente de novo.', $u);
+            }
+
+            unset($r->sessao->d['google_state']); // o state vale uma vez só, mesmo que a conexão falhe
+
+            if (($r->query['error'] ?? '') !== '') {
+                return Response::redirect('/gravacoes?google=cancelado');
+            }
+
+            try {
+                $estado = $this->n->agendaGoogle->conectar($u, (string) ($r->query['code'] ?? ''), $this->agora());
+            } catch (Throwable) {
+                return Response::redirect('/gravacoes?google=erro');
+            }
+
+            return Response::redirect('/gravacoes?google=' . (($estado['situacao'] ?? '') === 'conectado' ? 'conectado' : 'erro'));
+        }
         // Visao geral (pedido do dono 01/12/2026): quem ve e decidido pelas abas da Equipe
         if ($caminho === '/visao-geral' && $r->metodo === 'GET') {
             return $this->tela($r, $u, 'visao_geral', ['vg' => $this->n->rotina->visaoGeral($this->agora())]);
@@ -584,7 +622,7 @@ final class App
             str_starts_with($c, '/integracoes') || str_starts_with($c, '/importar') => 'integracoes',
             $c === '/equipe' || str_starts_with($c, '/equipe/') => 'equipe',
             $c === '/analise' || str_starts_with($c, '/api/analise') => 'analise', // Análise do dia
-            $c === '/gravacoes' || str_starts_with($c, '/api/gravacoes') => 'gravacoes', // Gravações com o videomaker
+            $c === '/gravacoes' || str_starts_with($c, '/api/gravacoes') || str_starts_with($c, '/google/') || str_starts_with($c, '/api/google/') => 'gravacoes', // Gravações com o videomaker (e a conexão com o Google Agenda)
             $c === '/sites' || str_starts_with($c, '/api/sites') => 'sites', // Esteira de Sites
             $c === '/metas' || str_starts_with($c, '/api/metas') => 'metas', // Metas dos gestores
             default => null,
@@ -1073,7 +1111,15 @@ final class App
 
         // ---- Gravações com o videomaker (09/12/2026): turnos, pedidos, confirmar/recusar e cancelar
         if ($caminho === '/api/gravacoes/turnos' && $get) {
-            return $ok($n->gravacoes->turnosLivres($this->agora()) + ['clientes' => $n->gravacoes->clientesDoUsuario($u), 'sou_videomaker' => $n->gravacoes->ehVideomaker($u), 'videomaker' => $n->gravacoes->nomeDoVideomaker(), 'hoje' => $this->agora()->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('Y-m-d')]);
+            return $ok($n->gravacoes->turnosLivres($this->agora()) + ['clientes' => $n->gravacoes->clientesDoUsuario($u), 'sou_videomaker' => $n->gravacoes->ehVideomaker($u), 'videomaker' => $n->gravacoes->nomeDoVideomaker(), 'google' => $n->gravacoes->ehVideomaker($u) || $u['papel'] === 'admin' ? $n->agendaGoogle->estado() : null, 'hoje' => $this->agora()->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('Y-m-d')]);
+        }
+
+        if ($caminho === '/api/google/desconectar' && $post) {
+            if (!$n->gravacoes->ehVideomaker($u) && $u['papel'] !== 'admin') {
+                throw new AcessoNegado('Só o videomaker ou um administrador desconecta a agenda.');
+            }
+
+            return $ok(['google' => $n->agendaGoogle->desconectar($u)]);
         }
 
         if ($caminho === '/api/gravacoes' && $get) {

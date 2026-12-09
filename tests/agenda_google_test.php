@@ -397,3 +397,106 @@ t('agenda google: rodada só de eventos não apaga o erro do freeBusy', function
     ok(str_contains((string) $gi->estado()['erro'], 'backendError'), 'rodada de evento limpou o erro do freeBusy: ' . json_encode($gi->estado()['erro']));
     ok(!str_contains(json_encode($gi->estado()), 'at1'));
 });
+
+// ---- Botão Conectar e rotas OAuth (Tarefa 3)
+const AG_CFG = ['client_id' => 'cid', 'client_secret' => 'seg', 'url_publica' => 'https://rotina.whatsredirect.pro'];
+
+function agenda_google_http_get(App $app, Sessao $s, string $caminho, array $query = []): Response
+{
+    return $app->handle(new Request('GET', $caminho, $query, [], [], '10.0.0.1', $s));
+}
+
+t('agenda google http: /google/conectar só para o videomaker; guarda o state e vai para o Google', function (): void {
+    [$tr] = agenda_google_falso([]);
+    [$app, , $s] = gravacoes_http($tr, AG_CFG);
+    eq(403, agenda_google_http_get($app, $s['ana'], '/google/conectar')->status, 'gestor');
+    eq(403, agenda_google_http_get($app, $s['admin'], '/google/conectar')->status, 'admin que não é videomaker');
+    $r = agenda_google_http_get($app, $s['saulo'], '/google/conectar');
+    eq(302, $r->status);
+    ok(str_starts_with($r->headers['Location'], 'https://accounts.google.com/'), 'vai ao Google');
+    $state = (string) ($s['saulo']->d['google_state'] ?? '');
+    ok(strlen($state) === 32, 'state guardado na sessão');
+    parse_str((string) parse_url($r->headers['Location'], PHP_URL_QUERY), $q);
+    eq($state, $q['state'] ?? null, 'state na URL é o da sessão');
+});
+
+t('agenda google http: /google/conectar sem configuração volta para a aba com erro', function (): void {
+    [$tr] = agenda_google_falso([]);
+    [$app, , $s] = gravacoes_http($tr, ['client_id' => '', 'client_secret' => '', 'url_publica' => '']);
+    $r = agenda_google_http_get($app, $s['saulo'], '/google/conectar');
+    eq([302, '/gravacoes?google=erro'], [$r->status, $r->headers['Location'] ?? null]);
+    ok(!isset($s['saulo']->d['google_state']));
+});
+
+t('agenda google http: retorno com state ausente ou errado dá 400 e não grava nada', function (): void {
+    [$tr] = agenda_google_falso([agenda_google_ok_token()]);
+    [$app, $n, $s] = gravacoes_http($tr, AG_CFG);
+    agenda_google_http_get($app, $s['saulo'], '/google/conectar');
+    $r = agenda_google_http_get($app, $s['saulo'], '/google/retorno', ['code' => 'abc']);
+    eq(400, $r->status);
+    ok(str_contains($r->body, 'Pedido de conexão inválido. Volte para Gravações e tente de novo.'));
+    eq(400, agenda_google_http_get($app, $s['saulo'], '/google/retorno', ['code' => 'abc', 'state' => 'errado'])->status);
+    eq(0, (int) $n->pdo->query("SELECT COUNT(*) FROM configuracoes WHERE chave = 'google_agenda_video'")->fetchColumn(), 'nada gravado');
+});
+
+t('agenda google http: retorno certo conecta; repetir o state dá 400', function (): void {
+    [$tr] = agenda_google_falso([agenda_google_ok_token()]);
+    [$app, $n, $s] = gravacoes_http($tr, AG_CFG);
+    agenda_google_http_get($app, $s['saulo'], '/google/conectar');
+    $state = (string) $s['saulo']->d['google_state'];
+    $r = agenda_google_http_get($app, $s['saulo'], '/google/retorno', ['code' => 'abc', 'state' => $state]);
+    eq([302, '/gravacoes?google=conectado'], [$r->status, $r->headers['Location'] ?? null]);
+    eq('conectado', $n->agendaGoogle->estado()['situacao']);
+    eq(400, agenda_google_http_get($app, $s['saulo'], '/google/retorno', ['code' => 'abc', 'state' => $state])->status, 'replay');
+});
+
+t('agenda google http: retorno com falha do Google vai para erro e consome o state', function (): void {
+    [$tr] = agenda_google_falso([['https://oauth2.googleapis.com/token', ['status' => 400, 'json' => ['error' => 'invalid_grant']]]]);
+    [$app, , $s] = gravacoes_http($tr, AG_CFG);
+    agenda_google_http_get($app, $s['saulo'], '/google/conectar');
+    $state = (string) $s['saulo']->d['google_state'];
+    $r = agenda_google_http_get($app, $s['saulo'], '/google/retorno', ['code' => 'abc', 'state' => $state]);
+    eq([302, '/gravacoes?google=erro'], [$r->status, $r->headers['Location'] ?? null]);
+    eq(400, agenda_google_http_get($app, $s['saulo'], '/google/retorno', ['code' => 'abc', 'state' => $state])->status, 'state já consumido');
+});
+
+t('agenda google http: retorno com error=access_denied vai para cancelado', function (): void {
+    [$tr] = agenda_google_falso([]);
+    [$app, $n, $s] = gravacoes_http($tr, AG_CFG);
+    agenda_google_http_get($app, $s['saulo'], '/google/conectar');
+    $r = agenda_google_http_get($app, $s['saulo'], '/google/retorno', ['error' => 'access_denied', 'state' => (string) $s['saulo']->d['google_state']]);
+    eq([302, '/gravacoes?google=cancelado'], [$r->status, $r->headers['Location'] ?? null]);
+    eq('desconectado', $n->agendaGoogle->estado()['situacao']);
+});
+
+t('agenda google http: turnos trazem google só para o videomaker e o admin, sem token', function (): void {
+    [$tr] = agenda_google_falso([agenda_google_ok_token()]);
+    [$app, $n, $s, , $u] = gravacoes_http($tr, AG_CFG);
+    $n->auth->definirAbas((int) $u['ana']['id'], ['gravacoes']);
+    agenda_google_http_get($app, $s['saulo'], '/google/conectar');
+    agenda_google_http_get($app, $s['saulo'], '/google/retorno', ['code' => 'abc', 'state' => (string) $s['saulo']->d['google_state']]);
+    $ana = gravacoes_req($app, $s['ana'], 'GET', '/api/gravacoes/turnos');
+    eq(200, $ana['status']);
+    ok(array_key_exists('google', $ana) && $ana['google'] === null, 'gestor: google null');
+    foreach (['admin', 'saulo'] as $quem) {
+        $t = gravacoes_req($app, $s[$quem], 'GET', '/api/gravacoes/turnos');
+        eq('saulo@gmail.com', $t['google']['email'] ?? null, $quem);
+        eq('conectado', $t['google']['situacao'] ?? null);
+        eq(true, $t['google']['configurado'] ?? null);
+        ok(!str_contains($t['body'], 'rt1') && !str_contains($t['body'], 'at1'), 'sem token no corpo');
+    }
+});
+
+t('agenda google http: desconectar exige CSRF e papel (videomaker ou admin)', function (): void {
+    [$tr] = agenda_google_falso([agenda_google_ok_token(), ['https://oauth2.googleapis.com/revoke', ['status' => 200, 'json' => []]]]);
+    [$app, $n, $s, , $u] = gravacoes_http($tr, AG_CFG);
+    $n->auth->definirAbas((int) $u['ana']['id'], ['gravacoes']);
+    agenda_google_http_get($app, $s['saulo'], '/google/conectar');
+    agenda_google_http_get($app, $s['saulo'], '/google/retorno', ['code' => 'abc', 'state' => (string) $s['saulo']->d['google_state']]);
+    $semCsrf = $app->handle(new Request('POST', '/api/google/desconectar', [], [], [], '10.0.0.1', $s['admin']));
+    eq(403, $semCsrf->status, 'sem CSRF');
+    eq(403, gravacoes_req($app, $s['ana'], 'POST', '/api/google/desconectar')['status'], 'gestor');
+    eq('conectado', $n->agendaGoogle->estado()['situacao']);
+    eq(200, gravacoes_req($app, $s['admin'], 'POST', '/api/google/desconectar')['status'], 'admin');
+    eq('desconectado', $n->agendaGoogle->estado()['situacao']);
+});

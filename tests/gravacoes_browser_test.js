@@ -18,7 +18,7 @@ const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
 
 (async () => {
   const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'rotina-grav-e2e-'));
-  const env = { ...process.env, ROTINA_DATA_DIR: dados };
+  const env = { ...process.env, ROTINA_DATA_DIR: dados, ROTINA_GOOGLE_CLIENT_ID: 'x', ROTINA_GOOGLE_CLIENT_SECRET: 'y' };
   const seed = spawnSync('php', [...EXT, path.join(RAIZ, 'scripts', 'seed-demo.php')], { env, encoding: 'utf8' });
   assert.ok(seed.stdout.includes('Pronto'), 'dados de exemplo: ' + seed.stdout + seed.stderr);
   // Gravações: o Saulo (videomaker, aba Gravações), BILL BORRACHA e LAVANDERIA do admin (com endereço) na Esteira · Video Maker,
@@ -31,6 +31,8 @@ $n = Nucleo::montar($pdo);
 $adm = $n->auth->buscar((int) $pdo->query("SELECT id FROM usuarios WHERE email = 'admin'")->fetchColumn());
 $saulo = $n->auth->buscar($n->auth->criar('Saulo Video', 'saulo', '1', 'gestor'));
 $n->auth->definirAbas((int) $saulo['id'], ['video_maker', 'gravacoes']);
+$ana = $n->auth->buscar($n->auth->criar('Gestora Grav', 'gestorgrav', '1', 'gestor'));
+$n->auth->definirAbas((int) $ana['id'], ['gravacoes']);
 $bill = $n->clientes->criar($adm, ['nome' => 'BILL BORRACHA', 'dias' => ['segunda'], 'turno' => 'manha', 'endereco' => 'Rua das Flores, 10, Centro']);
 $lav = $n->clientes->criar($adm, ['nome' => 'LAVANDERIA SOL', 'dias' => ['terca'], 'turno' => 'tarde', 'endereco' => 'Av. Brasil, 500']);
 $n->esteira->adicionar('video', $bill);
@@ -163,6 +165,25 @@ echo json_encode(['bill' => $bill, 'lav' => $lav, 'ocupado' => $d->format('Y-m-d
     await tema('escuro'); await sleep(150);
     await shot('task-3-escuro.png');
 
+    // ---- Google Agenda: o videomaker vê o botão Conectar; o gestor não vê nada; a faixa do retorno aparece
+    await ir('/gravacoes');
+    assert.ok(await esperar("!!document.querySelector('#agenda-google a[href=\"/google/conectar\"]')"), 'Saulo vê o botão Conectar meu Google Agenda');
+    assert.equal((await texto('#agenda-google a[href="/google/conectar"]')).trim(), 'Conectar meu Google Agenda');
+    assert.ok((await texto('#agenda-google')).includes('Conecte seu Google Agenda para a Rotina ver seus horários livres'), 'texto do bloco');
+    assert.equal(await ev("document.getElementById('gravGoogleFaixa').hidden"), true, 'sem faixa sem ?google=');
+    await ir('/gravacoes?google=conectado');
+    assert.ok(await esperar("!document.getElementById('gravGoogleFaixa').hidden"), 'faixa aparece com ?google=conectado');
+    assert.equal((await texto('#gravGoogleFaixa')).trim(), 'Agenda conectada. Os horários aparecem em até 5 minutos.');
+    await ir('/gravacoes?google=cancelado');
+    assert.equal((await texto('#gravGoogleFaixa')).trim(), 'Conexão cancelada.');
+    await sair();
+    await entrar('gestorgrav');
+    await ir('/gravacoes');
+    assert.ok(await esperar("document.querySelectorAll('#gravGrade .grav-turno').length >= 28"), 'gestor: grade carregada');
+    assert.equal(await ev("(() => { const b = document.getElementById('agenda-google'); return b.hidden || b.children.length === 0; })()"), true, 'gestor não vê o bloco do Google');
+    assert.equal(await ev("!!document.querySelector('a[href=\"/google/conectar\"]')"), false, 'gestor sem link de conectar');
+    await sair();
+    await entrar('saulo');
     // ---- celular sem rolagem horizontal
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 2, mobile: true });
     await ir('/gravacoes');

@@ -2602,3 +2602,7 @@ button.org-midia:hover, button.org-midia:focus-visible { border-color: var(--ace
   .semana-grade { grid-template-columns: minmax(0, 1fr); }
   .semana-semdia-lista { grid-template-columns: minmax(0, 1fr); }
 }
+/* Google Agenda do videomaker (aba Gravações) */
+.agenda-google { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 16px; margin-bottom: 14px; border: 1px solid var(--borda); border-radius: 12px; background: var(--panel); }
+.agenda-google p { margin: 0; flex: 1 1 260px; }
+.agenda-google[hidden] { display: none; }
