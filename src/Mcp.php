@@ -314,7 +314,7 @@ final class Mcp
                     'pedido_por_nome' => $txt('Nome de quem pediu, como cadastrado na Rotina (gestor do cliente).'),
                 ], 'required' => ['cliente_id', 'data', 'turno', 'pedido_por_nome']]],
             ['name' => 'listar_gravacoes', 'title' => 'Listar gravações', 'description' => 'Lista todas as gravações, com links e detalhes.',
-                'inputSchema' => ['type' => 'object', 'properties' => ['estado' => $txt('aguardando, confirmada, recusada, cancelada ou feita.'), 'de' => $txt('AAAA-MM-DD'), 'ate' => $txt('AAAA-MM-DD')]], 'annotations' => ['readOnlyHint' => true]],
+                'inputSchema' => ['type' => 'object', 'properties' => ['estado' => $txt('aguardando, confirmada, recusada ou cancelada.'), 'de' => $txt('AAAA-MM-DD'), 'ate' => $txt('AAAA-MM-DD')]], 'annotations' => ['readOnlyHint' => true]],
             ['name' => 'responder_gravacao', 'title' => 'Responder gravação', 'description' => 'Confirma ou recusa em nome do videomaker. Só o videomaker pode responder.' . $aviso,
                 'inputSchema' => ['type' => 'object', 'properties' => ['id' => $id, 'acao' => ['type' => 'string', 'enum' => ['confirmar', 'recusar']], 'motivo' => $txt('Motivo (obrigatório ao recusar).'), 'quem_nome' => $txt('Nome de quem responde.')], 'required' => ['id', 'acao', 'quem_nome']]],
             ['name' => 'cancelar_gravacao', 'title' => 'Cancelar gravação', 'description' => 'Cancela a gravação (avisa o videomaker no privado). Nada vai para o cliente.',

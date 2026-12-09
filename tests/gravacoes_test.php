@@ -159,7 +159,7 @@ t('gravacoes: pedido cria aviso para o videomaker', function (): void {
     ok(str_contains($av[0]['texto'], 'BILL BORRACHA'), $av[0]['texto']);
     ok(str_contains($av[0]['texto'], 'terça 10/11 de manhã'), $av[0]['texto']);
     ok(str_contains($av[0]['texto'], 'Pedido por Ana'), $av[0]['texto']);
-    ok(str_contains($av[0]['texto'], '/gravacoes'), $av[0]['texto']);
+    ok(str_contains($av[0]['texto'], 'https://rotina.whatsredirect.pro/gravacoes'), $av[0]['texto']);
 });
 
 t('gravacoes: só o videomaker responde', function (): void {
@@ -187,7 +187,7 @@ t('gravacoes: recusa libera o turno e avisa o gestor', function (): void {
     eq(['recusada', 'Sem diária', 'nenhum'], [$r['estado'], $r['motivo'], $r['evento_estado']]);
     $av = array_values(array_filter($n->esteira->avisos(), fn (array $a): bool => str_starts_with($a['texto'], '❌')));
     eq(1, count($av));
-    eq('❌ Gravação de BILL BORRACHA recusada: Sem diária. Escolha outro turno em /gravacoes', $av[0]['texto']);
+    eq('❌ Gravação de BILL BORRACHA recusada: Sem diária. Escolha outro turno em https://rotina.whatsredirect.pro/gravacoes', $av[0]['texto']);
     eq(true, $n->gravacoes->turnosLivres($agora)['turnos'][0]['livre']);
 });
 
@@ -202,7 +202,7 @@ t('gravacoes: cancelar e evento', function (): void {
     eq(['cancelada', 'apagar', 'ev1'], [$c['estado'], $c['evento_estado'], $c['evento_id']]);
     $b = $n->gravacoes->pedir($ana, gravacoes_pedido($ids['bill'], '2026-11-11'), 'rotina', $agora);
     $n->gravacoes->responder($saulo, $b['id'], 'confirmar', '', $agora);
-    eq('nenhum', $n->gravacoes->cancelar($ana, $b['id'], 'Mudou', $agora)['evento_estado']);
+    eq('apagar', $n->gravacoes->cancelar($ana, $b['id'], 'Mudou', $agora)['evento_estado']);
     $av = array_values(array_filter($n->esteira->avisos(), fn (array $x): bool => str_starts_with($x['texto'], '🚫')));
     eq(2, count($av));
     eq('pessoa:' . $saulo['id'] . ':Saulo', $av[0]['grupo']);
@@ -221,11 +221,11 @@ t('gravacoes: cancelar só antes da data', function (): void {
 t('gravacoes: pendências do escritório e roteiro', function (): void {
     [$n, , $ana, , $saulo, $ids, $agora] = gravacoes_cenario();
     $g = $n->gravacoes->pedir($ana, gravacoes_pedido($ids['bill'], extra: ['roteiro_link' => null, 'roteiro_escritorio' => true]), 'rotina', $agora);
-    eq([$g['id']], array_column($n->gravacoes->pendenciasEscritorio()['roteiros'], 'id'));
+    eq([$g['id']], array_column($n->gravacoes->pendenciasEscritorio($agora)['roteiros'], 'id'));
     lanca(fn () => $n->gravacoes->anexarRoteiro($g['id'], 'ftp://x'), 'link');
     $r = $n->gravacoes->anexarRoteiro($g['id'], 'https://docs.google.com/x');
     eq(['feito', 'https://docs.google.com/x'], [$r['roteiro_estado'], $r['roteiro_link']]);
-    eq([], $n->gravacoes->pendenciasEscritorio()['roteiros']);
+    eq([], $n->gravacoes->pendenciasEscritorio($agora)['roteiros']);
     lanca(fn () => $n->gravacoes->anexarRoteiro($g['id'], 'https://docs.google.com/y'), 'roteiro');
     eq([], $n->gravacoes->pendenciasEscritorio()['eventos']);
     $n->gravacoes->responder($saulo, $g['id'], 'confirmar', '', $agora);
@@ -283,7 +283,7 @@ t('gravacoes: evento criado de gravação cancelada vira apagar', function (): v
     $g = $n->gravacoes->pedir($ana, gravacoes_pedido($ids['bill']), 'rotina', $agora);
     $n->gravacoes->responder($saulo, $g['id'], 'confirmar', '', $agora);
     $n->gravacoes->cancelar($ana, $g['id'], 'Mudou', $agora);
-    eq('nenhum', $n->gravacoes->obter($g['id'])['evento_estado']);
+    eq('apagar', $n->gravacoes->obter($g['id'])['evento_estado']);
     $n->gravacoes->marcarEvento($g['id'], 'criado', 'evX');
     $o = $n->gravacoes->obter($g['id']);
     eq(['apagar', 'evX'], [$o['evento_estado'], $o['evento_id']]);
@@ -393,4 +393,40 @@ t('gravacoes http: API de turnos, clientes por papel, pedir, recusar com motivo 
     eq('cancelada', gravacoes_req($app, $s['ana'], 'POST', '/api/gravacoes/' . $outra . '/cancelar', ['motivo' => 'Mudou'])['gravacao']['estado']);
     eq(404, gravacoes_req($app, $s['saulo'], 'POST', '/api/gravacoes/99999/confirmar')['status']);
     eq(403, $app->handle(new Request('POST', '/api/gravacoes', [], gravacoes_pedido($ids['bill'], '2026-11-13'), [], '10.0.0.1', $s['ana']))->status, 'POST sem CSRF');
+});
+
+t('gravacoes: roteiros pendentes só de hoje em diante', function (): void {
+    [$n, , $ana, , , $ids, $agora] = gravacoes_cenario();
+    $g = $n->gravacoes->pedir($ana, gravacoes_pedido($ids['bill'], extra: ['roteiro_link' => null, 'roteiro_escritorio' => true]), 'rotina', $agora);
+    eq([$g['id']], array_column($n->gravacoes->pendenciasEscritorio($agora)['roteiros'], 'id'));
+    $depois = new DateTimeImmutable('2026-11-11 08:00', new DateTimeZone('America/Sao_Paulo'));
+    eq([], $n->gravacoes->pendenciasEscritorio($depois)['roteiros']);
+});
+
+t('gravacoes: cancelar libera o cartão da Esteira', function (): void {
+    [$n, , $ana, , $saulo, $ids, $agora] = gravacoes_cenario();
+    $cartao = fn (): array => $n->pdo->query("SELECT coluna, proxima_data FROM esteira WHERE tipo = 'video' AND cliente_id = " . (int) $ids['bill'])->fetch();
+    $a = $n->gravacoes->pedir($ana, gravacoes_pedido($ids['bill'], '2026-11-10'), 'rotina', $agora);
+    $b = $n->gravacoes->pedir($ana, gravacoes_pedido($ids['bill'], '2026-11-12'), 'rotina', $agora);
+    $n->gravacoes->responder($saulo, $b['id'], 'confirmar', '', $agora);
+    eq(['marcada', '2026-11-12'], array_values($cartao()));
+    $n->gravacoes->cancelar($ana, $b['id'], 'Mudou', $agora);
+    // sem outra confirmada: data some e o cartão volta para a primeira coluna
+    $c = $cartao();
+    eq([null, $n->esteira->colunas('video')[0]['id']], [$c['proxima_data'], $c['coluna']]);
+    // com outra confirmada futura: a data passa para ela e o cartão segue marcado
+    $n->gravacoes->responder($saulo, $a['id'], 'confirmar', '', $agora);
+    $d = $n->gravacoes->pedir($ana, gravacoes_pedido($ids['bill'], '2026-11-13'), 'rotina', $agora);
+    $n->gravacoes->responder($saulo, $d['id'], 'confirmar', '', $agora);
+    $n->pdo->prepare("UPDATE esteira SET coluna = 'marcada', proxima_data = '2026-11-13' WHERE tipo = 'video' AND cliente_id = ?")->execute([$ids['bill']]);
+    $n->gravacoes->cancelar($ana, $d['id'], 'Mudou', $agora);
+    eq(['marcada', '2026-11-10'], array_values($cartao()));
+});
+
+t('gravacoes: cliente inativo fora da lista e do pedido', function (): void {
+    [$n, , $ana, , , $ids, $agora] = gravacoes_cenario();
+    ok(in_array($ids['bill'], array_column($n->gravacoes->clientesDoUsuario($ana), 'id'), true));
+    $n->pdo->prepare("UPDATE clientes SET status = 'inativo' WHERE id = ?")->execute([$ids['bill']]);
+    ok(!in_array($ids['bill'], array_column($n->gravacoes->clientesDoUsuario($ana), 'id'), true));
+    lanca(fn () => $n->gravacoes->pedir($ana, gravacoes_pedido($ids['bill']), 'rotina', $agora), 'desligado ou inativo');
 });

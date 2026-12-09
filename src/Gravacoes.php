@@ -109,12 +109,16 @@ final class Gravacoes
             throw new InvalidArgumentException('A origem do pedido é inválida.');
         }
 
-        $st = $this->pdo->prepare('SELECT id, nome, gestor_id, endereco FROM clientes WHERE id = ?');
+        $st = $this->pdo->prepare('SELECT id, nome, gestor_id, endereco, status FROM clientes WHERE id = ?');
         $st->execute([(int) ($d['cliente_id'] ?? 0)]);
         $cliente = $st->fetch();
 
         if ($cliente === false) {
             throw new InvalidArgumentException('Cliente não encontrado.');
+        }
+
+        if (in_array((string) ($cliente['status'] ?? ''), ['desligado', 'churn', 'inativo'], true)) {
+            throw new InvalidArgumentException('Cliente desligado ou inativo.');
         }
 
         if (($actor['papel'] ?? '') !== 'admin' && ((int) ($actor['id'] ?? 0) <= 0 || (int) ($cliente['gestor_id'] ?? 0) !== (int) ($actor['id'] ?? 0))) {
@@ -171,7 +175,7 @@ final class Gravacoes
 
         $id = (int) $this->pdo->lastInsertId();
         $this->avisarPessoa('pedido:' . $id, (int) $cliente['id'], $videomaker,
-            '🎬 Gravação pedida: ' . $cliente['nome'] . ' · ' . self::quando($data, $turno, true) . '. Pedido por ' . ($actor['nome'] ?? 'a equipe') . '. Confirme na Rotina: /gravacoes');
+            '🎬 Gravação pedida: ' . $cliente['nome'] . ' · ' . self::quando($data, $turno, true) . '. Pedido por ' . ($actor['nome'] ?? 'a equipe') . '. Confirme na Rotina: https://rotina.whatsredirect.pro/gravacoes');
 
         return $this->obter($id);
     }
@@ -229,7 +233,7 @@ final class Gravacoes
 
         $texto = $confirmar
             ? '✅ ' . $this->usuario((int) $g['videomaker_id'])['nome'] . ' confirmou a gravação de ' . $g['cliente_nome'] . ' · ' . self::quando((string) $g['data'], (string) $g['turno']) . '.'
-            : '❌ Gravação de ' . $g['cliente_nome'] . ' recusada: ' . self::limitar($motivo, 500) . '. Escolha outro turno em /gravacoes';
+            : '❌ Gravação de ' . $g['cliente_nome'] . ' recusada: ' . self::limitar($motivo, 500) . '. Escolha outro turno em https://rotina.whatsredirect.pro/gravacoes';
         $this->avisarPessoa('resposta:' . $id, (int) $g['cliente_id'], $this->usuario((int) $g['pedido_por']), $texto);
 
         return $this->obter($id);
@@ -261,11 +265,13 @@ final class Gravacoes
 
         $evento = match ($g['evento_estado']) {
             'criado' => 'apagar',
-            'criar' => 'nenhum',
+            'criar' => 'apagar', // o computador pode ter criado o evento sem marcar: ele procura e apaga
             default => $g['evento_estado'],
         };
         $this->pdo->prepare("UPDATE gravacoes SET estado = 'cancelada', motivo = ?, evento_estado = ?, atualizado_em = ? WHERE id = ?")
             ->execute([self::limitar($motivo, 500), $evento, $agora->format(DATE_ATOM), $id]);
+
+        $this->liberarCartaoDaEsteira($g, $id, $agora);
 
         $this->avisarPessoa('cancelada:' . $id, (int) $g['cliente_id'], $this->usuario((int) $g['videomaker_id']),
             '🚫 Gravação cancelada: ' . $g['cliente_nome'] . ' · ' . self::quando((string) $g['data'], (string) $g['turno']) . '. Motivo: ' . self::limitar($motivo, 500));
@@ -315,10 +321,38 @@ final class Gravacoes
         return $linha === false ? null : self::formatar($linha);
     }
 
-    /** Clientes que a pessoa pode escolher no pedido (com o endereço, que preenche o local): gestor, os dele; administrador, todos. Sem churn e inativos. */
+    /** Cancelou: o cartão do cliente na Esteira de vídeo não pode seguir "marcado" para a data cancelada. */
+    private function liberarCartaoDaEsteira(array $g, int $id, DateTimeImmutable $agora): void
+    {
+        $st = $this->pdo->prepare("SELECT id, coluna, proxima_data FROM esteira WHERE tipo = 'video' AND cliente_id = ?");
+        $st->execute([(int) $g['cliente_id']]);
+        $cartao = $st->fetch();
+
+        if ($cartao === false || (string) $cartao['proxima_data'] !== (string) $g['data']) {
+            return;
+        }
+
+        $st = $this->pdo->prepare("SELECT MIN(data) FROM gravacoes WHERE cliente_id = ? AND estado = 'confirmada' AND id != ? AND data >= ?");
+        $st->execute([(int) $g['cliente_id'], $id, $agora->format('Y-m-d')]);
+        $outra = $st->fetchColumn();
+        $coluna = (string) $cartao['coluna'];
+
+        if ($outra === false || $outra === null) {
+            $outra = null;
+
+            if ($coluna === 'marcada') {
+                $coluna = (string) $this->esteira->colunas('video')[0]['id'];
+            }
+        }
+
+        $this->pdo->prepare('UPDATE esteira SET proxima_data = ?, coluna = ?, atualizado_em = ? WHERE id = ?')
+            ->execute([$outra, $coluna, $agora->format(DATE_ATOM), (int) $cartao['id']]);
+    }
+
+    /** Clientes que a pessoa pode escolher no pedido (com o endereço, que preenche o local): gestor, os dele; administrador, todos. Sem desligados e inativos. */
     public function clientesDoUsuario(array $actor): array
     {
-        $sql = "SELECT id, nome, endereco FROM clientes WHERE status NOT IN ('churn', 'inativo')";
+        $sql = "SELECT id, nome, endereco FROM clientes WHERE status NOT IN ('desligado', 'churn', 'inativo')";
         $args = [];
 
         if (($actor['papel'] ?? '') !== 'admin') {
@@ -349,10 +383,11 @@ final class Gravacoes
     }
 
     /** O que o computador do escritório precisa fazer: eventos do Google a criar/apagar e roteiros a escrever. */
-    public function pendenciasEscritorio(): array
+    public function pendenciasEscritorio(?DateTimeImmutable $agora = null): array
     {
         $eventos = $this->pdo->query(self::SQL_BASE . " WHERE g.evento_estado IN ('criar','apagar') ORDER BY g.data, g.turno, g.id")->fetchAll();
-        $roteiros = $this->pdo->query(self::SQL_BASE . " WHERE g.estado IN ('aguardando','confirmada') AND g.roteiro_estado = 'a_fazer' ORDER BY g.data, g.turno, g.id")->fetchAll();
+        $hoje = ($agora ?? new DateTimeImmutable('now', self::tz()))->setTimezone(self::tz())->format('Y-m-d');
+        $roteiros = $this->pdo->query(self::SQL_BASE . " WHERE g.estado IN ('aguardando','confirmada') AND g.roteiro_estado = 'a_fazer' AND g.data >= '" . $hoje . "' ORDER BY g.data, g.turno, g.id")->fetchAll();
 
         return ['eventos' => array_map([self::class, 'formatar'], $eventos), 'roteiros' => array_map([self::class, 'formatar'], $roteiros)];
     }
