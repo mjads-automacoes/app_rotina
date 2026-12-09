@@ -46,6 +46,8 @@ if ($usuario !== null) {
     }
 }
 
+// paginas publicas para o cliente (pesquisa): sem nome da ferramenta, sem tema e sem link interno
+$publico = in_array($ativo, ['pesquisa', 'pesquisa-erro'], true);
 $ativoMenu = $ativo === 'cliente' ? 'clientes' : (str_starts_with((string) $ativo, 'agentes') ? 'agentes' : $ativo);
 $scriptsDaPagina = ['onboarding' => ['onboarding.js'], 'esteira' => ['esteira.js'], 'rotina' => ['rotina.js', 'tarefas.js'], 'automacoes' => ['automacoes.js'], 'clientes' => ['clientes.js'], 'cliente' => ['entregaveis.js', 'ficha-plataformas.js'], 'agentes-novo' => ['agentes.js']][$ativo] ?? [];
 $scriptsDaPagina = $ativo === 'analise' ? ['analise.js'] : $scriptsDaPagina; // Análise do dia
@@ -58,10 +60,10 @@ $scriptsDaPagina = $ativo === 'sites' ? ['sites.js'] : $scriptsDaPagina; // Este
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <meta name="color-scheme" content="dark light">
-  <title><?= e($app) ?></title>
+  <title><?= $publico ? 'MJ ADS' : e($app) ?></title>
   <script src="<?= e(asset('theme.js')) ?>"></script>
   <link rel="stylesheet" href="<?= e(asset('app.css')) ?>">
-<?php if ($ativo === 'pesquisa'): ?>
+<?php if ($publico): ?>
   <link rel="stylesheet" href="<?= e(asset('pesquisa.css')) ?>">
 <?php endif; ?>
 </head>
@@ -99,7 +101,7 @@ $scriptsDaPagina = $ativo === 'sites' ? ['sites.js'] : $scriptsDaPagina; // Este
   </aside>
 <?php endif; ?>
   <main class="conteudo">
-    <?php if ($usuario === null && !$embutido): ?>
+    <?php if ($usuario === null && !$embutido && !$publico): ?>
       <div class="marca marca-centro"><span class="marca-logo"><?= e(mb_strtoupper(mb_substr($app, 0, 1))) ?></span><span><?= e($app) ?></span></div>
       <div class="login-tema"><button class="btn btn-icone" type="button" data-theme-toggle aria-label="Trocar tema"><span class="prox-neon" title="Tema Neon">🌴</span><span class="so-escuro prox-claro"><?= icone('sol') ?></span><span class="so-claro"><?= icone('lua') ?></span></button></div>
     <?php endif; ?>

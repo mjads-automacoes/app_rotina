@@ -659,3 +659,18 @@ t('pesquisa página: funciona sem sessão e sem cookie de CSRF', function (): vo
     eq(200, $r->status);
     eq(true, $n->pesquisas->porToken($token)['respondida']);
 });
+
+t('pesquisa página: nenhuma tela mostra "Rotina" nem link para /login (o cliente não vê a ferramenta interna)', function (): void {
+    [$app, , $token] = pesquisa_publica_cenario();
+    $telas = [
+        'formulário' => req($app, new Sessao(), 'GET', "/pesquisa/{$token}"),
+        'erro de validação' => req($app, new Sessao(), 'POST', "/pesquisa/{$token}", ['nota' => '3', 'falta' => '']),
+        'agradecimento' => req($app, new Sessao(), 'POST', "/pesquisa/{$token}", ['nota' => '10']),
+        'link inválido' => req($app, new Sessao(), 'GET', '/pesquisa/' . str_repeat('c', 32)),
+    ];
+
+    foreach ($telas as $nome => $r) {
+        ok(!str_contains($r->body, '/login') && stripos($r->body, 'Rotina') === false, "{$nome}: sem Rotina nem /login");
+        ok(str_contains($r->body, '<title>MJ ADS</title>') && !str_contains($r->body, 'data-theme-toggle'), "{$nome}: título MJ ADS e sem botão de tema");
+    }
+});
