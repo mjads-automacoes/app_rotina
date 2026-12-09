@@ -144,3 +144,33 @@ t('sites: cliente sem gestor aparece para o admin e não quebra', function (): v
     eq([['Sem Gestor', null]], array_map(static fn (array $x): array => [$x['cliente_nome'], $x['gestor_nome']], $s));
     eq([], $n->sites->cartoes($ana));
 });
+
+t('sites (MCP): escritório e dev_sites listam, movem, gravam dados e pendências; social_media não; respostas chegam uma vez', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $c = sites_cliente($n, $ana, 'Via MCP', 'Tráfego + LP', 'novo');
+    $n->onboarding->concluir($ana, $c, new DateTimeImmutable('2026-12-09 10:00'));
+    sites_cliente($n, $ana, 'Antigo Confirmar');
+    $n->sites->sincronizar(new DateTimeImmutable('2026-12-09 10:00'));
+    $chamar = fn (string $ag, string $f, array $a = []): array => $n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => $f, 'arguments' => $a]], $ag)['result'];
+    $json = fn (array $r): array => json_decode($r['content'][0]['text'], true);
+    $nomes = array_column($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], 'dev_sites')['result']['tools'], 'name');
+    ok(in_array('listar_sites', $nomes, true) && in_array('site_respostas', $nomes, true), 'dev_sites vê as ferramentas');
+    ok(!in_array('listar_sites', array_column($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], 'social_media')['result']['tools'], 'name'), true), 'social_media não vê');
+    ok($chamar('social_media', 'listar_sites')['isError'] ?? false, 'social_media não usa');
+    $l = $json($chamar('escritorio', 'listar_sites'));
+    eq(['Via MCP'], array_column($l['sites'], 'cliente_nome'), 'Confirmar não aparece para o escritório');
+    $id = $l['sites'][0]['id'];
+    ok($chamar('dev_sites', 'site_mover', ['id' => $id, 'coluna' => 'aprovado'])['isError'] ?? false, 'coluna do gestor recusada');
+    $chamar('dev_sites', 'site_pendencias', ['id' => $id, 'pendencias' => [['texto' => 'Logo em boa qualidade', 'quem' => 'gestor']]]);
+    eq('falta_dado', $json($chamar('dev_sites', 'site_mover', ['id' => $id, 'coluna' => 'falta_dado', 'nota' => 'falta logo']))['coluna']);
+    $pid = $n->sites->obter($id)['extra']['pendencias'][0]['id'];
+    $n->sites->acaoGestor($ana, $id, 'responder_pendencia', 'https://drive.google.com/logo', $pid);
+    $r = $json($chamar('escritorio', 'site_respostas'));
+    eq([['Via MCP', 'https://drive.google.com/logo']], array_map(static fn (array $x): array => [$x['cliente'], $x['texto']], $r['respostas']));
+    $chamar('escritorio', 'site_marcar_tratado', ['id' => $id, 'item' => $r['respostas'][0]['id']]);
+    eq([], $json($chamar('escritorio', 'site_respostas'))['respostas']);
+    $d = $json($chamar('dev_sites', 'site_dados', ['id' => $id, 'previa' => 'https://via-mcp.vercel.app', 'gtm' => 'GTM-XY12AB3']));
+    eq(['previa', 'gtm'], $d['gravado']);
+    ok($chamar('dev_sites', 'site_dados', ['id' => $id, 'rastreamento' => 'azul'])['isError'] ?? false, 'rastreamento inválido');
+    eq('2026-12-16', $json($chamar('dev_sites', 'listar_sites', ['coluna' => 'falta_dado']))['sites'][0]['prazo']);
+});

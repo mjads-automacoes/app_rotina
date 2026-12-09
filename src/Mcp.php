@@ -17,7 +17,7 @@ final class Mcp
     public const ESCRITORIO = 'escritorio';
     public const GESTOR_TRAFEGO = 'gestor_trafego'; // Análise do dia
 
-    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre, private ?Esteira $esteira = null, private ?Analise $analise = null, private ?Gravacoes $gravacoes = null)
+    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre, private ?Esteira $esteira = null, private ?Analise $analise = null, private ?Gravacoes $gravacoes = null, private ?Sites $sites = null)
     {
     }
 
@@ -211,6 +211,22 @@ final class Mcp
                 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'link_arte' => ['type' => 'string'], 'legenda' => ['type' => 'string', 'description' => 'Legenda pronta, com data e horário sugeridos no topo.']], 'required' => ['id', 'link_arte', 'legenda']]],
         ] : [];
 
+        // Esteira de Sites (09/12/2026): o Escritório e o agente dev_sites produzem e movem; o gestor decide pelos botões na tela
+        $sites = in_array($agente, [self::ESCRITORIO, 'dev_sites'], true) && $this->sites !== null ? [
+            ['name' => 'listar_sites', 'title' => 'Sites para fazer (Esteira de Sites)', 'description' => 'Cartões da Esteira de Sites que o escritório trabalha (sem Confirmar, Entregue e Não fazer), do prazo mais curto ao mais longo, com pendências, ações do gestor, links e a ficha do cliente.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['coluna' => ['type' => 'string', 'enum' => array_column(Sites::COLUNAS, 'id')]]], 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'site_mover', 'title' => 'Mover site', 'description' => 'Move o site para uma coluna do escritório (' . implode(', ', Sites::DO_ESCRITORIO) . '). Mandei ao cliente, Aprovado e Publiquei são botões do gestor. "Falta dado" e "Com o cliente" pausam o prazo.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'coluna' => ['type' => 'string', 'enum' => Sites::DO_ESCRITORIO], 'nota' => ['type' => 'string', 'description' => 'O que foi feito (aparece na linha do tempo).']], 'required' => ['id', 'coluna']]],
+            ['name' => 'site_dados', 'title' => 'Gravar links e rastreamento', 'description' => 'Grava o link da prévia, o link do ZIP, o domínio, o GTM (GTM-XXXX) e a situação do rastreamento (verde, amarelo, vermelho). Só os campos enviados mudam.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'previa' => ['type' => 'string'], 'zip' => ['type' => 'string'], 'dominio' => ['type' => 'string'], 'gtm' => ['type' => 'string'], 'rastreamento' => ['type' => 'string', 'enum' => ['verde', 'amarelo', 'vermelho', '']]], 'required' => ['id']]],
+            ['name' => 'site_pendencias', 'title' => 'Pendências do site', 'description' => 'Troca a lista do que falta (o gestor vê no cartão e responde ali). Item com o mesmo texto mantém a resposta já dada; lista vazia = nada falta.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'pendencias' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['texto' => ['type' => 'string'], 'quem' => ['type' => 'string', 'enum' => ['gestor', 'guilherme']]], 'required' => ['texto']]]], 'required' => ['id', 'pendencias']]],
+            ['name' => 'site_respostas', 'title' => 'O que o gestor fez', 'description' => 'Botões que o gestor apertou (fazer, já tem site, mandei ao cliente, aprovado, pedir ajuste com o texto, publiquei) e respostas de pendência ainda não tratadas. Trate cada uma e chame site_marcar_tratado.',
+                'inputSchema' => ['type' => 'object', 'properties' => (object) []], 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'site_marcar_tratado', 'title' => 'Marcar como tratado', 'description' => 'Depois de tratar uma ação ou resposta do gestor (id que veio em site_respostas).',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer', 'description' => 'id do site'], 'item' => ['type' => 'string', 'description' => 'id da ação']], 'required' => ['id', 'item']]],
+        ] : [];
+
         $whats = ['name' => 'registrar_pedido_whatsapp', 'title' => 'Registrar pedido do WhatsApp', 'description' => 'Lança na Rotina um pedido que chegou pelo WhatsApp, para aparecer na aba Agentes (fila, aprovação, entregues). Serve também para pedidos antigos: informe o status e a data. Cliente só é vinculado se o nome bater com um cadastrado.',
             'inputSchema' => ['type' => 'object', 'properties' => ($geral ? ['agente' => ['type' => 'string', 'enum' => $agentes, 'description' => 'Agente que vai fazer.']] : []) + [
                 'pedido' => ['type' => 'string', 'description' => 'O que foi pedido, como veio no WhatsApp.'],
@@ -223,7 +239,7 @@ final class Mcp
                 'status' => ['type' => 'string', 'enum' => ['a_fazer', 'fazendo', 'para_aprovacao', 'concluido'], 'description' => 'Situação atual (padrão: a_fazer).'],
             ], 'required' => $geral ? ['agente', 'pedido'] : ['pedido']]];
 
-        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$esteira, ...$extras, ...$this->ferramentasAnalise($agente), ...$this->ferramentasGravacoes($agente)];
+        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$esteira, ...$sites, ...$extras, ...$this->ferramentasAnalise($agente), ...$this->ferramentasGravacoes($agente)];
     }
 
     private function ferramentasPedidos(array $idPedido, bool $geral, array $agentes): array
@@ -418,6 +434,16 @@ final class Mcp
         return $fn($this->analise);
     }
 
+    /** Ferramentas da Esteira de Sites: so o Escritorio e o agente dev_sites. */
+    private function soSites(string $agente, callable $fn): array
+    {
+        if (!in_array($agente, [self::ESCRITORIO, 'dev_sites'], true) || $this->sites === null) {
+            throw new InvalidArgumentException('Ferramenta só do Escritório e do agente Dev Sites.');
+        }
+
+        return $fn($this->sites);
+    }
+
     /** Ferramentas da Esteira de Social Media: so o agente de Social Media e o Escritorio. */
     private function soSocial(string $agente, callable $fn): array
     {
@@ -463,6 +489,13 @@ final class Mcp
                 'comecar_post' => $this->soSocial($agente, fn (): array => $this->esteira->agente((int) ($args['id'] ?? 0), 'comecar')),
                 'post_falta_dado' => $this->soSocial($agente, fn (): array => $this->esteira->agente((int) ($args['id'] ?? 0), 'falta_dado', (string) ($args['o_que_falta'] ?? ''))),
                 'entregar_post' => $this->soSocial($agente, fn (): array => $this->esteira->agente((int) ($args['id'] ?? 0), 'entregar', (string) ($args['legenda'] ?? ''), (string) ($args['link_arte'] ?? ''))),
+                // Esteira de Sites
+                'listar_sites' => $this->soSites($agente, fn (Sites $s): array => ['sites' => $s->paraEscritorio(isset($args['coluna']) ? (string) $args['coluna'] : null)]),
+                'site_mover' => $this->soSites($agente, fn (Sites $s): array => $s->moverEscritorio((int) ($args['id'] ?? 0), (string) ($args['coluna'] ?? ''), (string) ($args['nota'] ?? ''))),
+                'site_dados' => $this->soSites($agente, fn (Sites $s): array => $s->dados((int) ($args['id'] ?? 0), array_intersect_key($args, array_flip(['previa', 'zip', 'dominio', 'gtm', 'rastreamento'])))),
+                'site_pendencias' => $this->soSites($agente, fn (Sites $s): array => $s->pendencias((int) ($args['id'] ?? 0), is_array($args['pendencias'] ?? null) ? $args['pendencias'] : [])),
+                'site_respostas' => $this->soSites($agente, fn (Sites $s): array => ['respostas' => $s->respostas()]),
+                'site_marcar_tratado' => $this->soSites($agente, fn (Sites $s): array => $s->marcarTratado((int) ($args['id'] ?? 0), (string) ($args['item'] ?? ''))),
                 // Análise do dia
                 'listar_clientes' => $this->soAnalise($agente, fn (Analise $a): array => ['clientes' => $a->clientes()]),
                 'listar_clientes_do_dia' => $this->soAnalise($agente, function (Analise $a) use ($args): array {

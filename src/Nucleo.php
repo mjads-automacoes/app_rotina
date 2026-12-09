@@ -38,7 +38,7 @@ final class Nucleo
         $this->onboarding = new Onboarding($pdo, $this->tarefas, $this->clientes, $this->esteira, $this->sites);
         $this->analise = new Analise($pdo); // Análise do dia
         $this->gravacoes = new Gravacoes($pdo, $this->esteira); // Gravações com o videomaker
-        $this->mcp = new Mcp($pdo, $this->pedidos, $this->clientes, $this->importacao, $this->esteira, $this->analise, $this->gravacoes); // Gravações: o Mcp recebe a classe
+        $this->mcp = new Mcp($pdo, $this->pedidos, $this->clientes, $this->importacao, $this->esteira, $this->analise, $this->gravacoes, $this->sites); // Gravações e Sites: o Mcp recebe as classes
     }
 
     public static function montar(PDO $pdo): self
