@@ -390,7 +390,7 @@ final class App
 
         if ($caminho === '/google/retorno' && $r->metodo === 'GET') {
             $esperado = (string) ($r->sessao->d['google_state'] ?? '');
-            $recebido = (string) ($r->query['state'] ?? '');
+            $recebido = is_string($r->query['state'] ?? null) ? $r->query['state'] : '';
 
             if ($esperado === '' || !hash_equals($esperado, $recebido)) {
                 return $this->erro($r, 400, 'Conexão com o Google', 'Pedido de conexão inválido. Volte para Gravações e tente de novo.', $u);
@@ -398,12 +398,12 @@ final class App
 
             unset($r->sessao->d['google_state']); // o state vale uma vez só, mesmo que a conexão falhe
 
-            if (($r->query['error'] ?? '') !== '') {
+            if (isset($r->query['error']) && $r->query['error'] !== '') {
                 return Response::redirect('/gravacoes?google=cancelado');
             }
 
             try {
-                $estado = $this->n->agendaGoogle->conectar($u, (string) ($r->query['code'] ?? ''), $this->agora());
+                $estado = $this->n->agendaGoogle->conectar($u, is_string($r->query['code'] ?? null) ? $r->query['code'] : '', $this->agora());
             } catch (Throwable) {
                 return Response::redirect('/gravacoes?google=erro');
             }

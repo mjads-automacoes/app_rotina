@@ -82,6 +82,7 @@
       if (state.souVideomaker) filhos.push(el("a", { class: "btn btn-primario", href: "/google/conectar", text: caiu ? "Reconectar" : "Conectar meu Google Agenda" }));
       else if (caiu) filhos.push(el("button", { type: "button", class: "btn btn-contorno", "data-acao": "desconectar-google", text: "Desconectar" }));
     }
+    if (g && typeof g.erro === "string" && g.erro) filhos.push(el("p", { class: "muted", id: "google-erro", text: "Último erro da agenda: " + g.erro }));
     caixa.replaceChildren(...filhos);
     caixa.hidden = filhos.length === 0;
     const faixa = $("gravGoogleFaixa");

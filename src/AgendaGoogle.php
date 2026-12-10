@@ -83,6 +83,17 @@ final class AgendaGoogle
             return $this->falhar('O Google não devolveu a autorização permanente. Conecte de novo e aceite todas as permissões.');
         }
 
+        $dados = preg_split('/\s+/', trim((string) ($j['scope'] ?? ''))) ?: [];
+
+        if (!in_array('https://www.googleapis.com/auth/calendar.events', $dados, true) || !in_array('https://www.googleapis.com/auth/calendar.freebusy', $dados, true)) {
+            try {
+                ($this->transporte)('POST', self::REVOGAR, ['token' => $refresh], null); // melhor esforço: não guardamos esse token
+            } catch (Throwable) {
+            }
+
+            return $this->falhar('Você precisa marcar as permissões da agenda no Google. Conecte de novo e deixe todas marcadas.');
+        }
+
         $email = $this->emailDoIdToken((string) ($j['id_token'] ?? ''));
         $this->gravar(self::CHAVE_CONEXAO, $this->cripto->cifrar((string) json_encode([
             'refresh_token' => $refresh, 'email' => $email, 'usuario_id' => (int) $actor['id'], 'conectado_em' => $agora->format(DATE_ATOM),
@@ -153,6 +164,8 @@ final class AgendaGoogle
         $acesso = is_array($j) ? (string) ($j['access_token'] ?? '') : '';
 
         if ($status !== 200 || $acesso === '') {
+            $this->mesclarEstado(['erro' => 'Google indisponível (status ' . $status . ').']);
+
             throw new RuntimeException('Google recusou renovar o acesso (status ' . $status . (is_array($j) && !empty($j['error']) ? ', ' . $this->limpo((string) $j['error']) : '') . ').');
         }
 
