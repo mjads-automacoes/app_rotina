@@ -352,12 +352,8 @@ final class Mcp
                 'inputSchema' => ['type' => 'object', 'properties' => ['id' => $id, 'acao' => ['type' => 'string', 'enum' => ['confirmar', 'recusar']], 'motivo' => $txt('Motivo (obrigatório ao recusar).'), 'quem_nome' => $txt('Nome de quem responde.')], 'required' => ['id', 'acao', 'quem_nome']]],
             ['name' => 'cancelar_gravacao', 'title' => 'Cancelar gravação', 'description' => 'Cancela a gravação (avisa o videomaker no privado). Nada vai para o cliente.',
                 'inputSchema' => ['type' => 'object', 'properties' => ['id' => $id, 'motivo' => $txt('Motivo.'), 'quem_nome' => $txt('Nome de quem cancela.')], 'required' => ['id', 'motivo', 'quem_nome']], 'annotations' => ['destructiveHint' => true]],
-            ['name' => 'publicar_agenda_video', 'title' => 'Publicar agenda do Google do videomaker', 'description' => 'O computador publica os horários ocupados lidos do Google Agenda (substitui a leitura anterior). Lote com erro não grava nada.',
-                'inputSchema' => ['type' => 'object', 'properties' => ['ocupados' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['inicio' => $txt('ISO-8601 com fuso.'), 'fim' => $txt('ISO-8601 com fuso.')], 'required' => ['inicio', 'fim']]], 'lido_em' => $txt('ISO-8601: quando a agenda foi lida.')], 'required' => ['ocupados', 'lido_em']]],
             ['name' => 'pendencias_gravacao', 'title' => 'Pendências de gravação do escritório', 'description' => 'Eventos do Google a criar/apagar e roteiros que o escritório precisa escrever.',
                 'inputSchema' => $nada, 'annotations' => ['readOnlyHint' => true]],
-            ['name' => 'marcar_evento_gravacao', 'title' => 'Marcar evento do Google', 'description' => 'Depois de criar (estado criado, com evento_id) ou apagar (estado apagado) o evento no Google Agenda.',
-                'inputSchema' => ['type' => 'object', 'properties' => ['id' => $id, 'estado' => ['type' => 'string', 'enum' => ['criado', 'apagado']], 'evento_id' => $txt('Id do evento criado.')], 'required' => ['id', 'estado']]],
             ['name' => 'anexar_roteiro_gravacao', 'title' => 'Anexar roteiro', 'description' => 'O escritório entrega o roteiro (link do Drive) de uma gravação que estava esperando por ele.',
                 'inputSchema' => ['type' => 'object', 'properties' => ['id' => $id, 'link' => $txt('Link do roteiro.')], 'required' => ['id', 'link']]],
             ['name' => 'buscar_cliente', 'title' => 'Buscar cliente', 'description' => 'Acha clientes ativos pelo nome (trecho, sem acento e sem caixa): até 5, com id e gestor.',
@@ -571,21 +567,7 @@ final class Mcp
                 'listar_gravacoes' => $this->soGravacoes($agente, fn (Gravacoes $g): array => ['gravacoes' => $g->listar(['id' => 0, 'nome' => 'Escritório', 'papel' => 'admin'], array_intersect_key($args, array_flip(['estado', 'de', 'ate'])))]),
                 'responder_gravacao' => $this->soGravacoes($agente, fn (Gravacoes $g): array => $g->responder($this->pessoaPorNome((string) ($args['quem_nome'] ?? '')), (int) ($args['id'] ?? 0), (string) ($args['acao'] ?? ''), (string) ($args['motivo'] ?? ''))),
                 'cancelar_gravacao' => $this->soGravacoes($agente, fn (Gravacoes $g): array => $g->cancelar($this->pessoaPorNome((string) ($args['quem_nome'] ?? '')), (int) ($args['id'] ?? 0), (string) ($args['motivo'] ?? ''))),
-                'publicar_agenda_video' => $this->soGravacoes($agente, function (Gravacoes $g) use ($args): array {
-                    if (!is_array($args['ocupados'] ?? null)) {
-                        throw new InvalidArgumentException('Informe os horários ocupados.');
-                    }
-
-                    $lido = Gravacoes::dataIso($args['lido_em'] ?? null, 'lido_em');
-
-                    return ['ok' => true, 'total' => $g->publicarAgenda($args['ocupados'], $lido)];
-                }),
                 'pendencias_gravacao' => $this->soGravacoes($agente, fn (Gravacoes $g): array => $g->pendenciasEscritorio()),
-                'marcar_evento_gravacao' => $this->soGravacoes($agente, function (Gravacoes $g) use ($args): array {
-                    $g->marcarEvento((int) ($args['id'] ?? 0), (string) ($args['estado'] ?? ''), (string) ($args['evento_id'] ?? ''));
-
-                    return ['ok' => true];
-                }),
                 'anexar_roteiro_gravacao' => $this->soGravacoes($agente, fn (Gravacoes $g): array => $g->anexarRoteiro((int) ($args['id'] ?? 0), (string) ($args['link'] ?? ''))),
                 'buscar_cliente' => $this->soGravacoes($agente, fn (Gravacoes $g): array => ['clientes' => $this->buscarCliente((string) ($args['nome'] ?? ''))]),
                 'listar_avisos' => ['avisos' => $this->esteira?->avisos(empty($args['todos'])) ?? []],

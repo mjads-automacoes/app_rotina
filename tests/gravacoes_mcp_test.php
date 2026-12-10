@@ -5,7 +5,7 @@ declare(strict_types=1);
 // Gravações com o videomaker (09/12/2026): ferramentas MCP da chave geral (Diretor).
 
 const GRAVACOES_FERRAMENTAS = ['turnos_livres_video', 'pedir_gravacao', 'listar_gravacoes', 'responder_gravacao', 'cancelar_gravacao',
-    'publicar_agenda_video', 'pendencias_gravacao', 'marcar_evento_gravacao', 'anexar_roteiro_gravacao', 'buscar_cliente'];
+    'pendencias_gravacao', 'anexar_roteiro_gravacao', 'buscar_cliente'];
 
 function gmcp_cenario(): array
 {
@@ -92,34 +92,13 @@ t('gravacoes mcp: buscar_cliente sem acento e sem caixa', function (): void {
     eq(['DB CAMARÕES'], array_column(gmcp_chamar($n, Mcp::ESCRITORIO, 'buscar_cliente', ['nome' => "camaro\u{0301}"])['structuredContent']['clientes'], 'nome'), 'acento decomposto');
 });
 
-t('gravacoes mcp: publicar_agenda_video valida e nao muda a agenda em erro', function (): void {
-    [$n] = gmcp_cenario();
-    $ok = gmcp_chamar($n, Mcp::ESCRITORIO, 'publicar_agenda_video', ['ocupados' => [['inicio' => gmcp_dia() . 'T08:00:00-03:00', 'fim' => gmcp_dia() . 'T09:00:00-03:00']], 'lido_em' => '2099-01-01T10:00:00-03:00']);
-    ok(!($ok['isError'] ?? false), json_encode($ok));
-    $antes = (string) $n->pdo->query("SELECT valor FROM meta WHERE chave = 'agenda_video_ocupado'")->fetchColumn();
-    $e = gmcp_chamar($n, Mcp::ESCRITORIO, 'publicar_agenda_video', ['ocupados' => [['inicio' => gmcp_dia() . 'T10:00:00-03:00', 'fim' => gmcp_dia() . 'T09:00:00-03:00']], 'lido_em' => '2099-01-01T10:00:00-03:00']);
-    ok($e['isError'] ?? false, 'fim < inicio');
-    eq($antes, (string) $n->pdo->query("SELECT valor FROM meta WHERE chave = 'agenda_video_ocupado'")->fetchColumn(), 'agenda intacta');
-    ok(gmcp_chamar($n, Mcp::ESCRITORIO, 'publicar_agenda_video', ['ocupados' => [], 'lido_em' => 'lixo'])['isError'] ?? false, 'lido_em invalido');
-    $depois = (string) $n->pdo->query("SELECT valor FROM meta WHERE chave = 'agenda_video_ocupado'")->fetchColumn();
-
-    foreach (['tomorrow', 'now'] as $rel) {
-        ok(gmcp_chamar($n, Mcp::ESCRITORIO, 'publicar_agenda_video', ['ocupados' => [], 'lido_em' => $rel])['isError'] ?? false, "lido_em $rel");
-    }
-
-    eq($depois, (string) $n->pdo->query("SELECT valor FROM meta WHERE chave = 'agenda_video_ocupado'")->fetchColumn(), 'agenda intacta');
-});
-
-t('gravacoes mcp: pendencias, marcar evento e anexar roteiro', function (): void {
+t('gravacoes mcp: pendencias e anexar roteiro', function (): void {
     [$n, , , , , $ids] = gmcp_cenario();
     $id = (int) gmcp_chamar($n, Mcp::ESCRITORIO, 'pedir_gravacao', ['cliente_id' => $ids['bill'], 'data' => gmcp_dia(), 'turno' => 'manha', 'roteiro_escritorio' => true, 'pedido_por_nome' => 'Ana'])['structuredContent']['id'];
     $p = gmcp_chamar($n, Mcp::ESCRITORIO, 'pendencias_gravacao');
     ok(!($p['isError'] ?? false), json_encode($p));
     $a = gmcp_chamar($n, Mcp::ESCRITORIO, 'anexar_roteiro_gravacao', ['id' => $id, 'link' => 'https://docs.google.com/novo']);
     ok(!($a['isError'] ?? false), json_encode($a));
-    $m = gmcp_chamar($n, Mcp::ESCRITORIO, 'marcar_evento_gravacao', ['id' => $id, 'estado' => 'criado', 'evento_id' => 'ev1']);
-    ok(!($m['isError'] ?? false), json_encode($m));
-    eq('criado', $n->gravacoes->obter($id)['evento_estado'] ?? null);
 });
 
 t('gravacoes mcp: nomes ambiguos, inteiro vence, acento decomposto', function (): void {
