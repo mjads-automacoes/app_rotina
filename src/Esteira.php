@@ -359,8 +359,11 @@ final class Esteira
             $proxima = preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : null;
         }
 
-        $this->pdo->prepare('UPDATE esteira SET responsavel_id = ?, dia = ?, link = ?, observacao = ?, proxima_data = ?, atualizado_em = ? WHERE id = ?')
-            ->execute([$responsavel, $dia, mb_substr($link, 0, 500), $obs, $proxima, date(DATE_ATOM), $id]);
+        $link = mb_substr($link, 0, 500);
+        // social: mexer no link ou na observacao e mexer no post desta semana
+        $semana = $e['tipo'] === 'social' && ($link !== (string) $e['link'] || $obs !== (string) $e['observacao']) ? self::semanaDe(new DateTimeImmutable('now')) : null;
+        $this->pdo->prepare('UPDATE esteira SET responsavel_id = ?, dia = ?, link = ?, observacao = ?, proxima_data = ?, semana = COALESCE(semana, ?), atualizado_em = ? WHERE id = ?')
+            ->execute([$responsavel, $dia, $link, $obs, $proxima, $semana, date(DATE_ATOM), $id]);
     }
 
     public function remover(array $actor, int $id): void
@@ -462,12 +465,12 @@ final class Esteira
         $semana = self::semanaDe($agora);
         $iso = $agora->format(DATE_ATOM);
         $arquivados = 0;
-        $st = $this->pdo->query("SELECT e.* FROM esteira e JOIN clientes c ON c.id = e.cliente_id WHERE e.tipo = 'social' AND c.status != 'desligado' AND e.dia != ''");
         $this->pdo->beginTransaction();
 
         try {
+            $st = $this->pdo->query("SELECT e.* FROM esteira e JOIN clientes c ON c.id = e.cliente_id WHERE e.tipo = 'social' AND c.status != 'desligado' AND e.dia != ''");
             $hist = $this->pdo->prepare('INSERT OR IGNORE INTO esteira_historico (esteira_id, semana, etapa, link, legenda, entregue_em, arquivado_em) VALUES (?, ?, ?, ?, ?, ?, ?)');
-            $zera = $this->pdo->prepare("UPDATE esteira SET coluna = ?, link = '', observacao = '', entregue_em = NULL, semana = ?, etapa_em = ?, atualizado_em = ? WHERE id = ?");
+            $zera = $this->pdo->prepare("UPDATE esteira SET coluna = ?, link = '', observacao = '', entregue_em = NULL, semana = ?, etapa_em = ?, atualizado_em = ? WHERE id = ? AND (semana IS NULL OR semana < ?)");
             $soSemana = $this->pdo->prepare('UPDATE esteira SET semana = ? WHERE id = ?');
 
             foreach ($st->fetchAll() as $e) {
@@ -483,9 +486,16 @@ final class Esteira
                 }
 
                 $antiga = $e['semana'] ?? self::semanaDe(new DateTimeImmutable((string) ($e['entregue_em'] ?? $e['atualizado_em'])));
+
+                // cartao antigo sem semana cujo post e desta semana: so ganha a semana, nao arquiva
+                if ($antiga >= $semana) {
+                    $soSemana->execute([$semana, $e['id']]);
+                    continue;
+                }
+
                 $hist->execute([$e['id'], $antiga, $e['coluna'], $e['link'], $e['observacao'], $e['entregue_em'], $iso]);
-                $zera->execute([$primeira, $semana, $iso, $iso, $e['id']]);
-                $arquivados++;
+                $zera->execute([$primeira, $semana, $iso, $iso, $e['id'], $semana]);
+                $arquivados += $zera->rowCount();
             }
 
             $this->pdo->commit();

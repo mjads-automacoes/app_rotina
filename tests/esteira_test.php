@@ -204,3 +204,17 @@ t('esteira video: novoCiclo não mexe na esteira de Video Maker', function (): v
     $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00'));
     eq('entregue', $n->esteira->obter($id)['coluna']);
 });
+
+t('esteira social: post da semana atual sem semana (link posto à mão) não é arquivado; entregue na semana passada sem semana é', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Sem Semana', false);
+    $n->esteira->editar($admin, $id, ['link' => 'https://drive.google.com/mao']);
+    ok($n->esteira->cartoes($admin, 'social')[0]['semana'] !== null, 'editar grava a semana');
+    $n->pdo->exec("UPDATE esteira SET semana = NULL, atualizado_em = '2026-12-10T05:00:00-03:00' WHERE id = $id");
+    eq(0, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00')), 'post desta semana: não arquiva');
+    $c = $n->esteira->cartoes($admin, 'social')[0];
+    eq(['https://drive.google.com/mao', '2026-12-07'], [$c['link'], $c['semana']]);
+    $n->pdo->exec("UPDATE esteira SET semana = NULL, entregue_em = '2026-12-03T09:00:00-03:00' WHERE id = $id");
+    eq(1, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00')), 'entregue na semana passada: arquiva');
+    eq('2026-11-30', $n->pdo->query('SELECT semana FROM esteira_historico')->fetchColumn());
+});
