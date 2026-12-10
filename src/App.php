@@ -34,7 +34,7 @@ final class App
             'X-Frame-Options' => 'SAMEORIGIN',
             'Referrer-Policy' => 'same-origin',
             'Cache-Control' => 'no-store',
-            'Content-Security-Policy' => "default-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'self'; base-uri 'self'",
+            'Content-Security-Policy' => "default-src 'self'; img-src 'self' data: https://drive.google.com https://*.googleusercontent.com; frame-src 'self' https://drive.google.com; form-action 'self'; frame-ancestors 'self'; base-uri 'self'",
         ];
 
         return $resp;

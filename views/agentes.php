@@ -30,6 +30,14 @@ $cartao = static function (array $p, string $coluna) use ($csrf, $aqui, $tituloP
           <?php else: ?><span class="org-prazo">Prazo <?= e(date('d/m', (int) strtotime((string) $p['prazo']))) ?></span><?php endif; ?>
         </span>
         <strong class="org-titulo"><?= e($tituloPedido($p)) ?><?= (string) $p['cliente_nome'] !== '' ? ' · ' . e((string) $p['cliente_nome']) : '' ?></strong>
+        <?php $vis = array_values(array_filter($p['midias'] ?? [], static fn (array $m): bool => $m['tipo'] !== 'arquivo')); if ($vis !== []): ?>
+          <span class="org-midias" aria-label="<?= count($vis) ?> arquivo<?= count($vis) === 1 ? '' : 's' ?> da entrega">
+            <?php foreach (array_slice($vis, 0, 3) as $m): ?>
+              <span class="org-midia<?= $m['tipo'] === 'video' ? ' is-video' : '' ?>"><img class="midia-mini" src="<?= e($m['miniatura']) ?>" alt="<?= e($m['nome']) ?>" loading="lazy" referrerpolicy="no-referrer"></span>
+            <?php endforeach; ?>
+            <?php if (count($vis) > 3): ?><span class="org-midia-mais">+<?= count($vis) - 3 ?></span><?php endif; ?>
+          </span>
+        <?php endif; ?>
         <span class="org-meta">
           <?php if ($coluna !== 'entregues'): ?><span class="org-prio prio-<?= e($p['prioridade']) ?>"><?= e(Pedidos::PRIORIDADES[$p['prioridade']] ?? $p['prioridade']) ?></span><?php endif; ?>
           <?php if ($p['origem'] === 'whatsapp'): ?><span class="pedido-whats">WhatsApp</span><?php endif; ?>

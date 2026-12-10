@@ -716,5 +716,11 @@
     if (sel && sel.form) sel.form.requestSubmit();
   });
 
+  // Miniatura do Drive que não abre (arquivo sem acesso): esconde a imagem quebrada e deixa só o quadro
+  document.addEventListener("error", function (ev) {
+    var img = ev.target;
+    if (img && img.classList && img.classList.contains("midia-mini")) img.classList.add("is-sem-acesso");
+  }, true);
+
   window.Rotina = { el, toast, chamar, dataBR, iniciais, confirmar, selecao, carregando };
 })();

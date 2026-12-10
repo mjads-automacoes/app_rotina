@@ -2269,3 +2269,18 @@ html:has(#rotina)::-webkit-scrollbar, body:has(#rotina)::-webkit-scrollbar, #rot
 .esteira-semanas li { display: grid; grid-template-columns: 48px 1fr auto; align-items: center; gap: 10px; font-size: 0.88rem; }
 .esteira-semanas li.muted { display: block; }
 .esteira-semana-mini { display: block; width: 48px; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 6px; background: var(--panel-2); }
+
+/* Arquivos do Drive no cartão e no pedido (pedido do dono 10/12/2026) */
+.org-midias { display: flex; gap: 6px; align-items: center; }
+.org-midia { position: relative; width: 52px; height: 52px; border-radius: 6px; overflow: hidden; background: var(--panel-2); border: 1px solid var(--borda); flex: none; }
+.org-midia img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.org-midia.is-video::after { content: "▶"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 0.8rem; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
+.org-midia-mais { color: var(--muted); font-size: 0.74rem; }
+.midia-mini.is-sem-acesso { visibility: hidden; }
+.midia-galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 6px 0 10px; }
+.midia-item { margin: 0; background: var(--panel-2); border: 1px solid var(--borda); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
+.midia-item img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; display: block; }
+.midia-player { width: 100%; aspect-ratio: 9 / 16; border: 0; display: block; background: #000; }
+.midia-arquivo { display: grid; place-items: center; aspect-ratio: 4 / 5; font-size: 2rem; text-decoration: none; }
+.midia-item figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; }
+.midia-nome { flex: 1 1 100%; font-size: 0.78rem; color: var(--muted); overflow-wrap: anywhere; }

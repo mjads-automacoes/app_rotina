@@ -220,7 +220,10 @@ final class Pedidos
         $r = ['setor' => $setor, 'setores' => [], 'colunas' => array_fill_keys(array_keys(self::COLUNAS), []), 'lista' => [], 'cancelados' => 0,
             'resumo' => ['voce' => 0, 'atrasados' => 0, 'agente' => 0, 'entregues' => 0], 'solicitantes' => []];
 
+        $midias = $this->midiasDosPedidos(array_column($todos, 'id'));
+
         foreach ($todos as $p) {
+            $p['midias'] = $midias[$p['id']] ?? [];
             $aberto = !in_array($p['status'], self::FINAIS, true);
             $p['atrasado'] = $aberto && (string) $p['prazo'] < $hoje;
             $p['dias_atraso'] = $p['atrasado'] ? (int) (new DateTimeImmutable($hoje))->diff(new DateTimeImmutable((string) $p['prazo']))->days : 0;
@@ -509,11 +512,7 @@ final class Pedidos
         $limpa = ['resumo' => mb_substr($resumo, 0, 2000)];
 
         foreach (['arquivos', 'links'] as $k) {
-            $limpa[$k] = array_values(array_filter(array_map(static function ($x): ?array {
-                $url = trim((string) (is_array($x) ? ($x['url'] ?? '') : $x));
-
-                return preg_match('#^https?://#i', $url) ? ['nome' => mb_substr(trim((string) (is_array($x) ? ($x['nome'] ?? $url) : $url)), 0, 200), 'url' => $url] : null;
-            }, (array) ($entrega[$k] ?? []))));
+            $limpa[$k] = self::limparLinks((array) ($entrega[$k] ?? []));
         }
 
         foreach (['textos', 'checklist'] as $k) {
@@ -527,6 +526,99 @@ final class Pedidos
         $this->evento($id, ['nome' => $agente], 'entrega', $resumo, $limpa);
 
         return $versao;
+    }
+
+    /**
+     * Anexa arquivos (links do Drive) à entrega atual sem abrir versão nova nem mudar o status.
+     * Pedido do dono (10/12/2026): imagem e vídeo feitos pelo escritório aparecem direto no cartão.
+     */
+    public function agenteAnexar(int $id, array $arquivos, string $agente): int
+    {
+        $p = $this->buscar($id);
+
+        if ($p['status'] === 'cancelado') {
+            throw new InvalidArgumentException('Pedido cancelado.');
+        }
+
+        $limpos = self::limparLinks($arquivos);
+
+        if ($limpos === []) {
+            throw new InvalidArgumentException('Mande pelo menos um arquivo com link (https://...).');
+        }
+
+        $n = count($limpos);
+        $this->evento($id, ['nome' => $agente], 'anexo', $n . ' arquivo' . ($n === 1 ? '' : 's') . ' anexado' . ($n === 1 ? '' : 's') . '.', ['arquivos' => $limpos]);
+
+        return $n;
+    }
+
+    /**
+     * Arquivo do Google Drive que a Rotina sabe mostrar: miniatura no cartão, player no pedido e botão Baixar.
+     * O tipo vem da extensão do nome (imagem, video ou arquivo). Pasta do Drive ou outro site: null.
+     */
+    public static function midia(array $arq): ?array
+    {
+        $url = trim((string) ($arq['url'] ?? ''));
+
+        if (!preg_match('#^https://(?:drive|docs)\.google\.com/#i', $url)
+            || !(preg_match('#/(?:file|document|presentation|spreadsheets)/d/([\w-]{10,})#', $url, $m) || preg_match('#[?&]id=([\w-]{10,})#', $url, $m))) {
+            return null;
+        }
+
+        $id = $m[1];
+        $nome = trim((string) ($arq['nome'] ?? '')) ?: $url;
+        $ext = strtolower(pathinfo($nome, PATHINFO_EXTENSION));
+        $tipo = in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic'], true) ? 'imagem'
+            : (in_array($ext, ['mp4', 'mov', 'webm', 'm4v'], true) ? 'video' : 'arquivo');
+
+        return [
+            'id' => $id, 'nome' => $nome, 'tipo' => $tipo, 'url' => $url,
+            'miniatura' => 'https://drive.google.com/thumbnail?id=' . $id . '&sz=w480',
+            'player' => 'https://drive.google.com/file/d/' . $id . '/preview',
+            'baixar' => 'https://drive.google.com/uc?export=download&id=' . $id,
+        ];
+    }
+
+    /** Arquivos do Drive da entrega atual de cada pedido (a última entrega + o que foi anexado depois dela). */
+    public function midiasDosPedidos(array $ids): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        $r = [];
+
+        foreach (array_chunk($ids, 500) as $parte) {
+            $st = $this->pdo->prepare("SELECT pedido_id, tipo, dados FROM pedido_eventos WHERE tipo IN ('entrega', 'anexo') AND pedido_id IN ("
+                . implode(',', array_fill(0, count($parte), '?')) . ') ORDER BY id');
+            $st->execute($parte);
+
+            foreach ($st->fetchAll() as $e) {
+                $pid = (int) $e['pedido_id'];
+                $d = json_decode((string) $e['dados'], true) ?: [];
+
+                if ($e['tipo'] === 'entrega') {
+                    $r[$pid] = [];
+                }
+
+                foreach ((array) ($d['arquivos'] ?? []) as $a) {
+                    $m = self::midia((array) $a);
+
+                    if ($m !== null) {
+                        $r[$pid][$m['id']] = $m;
+                    }
+                }
+            }
+        }
+
+        return array_map('array_values', $r);
+    }
+
+    /** Lista de links [{nome, url}] só com http(s), nome até 200 caracteres. */
+    private static function limparLinks(array $lista): array
+    {
+        return array_values(array_filter(array_map(static function ($x): ?array {
+            $url = trim((string) (is_array($x) ? ($x['url'] ?? '') : $x));
+
+            return preg_match('#^https?://#i', $url) ? ['nome' => mb_substr(trim((string) (is_array($x) ? ($x['nome'] ?? $url) : $url)), 0, 200), 'url' => $url] : null;
+        }, $lista)));
     }
 
     // ---------- apoio ----------

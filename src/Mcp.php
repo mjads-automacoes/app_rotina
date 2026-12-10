@@ -275,6 +275,10 @@ final class Mcp
                     'textos' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Textos prontos (legendas, copies).'],
                     'checklist' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'O que a equipe deve conferir antes de aprovar.'],
                 ], 'required' => ['pedido', 'resumo']]],
+            ['name' => 'anexar_arquivos', 'title' => 'Anexar arquivos à entrega', 'description' => 'Anexa arquivos (links do Google Drive) à entrega atual, sem nova versão e sem mudar o status. Imagem e vídeo aparecem em miniatura no cartão da aba Agentes, com player e botão Baixar no pedido. O nome precisa ter a extensão (ex.: arte-01.png, reels.mp4).',
+                'inputSchema' => ['type' => 'object', 'properties' => $idPedido + [
+                    'arquivos' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['nome' => ['type' => 'string'], 'url' => ['type' => 'string']], 'required' => ['url']], 'description' => 'Links dos arquivos no Google Drive.'],
+                ], 'required' => ['pedido', 'arquivos']]],
         ];
     }
 
@@ -487,6 +491,7 @@ final class Mcp
                 'comecar_pedido' => $this->acao($agente, $args, fn (int $id, string $nome) => $this->pedidos->agenteStatus($id, 'fazendo', $nome, (string) ($args['mensagem'] ?? ''))),
                 'perguntar' => $this->acao($agente, $args, fn (int $id, string $nome) => $this->pedidos->agentePerguntar($id, (string) ($args['pergunta'] ?? ''), $nome)),
                 'entregar' => $this->acao($agente, $args, fn (int $id, string $nome) => ['versao' => $this->pedidos->agenteEntregar($id, $args, $nome)]),
+                'anexar_arquivos' => $this->acao($agente, $args, fn (int $id, string $nome) => ['anexados' => $this->pedidos->agenteAnexar($id, (array) ($args['arquivos'] ?? []), $nome)]),
                 'registrar_pedido_whatsapp' => (function () use ($args, $agente, $geral): array {
                     $args['agente'] = $geral ? (string) ($args['agente'] ?? '') : $agente;
                     $id = $this->pedidos->registrarWhatsapp($args, ($this->donos()[$args['agente']] ?? $args['agente']) . ($geral ? ' (pelo Escritório)' : ''));

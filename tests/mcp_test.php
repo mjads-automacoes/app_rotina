@@ -49,7 +49,7 @@ t('mcp: o agente so ve os proprios pedidos; comeca, pergunta e entrega para apro
     eq('2025-03-26', $init['result']['protocolVersion']);
     ok(str_contains($init['result']['instructions'], 'nunca invente'), 'regras do dono nas instrucoes');
     eq(null, $n->mcp->mensagem(['jsonrpc' => '2.0', 'method' => 'notifications/initialized'], 'criativos'), 'notificacao sem resposta');
-    eq(['listar_pedidos', 'ler_pedido', 'comecar_pedido', 'perguntar', 'entregar', 'registrar_pedido_whatsapp'], array_column($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'], 'criativos')['result']['tools'], 'name'));
+    eq(['listar_pedidos', 'ler_pedido', 'comecar_pedido', 'perguntar', 'entregar', 'anexar_arquivos', 'registrar_pedido_whatsapp'], array_column($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list'], 'criativos')['result']['tools'], 'name'));
     eq(-32601, $n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 3, 'method' => 'resources/list'], 'criativos')['error']['code']);
 
     $lista = mcp_chamar($n, 'criativos', 'listar_pedidos')['structuredContent'];
