@@ -66,6 +66,27 @@ echo json_encode($n->pesquisas->gerarDoMes('2026-12')[0]);
   const seedP = spawnSync('php', [...EXT, seedPesquisa], { env, encoding: 'utf8' });
   const PESQUISA = JSON.parse(seedP.stdout.trim().split('\n').pop() || 'null');
   assert.ok(PESQUISA && PESQUISA.token, 'link da pesquisa gerado: ' + seedP.stdout + seedP.stderr);
+  // Esteira social (10/12/2026): 2 cartões do dia de hoje, um com arte PNG em "Aprovação do designer" e outro em "Falta dado"
+  const seedSocial = path.join(dados, 'seed-social.php');
+  fs.writeFileSync(seedSocial, `<?php
+require '${RAIZ.replace(/\\/g, '/')}/src/bootstrap.php';
+$pdo = Db::padrao();
+$n = Nucleo::montar($pdo);
+$agora = new DateTimeImmutable('now');
+$dia = (int) $agora->format('N') <= 5 ? Rotina::DIAS[(int) $agora->format('N') - 1] : '';
+$adm = $n->auth->buscar((int) $pdo->query("SELECT id FROM usuarios WHERE email = 'admin'")->fetchColumn());
+$semana = Esteira::semanaDe($agora);
+$up = $pdo->prepare("UPDATE esteira SET dia = ?, coluna = ?, link = ?, observacao = ?, semana = ?, etapa_em = ? WHERE id = ?");
+$a = $n->esteira->adicionar('social', $n->clientes->criar($adm, ['nome' => 'Social Com Arte']));
+$up->execute([$dia, 'aprovacao', 'https://drive.exemplo/arte', "Legenda do post\\nSegunda linha", $semana, $agora->modify('-30 hours')->format(DATE_ATOM), $a]);
+$n->esteira->salvarArte($a, $semana, 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+$b = $n->esteira->adicionar('social', $n->clientes->criar($adm, ['nome' => 'Social Falta Dado']));
+$up->execute([$dia, 'falta_dado', '', 'FALTA DADO (10/12 09:00): foto do produto', $semana, $agora->format(DATE_ATOM), $b]);
+echo json_encode(['arte' => $a, 'falta' => $b, 'dia' => $dia]);
+`);
+  const seedS = spawnSync('php', [...EXT, seedSocial], { env, encoding: 'utf8' });
+  const SOCIAL = JSON.parse(seedS.stdout.trim().split('\n').pop() || 'null');
+  assert.ok(SOCIAL && SOCIAL.arte > 0, 'esteira social semeada: ' + seedS.stdout + seedS.stderr);
   const php = spawn('php', [...EXT, '-S', `127.0.0.1:${PORTA}`, '-t', path.join(RAIZ, 'public'), path.join(RAIZ, 'public', 'router.php')], { env, stdio: 'ignore' });
   const edge = spawn(EDGE, [...EXTRA_NAV, '--headless=new', '--remote-debugging-port=9362', '--window-size=1440,900', '--user-data-dir=' + path.join(dados, 'edge'), 'about:blank'], { stdio: 'ignore' });
   let ws;
@@ -589,6 +610,23 @@ echo json_encode($n->pesquisas->gerarDoMes('2026-12')[0]);
     await shot('17-pesquisa-obrigado.png');
     await ir(`/pesquisa/${PESQUISA.token}`);
     assert.equal(await n('input[name=nota]'), 0, 'link respondido não mostra o formulário de novo');
+
+    // ---- Esteira social (10/12/2026): miniatura da arte, selos, resumo do dia e gaveta com histórico (no fim de semana não há "hoje": pula)
+    await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await ir('/esteira?tipo=social');
+    if (SOCIAL.dia && await ev("document.getElementById('esteira').dataset.hoje !== ''")) {
+      assert.ok(await esperar("[...document.querySelectorAll('img[src^=\"/api/esteira/social/arte/\"]')].some((i) => i.complete && i.naturalWidth > 0)"), 'esteira social: miniatura da arte carregou');
+      assert.ok(await ev("[...document.querySelectorAll('.esteira-selo')].some((s) => s.textContent === 'Aguardando aprovação')"), 'selo Aguardando aprovação');
+      assert.ok(await ev("[...document.querySelectorAll('.esteira-selo')].some((s) => s.textContent === 'Falta dado')"), 'selo Falta dado');
+      assert.ok(await ev("[...document.querySelectorAll('.esteira-selo')].some((s) => s.textContent.startsWith('Parado há'))"), 'selo Parado há N h');
+      assert.ok(await ev("document.getElementById('esteiraHoje').textContent.includes('Semana de') && !document.getElementById('esteiraHoje').textContent.includes('null')"), 'faixa do dia: Semana de');
+      await shot('18-esteira-social.png');
+      await clicar('.esteira-card[data-id="' + SOCIAL.arte + '"]');
+      assert.ok(await esperar("!document.getElementById('gaveta').hidden && !!document.querySelector('#gaveta img') && document.getElementById('gaveta').textContent.includes('Semanas anteriores')"), 'gaveta com a arte e Semanas anteriores');
+      assert.ok(await ev("document.getElementById('gaveta').textContent.includes('Segunda linha')"), 'gaveta mostra a legenda');
+      await shot('19-esteira-social-gaveta.png');
+      await ev("document.getElementById('gavetaFundo').click()");
+    }
 
     // ---- celular
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 2, mobile: true });

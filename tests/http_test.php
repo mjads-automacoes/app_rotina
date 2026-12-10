@@ -694,3 +694,18 @@ t('esteira social: rota da arte devolve a imagem com o mime certo e 403/404', fu
     $h = json_decode(req($app, $admin, 'GET', '/api/esteira/social/' . $e . '/historico')->body, true);
     eq([], $h['historico'] ?? null);
 });
+
+t('esteira social: GET devolve a semana e os posts da semana passada que nao foram publicados', function (): void {
+    [$app, $pdo, $admin] = cenario_http();
+    $n = Nucleo::montar($pdo);
+    $adm = $n->auth->buscar((int) $pdo->query("SELECT id FROM usuarios WHERE email = 'admin@exemplo.com'")->fetchColumn());
+    $parado = $n->esteira->adicionar('social', $n->clientes->criar($adm, ['nome' => 'Loja Parada']));
+    $feito = $n->esteira->adicionar('social', $n->clientes->criar($adm, ['nome' => 'Loja Publicada']));
+    $up = $pdo->prepare("UPDATE esteira SET dia = 'segunda', coluna = ?, link = 'https://drive/x', semana = '2026-11-02' WHERE id = ?");
+    $up->execute(['em_producao', $parado]);
+    $up->execute(['publicado', $feito]);
+    $r = apiget($app, $admin, '/api/esteira/social');
+    eq(200, $r['status']);
+    eq('2026-11-09', $r['semana'] ?? null, 'segunda desta semana');
+    eq([['cliente_nome' => 'Loja Parada', 'dia' => 'segunda', 'etapa_nome' => 'Em produção', 'esteira_id' => $parado]], $r['passada'] ?? null, 'só o post parado');
+});

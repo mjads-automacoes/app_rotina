@@ -166,6 +166,27 @@ final class Esteira
             'link' => (string) $h['link'], 'legenda' => (string) $h['legenda'], 'arte_id' => $h['arte_id'] === null ? null : (int) $h['arte_id'], 'arte_v' => $h['arte_v'] === null ? null : (string) $h['arte_v'], 'entregue_em' => $h['entregue_em']], $st->fetchAll());
     }
 
+    /** Posts da semana passada que ficaram no historico sem publicar (fora "Publicado" e "Cancelado"). Mesma visibilidade dos cartoes. */
+    public function pendentesDaSemanaPassada(array $actor, DateTimeImmutable $agora): array
+    {
+        $passada = (new DateTimeImmutable(self::semanaDe($agora)))->modify('-7 days')->format('Y-m-d');
+        $sql = "SELECT e.id, e.dia, h.etapa, c.nome AS cliente_nome FROM esteira_historico h JOIN esteira e ON e.id = h.esteira_id JOIN clientes c ON c.id = e.cliente_id
+            WHERE e.tipo = 'social' AND c.status != 'desligado' AND h.semana = ? AND h.etapa NOT IN ('publicado', 'cancelado')";
+        $args = [$passada];
+
+        if ($actor['papel'] !== 'admin' && !in_array('clientes', Auth::abasDe($actor), true)) {
+            $sql .= ' AND e.responsavel_id = ?';
+            $args[] = (int) $actor['id'];
+        }
+
+        $st = $this->pdo->prepare($sql . ' ORDER BY c.nome COLLATE NOCASE');
+        $st->execute($args);
+        $nomes = array_column($this->colunas('social'), 'nome', 'id');
+
+        return array_map(static fn (array $h): array => ['cliente_nome' => $h['cliente_nome'], 'dia' => (string) $h['dia'],
+            'etapa_nome' => (string) ($nomes[$h['etapa']] ?? $h['etapa']), 'esteira_id' => (int) $h['id']], $st->fetchAll());
+    }
+
     public function obter(int $id): ?array
     {
         $st = $this->pdo->prepare('SELECT * FROM esteira WHERE id = ?');

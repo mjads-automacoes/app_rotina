@@ -2238,3 +2238,34 @@ html:has(#rotina)::-webkit-scrollbar, body:has(#rotina)::-webkit-scrollbar, #rot
 .sites-acoes { display: flex; flex-wrap: wrap; gap: 6px; }
 .sites-linha summary { cursor: pointer; font-size: 0.8rem; color: var(--muted); }
 .sites-linha ol { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 0.8rem; }
+/* Esteira social (10/12/2026): miniatura da arte, selos por grupo, faixa da semana e historico na gaveta */
+.esteira-mini { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 10px; background: var(--panel-2); }
+.esteira-mini.is-vazia, .esteira-arte.is-vazia, .esteira-semana-mini.is-vazia { display: grid; place-items: center; color: var(--muted); font-size: 0.8rem; font-weight: 600; border: 1px dashed var(--borda-forte); background: var(--panel-2); }
+.esteira-mini.is-vazia { aspect-ratio: auto; height: 64px; }
+.esteira-selo { --g: var(--muted); }
+.esteira-selo.is-fazer { --g: #b6b6ff; } .esteira-selo.is-produzindo { --g: #edadc8; } .esteira-selo.is-aguardando { --g: #aec0f5; }
+.esteira-selo.is-ajuste { --g: #92ceac; } .esteira-selo.is-cancelado { --g: #6647f0; }
+.esteira-selo.is-falta, .esteira-selo.is-atrasado { --g: var(--vermelho); } .esteira-selo.is-pronto { --g: var(--verde); } .esteira-selo.is-parado { --g: var(--amarelo); }
+.esteira-selo:is(.is-fazer, .is-produzindo, .is-falta, .is-aguardando, .is-ajuste, .is-pronto, .is-cancelado, .is-atrasado, .is-parado) { background: color-mix(in srgb, var(--g) 24%, transparent); color: color-mix(in srgb, var(--g) 65%, var(--texto)); }
+.esteira-falta { overflow: hidden; color: color-mix(in srgb, var(--vermelho) 75%, var(--texto)); font-size: 0.78rem; white-space: nowrap; text-overflow: ellipsis; }
+.esteira-faixa { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.esteira-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.esteira-chip { --g: var(--muted); padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--g) 20%, transparent); color: color-mix(in srgb, var(--g) 60%, var(--texto)); font-size: 0.78rem; white-space: nowrap; }
+.esteira-chip.is-fazer { --g: #b6b6ff; } .esteira-chip.is-produzindo { --g: #edadc8; } .esteira-chip.is-aguardando { --g: #aec0f5; }
+.esteira-chip.is-ajuste { --g: #92ceac; } .esteira-chip.is-cancelado { --g: #6647f0; }
+.esteira-chip.is-falta, .esteira-chip.is-atrasado { --g: var(--vermelho); } .esteira-chip.is-pronto { --g: var(--verde); }
+.esteira-chip.is-zero { opacity: 0.4; }
+.esteira-passada { padding: 8px 12px; border-left: 3px solid var(--amarelo); border-radius: 10px; background: color-mix(in srgb, var(--amarelo) 10%, var(--panel)); font-size: 0.88rem; }
+.esteira-passada summary { cursor: pointer; font-weight: 700; }
+.esteira-passada ul { display: grid; gap: 4px; margin: 8px 0 0; padding-left: 18px; }
+.esteira-arte-link { display: block; justify-self: center; width: min(100%, 320px); }
+.esteira-arte { display: block; width: min(100%, 320px); aspect-ratio: 4 / 5; object-fit: cover; border-radius: 12px; justify-self: center; background: var(--panel-2); }
+.esteira-arte-link .esteira-arte { width: 100%; }
+.esteira-legenda { display: grid; gap: 6px; }
+.esteira-legenda p { margin: 0; }
+.esteira-legenda-texto { padding: 10px 12px; border-radius: 10px; background: var(--panel-2); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9rem; }
+.esteira-historico h3 { margin: 0 0 8px; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.esteira-semanas { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.esteira-semanas li { display: grid; grid-template-columns: 48px 1fr auto; align-items: center; gap: 10px; font-size: 0.88rem; }
+.esteira-semanas li.muted { display: block; }
+.esteira-semana-mini { display: block; width: 48px; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 6px; background: var(--panel-2); }

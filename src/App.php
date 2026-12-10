@@ -1164,7 +1164,14 @@ final class App
             if ($get && $id === 0 && $acao === '') {
                 $resp = isset($r->query['responsavel']) && (int) $r->query['responsavel'] > 0 ? (int) $r->query['responsavel'] : null;
 
-                return $ok(['cartoes' => $n->esteira->cartoes($u, $tipo, $resp), 'colunas' => $n->esteira->colunas($tipo), 'pessoas' => array_map(static fn (array $x): array => ['id' => (int) $x['id'], 'nome' => $x['nome']], $n->esteira->pessoas($tipo))]);
+                $lista = ['cartoes' => $n->esteira->cartoes($u, $tipo, $resp), 'colunas' => $n->esteira->colunas($tipo), 'pessoas' => array_map(static fn (array $x): array => ['id' => (int) $x['id'], 'nome' => $x['nome']], $n->esteira->pessoas($tipo))];
+
+                // Social (10/12/2026): a segunda desta semana e os posts da semana passada que nao foram publicados
+                if ($tipo === 'social') {
+                    $lista += ['semana' => Esteira::semanaDe($this->agora()), 'passada' => $n->esteira->pendentesDaSemanaPassada($u, $this->agora())];
+                }
+
+                return $ok($lista);
             }
 
             if ($post) {
