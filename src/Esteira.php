@@ -554,11 +554,30 @@ final class Esteira
 
     public const ETAPAS_DO_ESCRITORIO = ['com_cliente', 'ajuste', 'agendado', 'publicado', 'cancelado'];
 
-    /** O escritorio (ClickUp/VPS) espelha no cartao o que aconteceu fora da Rotina. Semana antiga (ja arquivada) atualiza so o historico. */
+    /** Ordem das etapas entregues: o espelho do escritorio so anda para frente (mesma etapa = nada muda); publicado e cancelado sao finais. */
+    private const RANK_ETAPA = ['aprovacao' => 0, 'com_cliente' => 1, 'ajuste' => 1, 'agendado' => 2, 'publicado' => 3, 'cancelado' => 3];
+
+    private static function avanca(string $de, string $para): bool
+    {
+        if ($de === $para || in_array($de, ['publicado', 'cancelado'], true)) {
+            return false;
+        }
+
+        return self::RANK_ETAPA[$para] >= (self::RANK_ETAPA[$de] ?? 0);
+    }
+
+    /**
+     * O escritorio (ClickUp/VPS) espelha no cartao o que aconteceu fora da Rotina. Semana antiga (ja arquivada) atualiza so o historico.
+     * So anda para frente (mudou = false quando a etapa pedida e anterior a atual ou o post ja esta publicado/cancelado).
+     */
     public function etapaDoEscritorio(int $id, string $semana, string $etapa): array
     {
         if (!in_array($etapa, self::ETAPAS_DO_ESCRITORIO, true)) {
             throw new InvalidArgumentException('Etapa inválida.');
+        }
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $semana) !== 1) {
+            throw new InvalidArgumentException('Semana inválida (AAAA-MM-DD).');
         }
 
         $e = $this->obter($id);
@@ -575,21 +594,32 @@ final class Esteira
                 throw new InvalidArgumentException('Esse post ainda não foi entregue.');
             }
 
+            if (!self::avanca((string) $e['coluna'], $etapa)) {
+                return ['ok' => true, 'id' => $id, 'semana' => $semana, 'etapa' => $nome, 'onde' => 'cartao', 'mudou' => false];
+            }
+
             $publicado = $etapa === 'publicado' ? 1 : 0;
             $this->pdo->prepare('UPDATE esteira SET coluna = ?, rebranding = CASE WHEN ? THEN 0 ELSE rebranding END, aprovado_em = CASE WHEN ? THEN ? ELSE aprovado_em END,
                 etapa_em = ?, atualizado_em = ? WHERE id = ?')->execute([$etapa, $publicado, $publicado, $agora, $agora, $agora, $id]);
 
-            return ['ok' => true, 'id' => $id, 'semana' => (string) $semana, 'etapa' => $nome, 'onde' => 'cartao'];
+            return ['ok' => true, 'id' => $id, 'semana' => $semana, 'etapa' => $nome, 'onde' => 'cartao', 'mudou' => true];
         }
 
-        $st = $this->pdo->prepare('UPDATE esteira_historico SET etapa = ? WHERE esteira_id = ? AND semana = ?');
-        $st->execute([$etapa, $id, $semana]);
+        $st = $this->pdo->prepare('SELECT etapa FROM esteira_historico WHERE esteira_id = ? AND semana = ?');
+        $st->execute([$id, $semana]);
+        $antes = $st->fetchColumn();
 
-        if ($st->rowCount() === 0) {
+        if ($antes === false) {
             throw new InvalidArgumentException('Post dessa semana não encontrado.');
         }
 
-        return ['ok' => true, 'id' => $id, 'semana' => $semana, 'etapa' => $nome, 'onde' => 'historico'];
+        if (!self::avanca((string) $antes, $etapa)) {
+            return ['ok' => true, 'id' => $id, 'semana' => $semana, 'etapa' => $nome, 'onde' => 'historico', 'mudou' => false];
+        }
+
+        $this->pdo->prepare('UPDATE esteira_historico SET etapa = ? WHERE esteira_id = ? AND semana = ?')->execute([$etapa, $id, $semana]);
+
+        return ['ok' => true, 'id' => $id, 'semana' => $semana, 'etapa' => $nome, 'onde' => 'historico', 'mudou' => true];
     }
 
     /** Segunda-feira (AAAA-MM-DD) da semana ISO de $d. */
@@ -613,16 +643,29 @@ final class Esteira
 
         $primeira = $this->colunas('social')[0]['id'];
         $semana = self::semanaDe($agora);
+        $sql = "FROM esteira e JOIN clientes c ON c.id = e.cliente_id WHERE e.tipo = 'social' AND c.status != 'desligado' AND e.dia != '' AND (e.semana IS NULL OR e.semana < ?)";
+        $pre = $this->pdo->prepare("SELECT 1 $sql LIMIT 1");
+        $pre->execute([$semana]);
+
+        // roda a cada requisicao: sem cartao de semana antiga, nem abre transacao
+        if ($pre->fetchColumn() === false) {
+            return 0;
+        }
+
         $iso = $agora->format(DATE_ATOM);
         $arquivados = 0;
+        $mudou = 0;
         $this->pdo->beginTransaction();
 
         try {
-            $st = $this->pdo->query("SELECT e.* FROM esteira e JOIN clientes c ON c.id = e.cliente_id WHERE e.tipo = 'social' AND c.status != 'desligado' AND e.dia != ''");
+            $st = $this->pdo->prepare("SELECT e.* $sql");
+            $st->execute([$semana]);
             $hist = $this->pdo->prepare('INSERT OR IGNORE INTO esteira_historico (esteira_id, semana, etapa, link, legenda, entregue_em, arquivado_em, arte_id)
                 VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT id FROM esteira_artes WHERE esteira_id = ? AND semana = ?))');
             $zera = $this->pdo->prepare("UPDATE esteira SET coluna = ?, link = '', observacao = '', entregue_em = NULL, semana = ?, etapa_em = ?, atualizado_em = ? WHERE id = ? AND (semana IS NULL OR semana < ?)");
             $soSemana = $this->pdo->prepare('UPDATE esteira SET semana = ? WHERE id = ?');
+            // cartao parado na primeira coluna de uma semana antiga: a observacao era daquela semana
+            $soSemanaLimpa = $this->pdo->prepare("UPDATE esteira SET semana = ?, observacao = '' WHERE id = ?");
 
             foreach ($st->fetchAll() as $e) {
                 $idx = array_search($e['dia'], Rotina::DIAS, true);
@@ -632,7 +675,8 @@ final class Esteira
                 }
 
                 if ((string) $e['link'] === '' && $e['coluna'] === $primeira) {
-                    $soSemana->execute([$semana, $e['id']]);
+                    ($e['semana'] !== null ? $soSemanaLimpa : $soSemana)->execute([$semana, $e['id']]);
+                    $mudou++;
                     continue;
                 }
 
@@ -641,6 +685,7 @@ final class Esteira
                 // cartao antigo sem semana cujo post e desta semana: so ganha a semana, nao arquiva
                 if ($antiga >= $semana) {
                     $soSemana->execute([$semana, $e['id']]);
+                    $mudou++;
                     continue;
                 }
 
@@ -649,7 +694,10 @@ final class Esteira
                 $arquivados += $zera->rowCount();
             }
 
-            $this->pdo->prepare('DELETE FROM esteira_artes WHERE semana < ?')->execute([$agora->setISODate((int) $agora->format('o'), (int) $agora->format('W'), 1)->modify('-84 days')->format('Y-m-d')]);
+            if ($arquivados + $mudou > 0) {
+                $this->pdo->prepare('DELETE FROM esteira_artes WHERE semana < ?')->execute([(new DateTimeImmutable($semana))->modify('-84 days')->format('Y-m-d')]);
+            }
+
             $this->pdo->commit();
         } catch (Throwable $ex) {
             $this->pdo->rollBack();

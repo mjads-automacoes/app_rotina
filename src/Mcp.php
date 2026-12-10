@@ -495,7 +495,11 @@ final class Mcp
                     return ['ok' => true, 'pedido' => $p['codigo'], 'status' => $p['status'], 'cliente' => $p['cliente_nome'], 'cliente_vinculado' => $p['cliente_id'] !== null];
                 })(),
                 'listar_posts_do_dia' => $this->soSocial($agente, function () use ($args): array {
-                    $this->esteira?->novoCiclo(new DateTimeImmutable('now', new DateTimeZone('America/Sao_Paulo')));
+                    try {
+                        $this->esteira?->novoCiclo(new DateTimeImmutable('now', new DateTimeZone('America/Sao_Paulo')));
+                    } catch (Throwable $e) {
+                        error_log('[rotina] mcp: virada da esteira falhou: ' . $e->getMessage()); // a lista sai mesmo assim
+                    }
 
                     return ['dia' => (string) ($args['dia'] ?? $this->diaDeHoje()), 'posts' => $this->esteira?->paraAgente((string) ($args['dia'] ?? $this->diaDeHoje())) ?? []];
                 }),
