@@ -8,7 +8,7 @@ declare(strict_types=1);
  */
 final class PesquisasSocial
 {
-    private const PLANOS_SOCIAL = ['trafego_social', 'trafego_social_lp', 'trafego_social_crm', 'trafego_video_social'];
+    private const PLANOS_SOCIAL = ['trafego_social', 'trafego_social_lp', 'trafego_social_crm', 'trafego_video_social', 'completo', 'completo_video'];
     private const SITUACOES = ['ativo', 'alerta'];
     private const MAX_TEXTO = 1000;
     private const MAX_RESUMO = 500;

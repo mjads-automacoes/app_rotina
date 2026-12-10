@@ -28,6 +28,14 @@ function pesquisa_uma(): array
     return [$n, $ids, $g[0]['token'], $g[0]['id']];
 }
 
+t('pesquisa: planos completo e completo_video também têm social e recebem pesquisa', function (): void {
+    [$n, $admin] = nucleo_teste();
+    $c1 = $n->clientes->criar($admin, ['nome' => 'E Completo', 'entregaveis' => 'completo', 'status' => 'ativo']);
+    $c2 = $n->clientes->criar($admin, ['nome' => 'F Completo vídeo', 'entregaveis' => 'completo_video', 'status' => 'ativo']);
+    $a = $n->pesquisas->gerarDoMes('2026-12');
+    eq([$c1, $c2], array_column($a, 'cliente_id'));
+});
+
 t('pesquisa: gerarDoMes cria uma por cliente ativo com social e repete sem duplicar', function (): void {
     [$n, $admin] = nucleo_teste();
     $ids = pesquisa_clientes($n, $admin);
