@@ -722,5 +722,72 @@
     if (img && img.classList && img.classList.contains("midia-mini")) img.classList.add("is-sem-acesso");
   }, true);
 
+  // Janela de visualização: clicar numa miniatura [data-midia-src] mostra a imagem ou toca o vídeo na própria Rotina
+  function abrirMidia(b) {
+    var tipo = b.getAttribute("data-midia-tipo"), src = b.getAttribute("data-midia-src") || "";
+    if (!/^https:\/\/drive\.google\.com\//.test(src)) return;
+    var volta = document.activeElement;
+    var fundo = document.createElement("div");
+    fundo.className = "midia-janela";
+    fundo.setAttribute("role", "dialog");
+    fundo.setAttribute("aria-modal", "true");
+    fundo.setAttribute("aria-label", b.getAttribute("data-midia-nome") || "Arquivo");
+    var caixa = document.createElement("div");
+    caixa.className = "midia-janela-caixa";
+    var topo = document.createElement("div");
+    topo.className = "midia-janela-topo";
+    var nome = document.createElement("span");
+    nome.className = "midia-janela-nome";
+    nome.textContent = b.getAttribute("data-midia-nome") || "";
+    var baixar = document.createElement("a");
+    baixar.className = "btn btn-mini btn-primario";
+    baixar.textContent = "Baixar";
+    baixar.target = "_blank";
+    baixar.rel = "noopener noreferrer";
+    baixar.href = b.getAttribute("data-midia-baixar") || src;
+    var fechar = document.createElement("button");
+    fechar.type = "button";
+    fechar.className = "midia-janela-fechar";
+    fechar.setAttribute("aria-label", "Fechar");
+    fechar.textContent = "✕";
+    topo.append(nome, baixar, fechar);
+    var corpo;
+    if (tipo === "video") {
+      corpo = document.createElement("iframe");
+      corpo.allow = "autoplay; fullscreen";
+      corpo.setAttribute("allowfullscreen", "");
+      corpo.title = nome.textContent;
+      // formato do vídeo pela miniatura (deitado 16:9 ou em pé 9:16); sem miniatura, fica em pé
+      var mini = b.querySelector("img");
+      var r = mini && mini.naturalWidth && mini.naturalHeight ? mini.naturalWidth / mini.naturalHeight : 9 / 16;
+      corpo.style.setProperty("aspect-ratio", String(r));
+      corpo.style.setProperty("width", "min(" + (r > 1 ? 960 : 420) + "px, calc((100vh - 110px) * " + r.toFixed(4) + "), 100%)");
+    } else {
+      corpo = document.createElement("img");
+      corpo.alt = nome.textContent;
+    }
+    corpo.referrerPolicy = "no-referrer";
+    corpo.src = src;
+    caixa.append(topo, corpo);
+    fundo.append(caixa);
+    function sair() {
+      fundo.remove();
+      document.removeEventListener("keydown", tecla);
+      if (volta && volta.focus) volta.focus();
+    }
+    function tecla(e) { if (e.key === "Escape") sair(); }
+    fundo.addEventListener("click", function (e) { if (e.target === fundo) sair(); });
+    fechar.addEventListener("click", sair);
+    document.addEventListener("keydown", tecla);
+    document.body.append(fundo);
+    fechar.focus();
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-midia-src]");
+    if (!b) return;
+    e.preventDefault();
+    abrirMidia(b);
+  });
+
   window.Rotina = { el, toast, chamar, dataBR, iniciais, confirmar, selecao, carregando };
 })();

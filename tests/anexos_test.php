@@ -68,7 +68,7 @@ t('anexos: o cartão mostra a miniatura e o pedido mostra o player e o Baixar; a
     ]], 'Agente Criativos');
     $ver = static fn (string $c, array $q = []) => $app->handle(new Request('GET', $c, $q, [], [], '10.0.0.1', $s['ana']));
     $quadro = $ver('/agentes', ['setor' => 'criativos']);
-    ok(str_contains($quadro->body, 'class="org-midia is-video"') && str_contains($quadro->body, 'https://drive.google.com/thumbnail?id=BBBBBBBBBBBB2&amp;sz=w480'), 'miniatura no cartão');
+    ok(str_contains($quadro->body, 'data-midia-src="https://drive.google.com/file/d/BBBBBBBBBBBB2/preview"') && str_contains($quadro->body, 'class="org-midia is-video"') && str_contains($quadro->body, 'https://drive.google.com/thumbnail?id=BBBBBBBBBBBB2&amp;sz=w480'), 'miniatura no cartão');
     $csp = (string) ($quadro->headers['Content-Security-Policy'] ?? '');
     ok(str_contains($csp, "frame-src 'self' https://drive.google.com") && str_contains($csp, 'img-src \'self\' data: https://drive.google.com'), $csp);
     $pag = $ver('/agentes/' . $id)->body;

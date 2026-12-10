@@ -84,7 +84,7 @@ $rotuloEvento = ['criado' => 'Pedido enviado', 'status' => 'Status', 'pergunta' 
                       <?php if ($m['tipo'] === 'video'): ?>
                         <iframe class="midia-player" src="<?= e($m['player']) ?>" title="<?= e($m['nome']) ?>" loading="lazy" allow="autoplay; fullscreen" allowfullscreen referrerpolicy="no-referrer"></iframe>
                       <?php elseif ($m['tipo'] === 'imagem'): ?>
-                        <a href="<?= e($m['url']) ?>" target="_blank" rel="noopener noreferrer"><img class="midia-mini" src="<?= e($m['miniatura']) ?>" alt="<?= e($m['nome']) ?>" loading="lazy" referrerpolicy="no-referrer"></a>
+                        <button type="button" class="midia-abrir" <?= Pedidos::midiaAtributos($m) ?> title="Ver <?= e($m['nome']) ?>"><img class="midia-mini" src="<?= e($m['miniatura']) ?>" alt="<?= e($m['nome']) ?>" loading="lazy" referrerpolicy="no-referrer"></a>
                       <?php else: ?>
                         <a class="midia-arquivo" href="<?= e($m['url']) ?>" target="_blank" rel="noopener noreferrer">📄</a>
                       <?php endif; ?>

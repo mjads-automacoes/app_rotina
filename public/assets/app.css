@@ -2284,3 +2284,15 @@ html:has(#rotina)::-webkit-scrollbar, body:has(#rotina)::-webkit-scrollbar, #rot
 .midia-arquivo { display: grid; place-items: center; aspect-ratio: 4 / 5; font-size: 2rem; text-decoration: none; }
 .midia-item figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; }
 .midia-nome { flex: 1 1 100%; font-size: 0.78rem; color: var(--muted); overflow-wrap: anywhere; }
+/* Janela de visualização: clicar na miniatura abre a imagem ou toca o vídeo ali mesmo (pedido do dono 10/12/2026) */
+button.org-midia, .midia-abrir { padding: 0; cursor: zoom-in; font: inherit; color: inherit; }
+button.org-midia:hover, button.org-midia:focus-visible { border-color: var(--acento); outline: none; }
+.org-midia-mais { text-decoration: none; }
+.midia-abrir { display: block; width: 100%; border: 0; background: none; }
+.midia-janela { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: rgba(0, 0, 0, 0.82); }
+.midia-janela-caixa { display: flex; flex-direction: column; gap: 10px; max-width: min(960px, 100%); max-height: 100%; }
+.midia-janela-topo { display: flex; align-items: center; gap: 8px; color: #fff; }
+.midia-janela-topo .midia-janela-nome { flex: 1; font-size: 0.86rem; overflow-wrap: anywhere; }
+.midia-janela-fechar { background: none; border: 0; color: #fff; font-size: 1.4rem; line-height: 1; cursor: pointer; padding: 4px 8px; }
+.midia-janela img { max-width: 100%; max-height: calc(100vh - 110px); object-fit: contain; border-radius: 8px; display: block; margin: 0 auto; }
+.midia-janela iframe { width: min(420px, calc((100vh - 110px) * 9 / 16), 100%); aspect-ratio: 9 / 16; border: 0; border-radius: 8px; background: #000; display: block; margin: 0 auto; }

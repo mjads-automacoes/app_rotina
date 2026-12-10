@@ -576,7 +576,17 @@ final class Pedidos
             'miniatura' => 'https://drive.google.com/thumbnail?id=' . $id . '&sz=w480',
             'player' => 'https://drive.google.com/file/d/' . $id . '/preview',
             'baixar' => 'https://drive.google.com/uc?export=download&id=' . $id,
+            'grande' => 'https://drive.google.com/thumbnail?id=' . $id . '&sz=w1600',
         ];
+    }
+
+    /** Atributos data-* (já escapados) que abrem a mídia na janela de visualização da Rotina (app.js). */
+    public static function midiaAtributos(array $m): string
+    {
+        $h = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        return 'data-midia-tipo="' . $h($m['tipo']) . '" data-midia-src="' . $h($m['tipo'] === 'video' ? $m['player'] : $m['grande'])
+            . '" data-midia-nome="' . $h($m['nome']) . '" data-midia-baixar="' . $h($m['baixar']) . '"';
     }
 
     /** Arquivos do Drive da entrega atual de cada pedido (a última entrega + o que foi anexado depois dela). */
