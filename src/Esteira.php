@@ -85,11 +85,85 @@ final class Esteira
         $st = $this->pdo->prepare($sql . ' ORDER BY c.nome COLLATE NOCASE');
         $st->execute($args);
 
-        return array_map(static fn (array $e): array => ['id' => (int) $e['id'], 'tipo' => $e['tipo'], 'cliente_id' => (int) $e['cliente_id'], 'cliente_nome' => $e['cliente_nome'],
+        $artes = $this->pdo->prepare('SELECT id FROM esteira_artes WHERE esteira_id = ? AND semana = ?');
+
+        return array_map(function (array $e) use ($artes): array {
+            $artes->execute([$e['id'], (string) $e['semana']]);
+            $arte = $artes->fetchColumn();
+
+            return ['arte_id' => $arte === false ? null : (int) $arte] + self::cartaoParaTela($e);
+        }, $st->fetchAll());
+    }
+
+    private static function cartaoParaTela(array $e): array
+    {
+        return ['id' => (int) $e['id'], 'tipo' => $e['tipo'], 'cliente_id' => (int) $e['cliente_id'], 'cliente_nome' => $e['cliente_nome'],
             'coluna' => $e['coluna'], 'responsavel_id' => $e['responsavel_id'] === null ? null : (int) $e['responsavel_id'], 'responsavel_nome' => $e['responsavel_nome'],
             'dia' => (string) $e['dia'], 'rebranding' => (int) $e['rebranding'] === 1, 'link' => (string) $e['link'], 'observacao' => (string) $e['observacao'],
             'proxima_data' => $e['proxima_data'], 'aprovado_em' => $e['aprovado_em'], 'atualizado_em' => $e['atualizado_em'],
-            'semana' => $e['semana'], 'etapa_em' => $e['etapa_em'], 'entregue_em' => $e['entregue_em']], $st->fetchAll());
+            'semana' => $e['semana'], 'etapa_em' => $e['etapa_em'], 'entregue_em' => $e['entregue_em']];
+    }
+
+    public const ARTE_MAX = 600000;
+
+    /** Guarda a arte do post (JPG, PNG ou WebP em base64) da semana; na mesma semana troca a imagem e mantem o id. */
+    public function salvarArte(int $esteiraId, string $semana, string $base64): int
+    {
+        $erro = new InvalidArgumentException('Arte inválida: mande JPG, PNG ou WebP de até 600 KB.');
+        $bin = base64_decode(trim($base64), true);
+
+        if ($bin === false || $bin === '' || strlen($bin) > self::ARTE_MAX) {
+            throw $erro;
+        }
+
+        $info = @getimagesizefromstring($bin);
+
+        if ($info === false || !in_array($info['mime'] ?? '', ['image/jpeg', 'image/png', 'image/webp'], true) || $this->obter($esteiraId) === null) {
+            throw $erro;
+        }
+
+        $st = $this->pdo->prepare('INSERT INTO esteira_artes (esteira_id, semana, mime, dados, criado_em) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(esteira_id, semana) DO UPDATE SET mime = excluded.mime, dados = excluded.dados, criado_em = excluded.criado_em');
+        $st->bindValue(1, $esteiraId, PDO::PARAM_INT);
+        $st->bindValue(2, $semana);
+        $st->bindValue(3, $info['mime']);
+        $st->bindValue(4, $bin, PDO::PARAM_LOB);
+        $st->bindValue(5, (new DateTimeImmutable('now'))->format(DATE_ATOM));
+        $st->execute();
+        $q = $this->pdo->prepare('SELECT id FROM esteira_artes WHERE esteira_id = ? AND semana = ?');
+        $q->execute([$esteiraId, $semana]);
+
+        return (int) $q->fetchColumn();
+    }
+
+    /** Arte para servir ao navegador, ou null se nao existe. Mesma visibilidade dos cartoes. */
+    public function arte(array $actor, int $arteId): ?array
+    {
+        $st = $this->pdo->prepare('SELECT esteira_id, mime, dados FROM esteira_artes WHERE id = ?');
+        $st->execute([$arteId]);
+        $a = $st->fetch();
+
+        if ($a === false) {
+            return null;
+        }
+
+        $this->podeMexer($actor, (int) $a['esteira_id']);
+
+        return ['mime' => (string) $a['mime'], 'dados' => is_resource($a['dados']) ? (string) stream_get_contents($a['dados']) : (string) $a['dados']];
+    }
+
+    /** Posts de semanas passadas do cartao, do mais novo para o mais velho. */
+    public function historico(array $actor, int $esteiraId, int $limite = 8): array
+    {
+        $this->podeMexer($actor, $esteiraId);
+        $nomes = array_column($this->colunas('social'), 'nome', 'id');
+        $st = $this->pdo->prepare('SELECT semana, etapa, link, legenda, arte_id, entregue_em FROM esteira_historico WHERE esteira_id = ? ORDER BY semana DESC LIMIT ?');
+        $st->bindValue(1, $esteiraId, PDO::PARAM_INT);
+        $st->bindValue(2, max(1, $limite), PDO::PARAM_INT);
+        $st->execute();
+
+        return array_map(static fn (array $h): array => ['semana' => $h['semana'], 'etapa' => $h['etapa'], 'etapa_nome' => (string) ($nomes[$h['etapa']] ?? $h['etapa']),
+            'link' => (string) $h['link'], 'legenda' => (string) $h['legenda'], 'arte_id' => $h['arte_id'] === null ? null : (int) $h['arte_id'], 'entregue_em' => $h['entregue_em']], $st->fetchAll());
     }
 
     public function obter(int $id): ?array
@@ -469,7 +543,8 @@ final class Esteira
 
         try {
             $st = $this->pdo->query("SELECT e.* FROM esteira e JOIN clientes c ON c.id = e.cliente_id WHERE e.tipo = 'social' AND c.status != 'desligado' AND e.dia != ''");
-            $hist = $this->pdo->prepare('INSERT OR IGNORE INTO esteira_historico (esteira_id, semana, etapa, link, legenda, entregue_em, arquivado_em) VALUES (?, ?, ?, ?, ?, ?, ?)');
+            $hist = $this->pdo->prepare('INSERT OR IGNORE INTO esteira_historico (esteira_id, semana, etapa, link, legenda, entregue_em, arquivado_em, arte_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT id FROM esteira_artes WHERE esteira_id = ? AND semana = ?))');
             $zera = $this->pdo->prepare("UPDATE esteira SET coluna = ?, link = '', observacao = '', entregue_em = NULL, semana = ?, etapa_em = ?, atualizado_em = ? WHERE id = ? AND (semana IS NULL OR semana < ?)");
             $soSemana = $this->pdo->prepare('UPDATE esteira SET semana = ? WHERE id = ?');
 
@@ -493,11 +568,12 @@ final class Esteira
                     continue;
                 }
 
-                $hist->execute([$e['id'], $antiga, $e['coluna'], $e['link'], $e['observacao'], $e['entregue_em'], $iso]);
+                $hist->execute([$e['id'], $antiga, $e['coluna'], $e['link'], $e['observacao'], $e['entregue_em'], $iso, $e['id'], $antiga]);
                 $zera->execute([$primeira, $semana, $iso, $iso, $e['id'], $semana]);
                 $arquivados += $zera->rowCount();
             }
 
+            $this->pdo->prepare('DELETE FROM esteira_artes WHERE semana < ?')->execute([$agora->setISODate((int) $agora->format('o'), (int) $agora->format('W'), 1)->modify('-84 days')->format('Y-m-d')]);
             $this->pdo->commit();
         } catch (Throwable $ex) {
             $this->pdo->rollBack();

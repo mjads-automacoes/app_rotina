@@ -1145,6 +1145,17 @@ final class App
             return $ok(['colunas' => $n->esteira->salvarColunas($u, 'video', (array) ($p['colunas'] ?? []))]);
         }
 
+        if ($get && preg_match('#^/api/esteira/social/arte/(\d+)$#', $caminho, $m)) {
+            $arte = $n->esteira->arte($u, (int) $m[1]);
+
+            return $arte === null ? Response::json(['ok' => false, 'message' => 'Arte não encontrada.'], 404)
+                : new Response(200, ['Content-Type' => $arte['mime'], 'Cache-Control' => 'private, max-age=86400', 'X-Content-Type-Options' => 'nosniff'], $arte['dados']);
+        }
+
+        if ($get && preg_match('#^/api/esteira/social/(\d+)/historico$#', $caminho, $m)) {
+            return $ok(['historico' => $n->esteira->historico($u, (int) $m[1])]);
+        }
+
         if (preg_match('#^/api/esteira/(social|video)(?:/(\d+)(?:/(mover|excluir))?|/(puxar|adicionar))?$#', $caminho, $m)) {
             $tipo = $m[1];
             $id = (int) ($m[2] ?? 0);

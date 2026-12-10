@@ -243,6 +243,15 @@ final class Db
                 $pdo->exec("ALTER TABLE esteira ADD COLUMN $c $tipo");
             }
         }
+        $pdo->exec('CREATE TABLE IF NOT EXISTS esteira_artes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            esteira_id INTEGER NOT NULL REFERENCES esteira(id) ON DELETE CASCADE,
+            semana TEXT NOT NULL,
+            mime TEXT NOT NULL,
+            dados BLOB NOT NULL,
+            criado_em TEXT NOT NULL,
+            UNIQUE(esteira_id, semana)
+        )');
         $pdo->exec('CREATE TABLE IF NOT EXISTS esteira_historico (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             esteira_id INTEGER NOT NULL REFERENCES esteira(id) ON DELETE CASCADE,
@@ -252,6 +261,7 @@ final class Db
             legenda TEXT NOT NULL DEFAULT \'\',
             entregue_em TEXT,
             arquivado_em TEXT NOT NULL,
+            arte_id INTEGER REFERENCES esteira_artes(id) ON DELETE SET NULL,
             UNIQUE(esteira_id, semana)
         )');
         $pdo->exec('UPDATE esteira SET etapa_em = atualizado_em WHERE etapa_em IS NULL');

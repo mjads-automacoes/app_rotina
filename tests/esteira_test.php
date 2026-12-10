@@ -218,3 +218,51 @@ t('esteira social: post da semana atual sem semana (link posto à mão) não é 
     eq(1, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00')), 'entregue na semana passada: arquiva');
     eq('2026-11-30', $n->pdo->query('SELECT semana FROM esteira_historico')->fetchColumn());
 });
+
+const PNG_1X1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+t('esteira social: arte salva, substitui na mesma semana e vai para o histórico na virada', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Arte');
+    $a1 = $n->esteira->salvarArte($id, '2026-11-30', PNG_1X1);
+    eq($a1, $n->esteira->salvarArte($id, '2026-11-30', PNG_1X1), 'mesma semana mantém o id');
+    eq(1, (int) $n->pdo->query('SELECT COUNT(*) FROM esteira_artes')->fetchColumn());
+    lanca(fn () => $n->esteira->salvarArte($id, '2026-11-30', base64_encode('não é imagem')), 'Arte inválida');
+    lanca(fn () => $n->esteira->salvarArte($id, '2026-11-30', '@@@não-base64@@@'), 'Arte inválida');
+    lanca(fn () => $n->esteira->salvarArte($id, '2026-11-30', base64_encode(str_repeat('x', Esteira::ARTE_MAX + 1))), 'Arte inválida');
+    eq('image/png', $n->esteira->arte($admin, $a1)['mime']);
+    eq(base64_decode(PNG_1X1), $n->esteira->arte($admin, $a1)['dados']);
+    eq($a1, $n->esteira->cartoes($admin, 'social')[0]['arte_id'] ?? null, 'cartão da semana 2026-11-30 aponta a arte');
+    $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00'));
+    $h = $n->esteira->historico($admin, $id);
+    eq(1, count($h));
+    eq([$a1, '2026-11-30', 'aprovacao', 'https://drive.google.com/a', 'Legenda X'], [$h[0]['arte_id'], $h[0]['semana'], $h[0]['etapa'], $h[0]['link'], $h[0]['legenda']]);
+    ok($h[0]['etapa_nome'] !== '', 'nome da etapa');
+    eq(null, $n->esteira->cartoes($admin, 'social')[0]['arte_id'], 'cartão novo sem arte');
+});
+
+t('esteira social: artes com mais de 12 semanas são apagadas na virada', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Velha');
+    $velha = $n->esteira->salvarArte($id, '2026-08-31', PNG_1X1);
+    $recente = $n->esteira->salvarArte($id, '2026-09-21', PNG_1X1);
+    $n->pdo->prepare("INSERT INTO esteira_historico (esteira_id, semana, etapa, link, legenda, entregue_em, arquivado_em, arte_id) VALUES (?, '2026-08-31', 'entregue', '', '', NULL, '2026-09-03T06:00:00-03:00', ?)")->execute([$id, $velha]);
+    $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00'));
+    eq(null, $n->esteira->arte($admin, $velha), 'mais de 84 dias: apagada');
+    ok($n->esteira->arte($admin, $recente) !== null, 'dentro de 12 semanas: fica');
+    $h = array_column($n->esteira->historico($admin, $id), 'arte_id', 'semana');
+    eq(null, $h['2026-08-31'], 'histórico dela fica sem arte');
+});
+
+t('esteira social: arte e histórico só para quem vê o cartão', function (): void {
+    [$n, $admin, $ana, $beto] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Acesso');
+    $a = $n->esteira->salvarArte($id, '2026-11-30', PNG_1X1);
+    $n->pdo->exec('UPDATE usuarios SET abas = \'rotina\' WHERE id = ' . (int) $beto['id']);
+    $beto = $n->auth->buscar((int) $beto['id']);
+    lanca(fn () => $n->esteira->arte($beto, $a), 'outra pessoa');
+    lanca(fn () => $n->esteira->historico($beto, $id), 'outra pessoa');
+    $n->pdo->exec('UPDATE esteira SET responsavel_id = ' . (int) $beto['id'] . ' WHERE id = ' . $id);
+    ok($n->esteira->arte($beto, $a) !== null, 'responsável vê');
+    eq(null, $n->esteira->arte($admin, 999999));
+});

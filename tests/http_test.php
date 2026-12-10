@@ -674,3 +674,23 @@ t('pesquisa página: nenhuma tela mostra "Rotina" nem link para /login (o client
         ok(str_contains($r->body, '<title>MJ ADS</title>') && !str_contains($r->body, 'data-theme-toggle'), "{$nome}: título MJ ADS e sem botão de tema");
     }
 });
+
+t('esteira social: rota da arte devolve a imagem com o mime certo e 403/404', function (): void {
+    [$app, $pdo, $admin, $ana] = cenario_http();
+    $n = Nucleo::montar($pdo);
+    $adm = $n->auth->buscar((int) $pdo->query("SELECT id FROM usuarios WHERE email = 'admin@exemplo.com'")->fetchColumn());
+    $c = $n->clientes->criar($adm, ['nome' => 'Loja Rota Arte']);
+    $e = $n->esteira->adicionar('social', $c);
+    $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+    $a = $n->esteira->salvarArte($e, '2026-11-02', base64_encode($png));
+    $r = req($app, $admin, 'GET', '/api/esteira/social/arte/' . $a);
+    eq(200, $r->status);
+    eq('image/png', $r->headers['Content-Type'] ?? '');
+    eq('private, max-age=86400', $r->headers['Cache-Control'] ?? '');
+    eq('nosniff', $r->headers['X-Content-Type-Options'] ?? '');
+    eq($png, $r->body);
+    eq(404, req($app, $admin, 'GET', '/api/esteira/social/arte/999999')->status, 'inexistente');
+    eq(403, req($app, $ana, 'GET', '/api/esteira/social/arte/' . $a)->status, 'gestor sem a aba');
+    $h = json_decode(req($app, $admin, 'GET', '/api/esteira/social/' . $e . '/historico')->body, true);
+    eq([], $h['historico'] ?? null);
+});
