@@ -174,3 +174,15 @@ t('sites (MCP): escritório e dev_sites listam, movem, gravam dados e pendência
     ok($chamar('dev_sites', 'site_dados', ['id' => $id, 'rastreamento' => 'azul'])['isError'] ?? false, 'rastreamento inválido');
     eq('2026-12-16', $json($chamar('dev_sites', 'listar_sites', ['coluna' => 'falta_dado']))['sites'][0]['prazo']);
 });
+
+t('sites: escritório põe cliente novo de Confirmar na fila (com prazo); de Não fazer, nunca', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $c = sites_cliente($n, $ana, 'Novo Pelo WhatsApp');
+    $n->sites->sincronizar(new DateTimeImmutable('2026-12-10 09:00'));
+    $id = $n->sites->cartoes($admin)[0]['id'];
+    lanca(fn () => $n->sites->moverEscritorio($id, 'em_producao'), 'gestor');
+    $n->sites->moverEscritorio($id, 'na_fila', 'cliente novo (ficha em Novos com LP)', new DateTimeImmutable('2026-12-10 10:00'));
+    eq(['na_fila', '2026-12-17'], [$n->sites->obter($id)['coluna'], $n->sites->obter($id)['prazo']]);
+    $n->sites->acaoGestor($ana, $id, 'nao_fazer', 'cliente já tem site');
+    lanca(fn () => $n->sites->moverEscritorio($id, 'na_fila'), 'gestor');
+});

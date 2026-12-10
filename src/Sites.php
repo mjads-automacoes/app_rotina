@@ -193,7 +193,8 @@ final class Sites
         }
         $e = $this->exigir($id);
 
-        if (in_array($e['coluna'], ['confirmar', 'nao_fazer'], true)) {
+        // "Confirmar" -> "Na fila" vale para o escritório só no cliente novo (ficha em Novos com LP, vindo do WhatsApp); "Não fazer" é sempre do gestor
+        if ($e['coluna'] === 'nao_fazer' || ($e['coluna'] === 'confirmar' && $coluna !== 'na_fila')) {
             throw new InvalidArgumentException('Esse site está em "' . self::nomeColuna($e['coluna']) . '": quem decide é o gestor. Não mexa.');
         }
 
