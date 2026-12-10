@@ -24,7 +24,7 @@ final class Sites
         ['id' => 'nao_fazer', 'nome' => 'Não fazer', 'cor' => '#4b5260'],
     ];
     /** Colunas que o escritório pode pôr pela MCP (as outras são botões do gestor). */
-    public const DO_ESCRITORIO = ['na_fila', 'falta_dado', 'em_producao', 'previa', 'ajuste', 'publicado', 'entregue'];
+    public const DO_ESCRITORIO = ['na_fila', 'falta_dado', 'em_producao', 'previa', 'ajuste', 'entregue'];
     public const PRAZO_DIAS = 7;
     private const PAUSAM = ['falta_dado', 'com_cliente'];
     private const FINAIS = ['entregue', 'nao_fazer'];
@@ -188,6 +188,11 @@ final class Sites
 
     public function moverEscritorio(int $id, string $coluna, string $nota = '', ?DateTimeImmutable $agora = null): array
     {
+        return $this->tx($id, fn (): array => $this->moverEscritorioSemTx($id, $coluna, $nota, $agora));
+    }
+
+    private function moverEscritorioSemTx(int $id, string $coluna, string $nota = '', ?DateTimeImmutable $agora = null): array
+    {
         if (!in_array($coluna, self::DO_ESCRITORIO, true)) {
             throw new InvalidArgumentException('Essa coluna é do gestor (botão na tela). O escritório só move para: ' . implode(', ', self::DO_ESCRITORIO) . '.');
         }
@@ -197,6 +202,16 @@ final class Sites
         if ($e['coluna'] === 'nao_fazer' || ($e['coluna'] === 'confirmar' && $coluna !== 'na_fila')) {
             throw new InvalidArgumentException('Esse site está em "' . self::nomeColuna($e['coluna']) . '": quem decide é o gestor. Não mexa.');
         }
+        // revisão final (10/12/2026): Entregue é o fim; e só se entrega depois do Publiquei do gestor, com o rastreamento verde
+        if ($e['coluna'] === 'entregue') {
+            throw new InvalidArgumentException('Esse site já está em "Entregue": não volta pela MCP.');
+        }
+        if ($coluna === 'entregue' && $e['coluna'] !== 'publicado') {
+            throw new InvalidArgumentException('Só entrega depois que o gestor clicar Publiquei (coluna "Publicado · conferindo").');
+        }
+        if ($coluna === 'entregue' && ($e['extra']['rastreamento'] ?? '') !== 'verde') {
+            throw new InvalidArgumentException('Só entrega com o rastreamento verde (grave site_dados rastreamento=verde antes).');
+        }
 
         $this->mover($id, $coluna, $nota, 'Escritório', $agora ?? new DateTimeImmutable());
 
@@ -205,6 +220,11 @@ final class Sites
 
     /** Grava links e situação: prévia, zip, domínio, gtm, rastreamento (verde | amarelo | vermelho | ''). */
     public function dados(int $id, array $d, ?DateTimeImmutable $agora = null): array
+    {
+        return $this->tx($id, fn (): array => $this->dadosSemTx($id, $d, $agora));
+    }
+
+    private function dadosSemTx(int $id, array $d, ?DateTimeImmutable $agora = null): array
     {
         $e = $this->exigir($id);
         $x = $e['extra'];
@@ -237,6 +257,11 @@ final class Sites
     /** Troca a lista de pendências abertas. Item com o mesmo texto mantém o id, a data e a resposta já dada. */
     public function pendencias(int $id, array $lista, ?DateTimeImmutable $agora = null): array
     {
+        return $this->tx($id, fn (): array => $this->pendenciasSemTx($id, $lista, $agora));
+    }
+
+    private function pendenciasSemTx(int $id, array $lista, ?DateTimeImmutable $agora = null): array
+    {
         $agora ??= new DateTimeImmutable();
         $e = $this->exigir($id);
         $x = $e['extra'];
@@ -251,7 +276,13 @@ final class Sites
             }
             $texto = mb_substr($texto, 0, 500);
             $quem = trim((string) (is_array($p) ? ($p['quem'] ?? 'gestor') : 'gestor')) ?: 'gestor';
-            $novas[] = ($antigas[$texto] ?? ['id' => bin2hex(random_bytes(4)), 'texto' => $texto, 'desde' => $agora->format(DATE_ATOM), 'resposta' => '', 'respondido_em' => null]) + ['quem' => $quem];
+            $velha = $antigas[$texto] ?? null;
+
+            // revisão final (10/12/2026): "reabrir" = a resposta não resolveu; apaga a resposta e o gestor responde de novo
+            if ($velha !== null && is_array($p) && !empty($p['reabrir'])) {
+                $velha = ['resposta' => '', 'respondido_em' => null, 'desde' => $agora->format(DATE_ATOM)] + $velha;
+            }
+            $novas[] = ($velha ?? ['id' => bin2hex(random_bytes(4)), 'texto' => $texto, 'desde' => $agora->format(DATE_ATOM), 'resposta' => '', 'respondido_em' => null]) + ['quem' => $quem];
         }
         $x['pendencias'] = $novas;
         $this->salvar($id, $e['coluna'], $x, $agora);
@@ -277,6 +308,11 @@ final class Sites
 
     public function marcarTratado(int $id, string $item, ?DateTimeImmutable $agora = null): array
     {
+        return $this->tx($id, fn (): array => $this->marcarTratadoSemTx($id, $item, $agora));
+    }
+
+    private function marcarTratadoSemTx(int $id, string $item, ?DateTimeImmutable $agora = null): array
+    {
         $e = $this->exigir($id);
         $x = $e['extra'];
         $achou = false;
@@ -300,6 +336,11 @@ final class Sites
     // ---- gestor (tela)
 
     public function acaoGestor(array $actor, int $id, string $acao, string $texto = '', ?string $pendenciaId = null, ?DateTimeImmutable $agora = null): array
+    {
+        return $this->tx($id, fn (): array => $this->acaoGestorSemTx($actor, $id, $acao, $texto, $pendenciaId, $agora));
+    }
+
+    private function acaoGestorSemTx(array $actor, int $id, string $acao, string $texto = '', ?string $pendenciaId = null, ?DateTimeImmutable $agora = null): array
     {
         $agora ??= new DateTimeImmutable();
         $e = $this->obter($id);
@@ -374,8 +415,11 @@ final class Sites
         if (in_array($para, self::PAUSAM, true) && empty($pausadoDesde)) {
             $pausadoDesde = $agora->format(DATE_ATOM);
         }
-        if ($prazo === null && $para === 'na_fila') {
+        // cartão que volta de "Não fazer" recomeça: prazo novo de 7 dias, sem pausas antigas (revisão final, 10/12/2026)
+        if ($para === 'na_fila' && ($prazo === null || $de === 'nao_fazer')) {
             $prazo = $agora->modify('+' . self::PRAZO_DIAS . ' days')->format('Y-m-d');
+            $diasPausados = 0;
+            $pausadoDesde = null;
         }
 
         $x = $e['extra'];
@@ -443,17 +487,60 @@ final class Sites
         return $x + ['previa' => '', 'zip' => '', 'dominio' => '', 'gtm' => '', 'rastreamento' => '', 'pendencias' => [], 'acoes' => [], 'linha' => []];
     }
 
-    /** Guarda só as últimas 100 linhas do histórico e 100 ações. */
+    /** Guarda só as últimas 100 linhas do histórico e até 100 ações; ação ainda não tratada nunca é cortada. */
     private static function cortar(array $x): array
     {
         $x['linha'] = array_slice($x['linha'], -100);
-        $x['acoes'] = array_slice($x['acoes'], -100);
+        $sobra = count($x['acoes']) - 100;
+
+        foreach ($x['acoes'] as $i => $a) {
+            if ($sobra <= 0) {
+                break;
+            }
+            if (!empty($a['tratado'])) {
+                unset($x['acoes'][$i]);
+                $sobra--;
+            }
+        }
+        $x['acoes'] = array_values($x['acoes']);
 
         return $x;
     }
 
     private static function json(array $x): string
     {
-        return (string) json_encode($x, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        // texto com byte inválido vira \uFFFD em vez de apagar o cartão inteiro (revisão final, 10/12/2026)
+        $j = json_encode($x, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+
+        if ($j === false) {
+            throw new RuntimeException('Não consegui gravar o cartão do site (dados inválidos).');
+        }
+
+        return $j;
+    }
+
+    /**
+     * Uma escrita por vez no cartão (revisão final, 10/12/2026): pega a trava de escrita do SQLite antes de ler,
+     * para o clique do gestor e a rodada do escritório não apagarem a alteração um do outro.
+     */
+    private function tx(int $id, callable $f): array
+    {
+        if ($this->pdo->inTransaction()) {
+            return $f();
+        }
+        $this->pdo->beginTransaction();
+
+        try {
+            $this->pdo->prepare('UPDATE esteira SET id = id WHERE id = ?')->execute([$id]);
+            $r = $f();
+            $this->pdo->commit();
+
+            return $r;
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
     }
 }

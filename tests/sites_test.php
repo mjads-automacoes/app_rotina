@@ -74,6 +74,8 @@ t('sites: Falta dado e Com o cliente pausam o prazo; prazoSite pinta verde, amar
     eq(['amarelo', 2], [$p16['cor'], $p16['dias_restantes']]);
     eq('amarelo', $n->sites->prazoSite($e, new DateTimeImmutable('2026-12-18 20:00'))['cor'], 'no dia do prazo ainda é amarelo');
     eq(['vermelho', -1], [$n->sites->prazoSite($e, new DateTimeImmutable('2026-12-19 09:00'))['cor'], $n->sites->prazoSite($e, new DateTimeImmutable('2026-12-19 09:00'))['dias_restantes']]);
+    $n->pdo->exec("UPDATE esteira SET coluna = 'publicado' WHERE id = $id");
+    $n->sites->dados($id, ['rastreamento' => 'verde']);
     $n->sites->moverEscritorio($id, 'entregue', 'ok', new DateTimeImmutable('2026-12-19 09:00'));
     eq('', $n->sites->prazoSite($n->sites->obter($id), new DateTimeImmutable('2026-12-30 09:00'))['cor'], 'entregue não tem cor de prazo');
 });
@@ -185,4 +187,57 @@ t('sites: escritório põe cliente novo de Confirmar na fila (com prazo); de Nã
     eq(['na_fila', '2026-12-17'], [$n->sites->obter($id)['coluna'], $n->sites->obter($id)['prazo']]);
     $n->sites->acaoGestor($ana, $id, 'nao_fazer', 'cliente já tem site');
     lanca(fn () => $n->sites->moverEscritorio($id, 'na_fila'), 'gestor');
+});
+
+t('sites: revisão final — Fazer o site depois de Não fazer ganha prazo novo de 7 dias', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $c = sites_cliente($n, $ana, 'Volta Depois', 'Tráfego + LP', 'novo');
+    $n->onboarding->concluir($ana, $c, new DateTimeImmutable('2026-12-01 10:00'));
+    $id = $n->sites->cartoes($admin)[0]['id'];
+    $n->sites->acaoGestor($ana, $id, 'nao_fazer', 'depois', null, new DateTimeImmutable('2026-12-02 10:00'));
+    $n->sites->acaoGestor($ana, $id, 'fazer', '', null, new DateTimeImmutable('2027-01-10 10:00'));
+    $e = $n->sites->obter($id);
+    eq(['na_fila', '2027-01-17', 0], [$e['coluna'], $e['prazo'], (int) $e['dias_pausados']]);
+});
+
+t('sites: revisão final — pendência reaberta apaga a resposta para o gestor responder de novo', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $c = sites_cliente($n, $ana, 'Reabre', 'Tráfego + LP', 'novo');
+    $n->onboarding->concluir($ana, $c, new DateTimeImmutable('2026-12-09 10:00'));
+    $id = $n->sites->cartoes($admin)[0]['id'];
+    $n->sites->pendencias($id, [['texto' => 'Logo do cliente']], new DateTimeImmutable('2026-12-09 11:00'));
+    $pid = $n->sites->obter($id)['extra']['pendencias'][0]['id'];
+    $n->sites->acaoGestor($ana, $id, 'responder_pendencia', 'mando amanhã', $pid);
+    $n->sites->pendencias($id, [['texto' => 'Logo do cliente']], new DateTimeImmutable('2026-12-10 11:00'));
+    eq('mando amanhã', $n->sites->obter($id)['extra']['pendencias'][0]['resposta'], 'sem reabrir, mantém');
+    $n->sites->pendencias($id, [['texto' => 'Logo do cliente', 'reabrir' => true]], new DateTimeImmutable('2026-12-10 12:00'));
+    $p = $n->sites->obter($id)['extra']['pendencias'][0];
+    eq([$pid, '', null, '2026-12-10T12:00:00'], [$p['id'], $p['resposta'], $p['respondido_em'], substr((string) $p['desde'], 0, 19)]);
+});
+
+t('sites: revisão final — escritório não pula o gestor: sem Publicado, Entregue só de Publicado com verde, nada sai de Entregue', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $c = sites_cliente($n, $ana, 'Pula Etapa', 'Tráfego + LP', 'novo');
+    $n->onboarding->concluir($ana, $c, new DateTimeImmutable('2026-12-09 10:00'));
+    $id = $n->sites->cartoes($admin)[0]['id'];
+    $n->sites->moverEscritorio($id, 'previa');
+    lanca(fn () => $n->sites->moverEscritorio($id, 'publicado'), 'gestor');
+    lanca(fn () => $n->sites->moverEscritorio($id, 'entregue'), 'Publicado');
+    $n->sites->acaoGestor($ana, $id, 'aprovado');
+    $n->sites->acaoGestor($ana, $id, 'publiquei');
+    lanca(fn () => $n->sites->moverEscritorio($id, 'entregue'), 'verde');
+    $n->sites->dados($id, ['rastreamento' => 'verde']);
+    $n->sites->moverEscritorio($id, 'entregue');
+    lanca(fn () => $n->sites->moverEscritorio($id, 'ajuste'), 'Entregue');
+});
+
+t('sites: revisão final — texto com UTF-8 inválido não apaga os dados do cartão', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $c = sites_cliente($n, $ana, 'Bytes', 'Tráfego + LP', 'novo');
+    $n->onboarding->concluir($ana, $c, new DateTimeImmutable('2026-12-09 10:00'));
+    $id = $n->sites->cartoes($admin)[0]['id'];
+    $n->sites->dados($id, ['previa' => 'https://bytes.vercel.app']);
+    $n->sites->moverEscritorio($id, 'previa');
+    $n->sites->acaoGestor($ana, $id, 'pedir_ajuste', "troca a cor \xC3\x28");
+    eq('https://bytes.vercel.app', $n->sites->obter($id)['extra']['previa']);
 });
