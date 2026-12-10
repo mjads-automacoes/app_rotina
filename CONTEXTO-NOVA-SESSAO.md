@@ -554,3 +554,10 @@ O dono tem pendências no WhatsRedirect (outra pasta, outro repositório): um er
   - `efeito`: texto → "📈 …" (efeito de OTM medido).
   - Sugestões: `otm` → `dados.otm`; `criativo` → `dados.angulo` (vai para o recado do pedido); `verba` → `dados.plano: [{id, nome, de, para}]` (linha pequena "Conjunto A: R$ 30,00 → R$ 36,00/dia").
 - Testes: `tests/analise_test.php` (rotas: aba, 403, decidir, orçamento) e o bloco "Análise do dia" do `tests/browser_test.js` (o teste publica uma análise de hoje com `Analise::publicar` antes de subir o servidor).
+
+## 15. Pesquisa de satisfação do social · 10/12/2026
+
+- **Banco v40:** tabela `pesquisas_social` (uma por cliente de social por mês; `UNIQUE(cliente_id, mes)`, token de 32 hex). Classe `src/PesquisasSocial.php` (`$n->pesquisas`): `gerarDoMes`, `porToken`, `responder` (uma resposta só; nota < 10 exige texto; até 1000 caracteres), `pendentes`, `marcarTratada`. Entram clientes `ativo`/`alerta` dos planos com social (`trafego_social*`, `trafego_video_social`, `completo`, `completo_video`).
+- **Página pública** `/pesquisa/<token>` (antes do CSRF e do login): nota 0 a 10 + "O que falta para ser 10?", sem JS, sem marca "Rotina" nem link de login (views `pesquisa` e `pesquisa-erro`, CSS `public/assets/pesquisa.css`). Token inválido = 404 neutro. Cabeçalhos `noindex` e `no-referrer`.
+- **MCP** (só `social_media` e Escritório): `gerar_pesquisas_social {mes}` (devolve o link), `listar_respostas_pesquisa`, `marcar_pesquisa_tratada {id, resumo}`.
+- Quem usa: o escritório (`ferramentas/social/pesquisa-satisfacao.mjs`) manda o link ao grupo Social Media para o Pablo encaminhar; a resposta vira regra do cliente no agente de social. Plano: `Escritório de agente/docs/superpowers/plans/2026-12-09-pesquisa-satisfacao-social.md`.
