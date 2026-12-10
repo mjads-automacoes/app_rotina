@@ -266,3 +266,69 @@ t('esteira social: arte e histórico só para quem vê o cartão', function (): 
     ok($n->esteira->arte($beto, $a) !== null, 'responsável vê');
     eq(null, $n->esteira->arte($admin, 999999));
 });
+
+function mcp_social(Nucleo $n, string $agente, string $f, array $a = []): array
+{
+    return (fn (array $r): array => $r['structuredContent'] ?? $r)($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => $f, 'arguments' => $a]], $agente)['result']);
+}
+
+t('esteira social MCP: post_etapa leva o post da semana para agendado e publicado', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Etapa');
+    $r = mcp_social($n, 'social_media', 'post_etapa', ['id' => $id, 'semana' => '2026-11-30', 'etapa' => 'agendado']);
+    eq([true, 'cartao', '2026-11-30'], [$r['ok'], $r['onde'], $r['semana']]);
+    eq('agendado', $n->esteira->cartoes($admin, 'social')[0]['coluna']);
+    $n->pdo->exec("UPDATE esteira SET rebranding = 1 WHERE id = $id");
+    mcp_social($n, 'social_media', 'post_etapa', ['id' => $id, 'semana' => '2026-11-30', 'etapa' => 'publicado']);
+    $c = $n->esteira->cartoes($admin, 'social')[0];
+    eq(['publicado', false], [$c['coluna'], $c['rebranding']]);
+    ok($c['aprovado_em'] !== null && $c['etapa_em'] !== null, 'grava aprovado_em e etapa_em');
+});
+
+t('esteira social MCP: post_etapa recusa post não entregue, etapa inválida e agente sem permissão', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Etapa 2', false);
+    $n->esteira->agente($id, 'comecar');
+    $r = mcp_social($n, 'social_media', 'post_etapa', ['id' => $id, 'semana' => '2026-12-07', 'etapa' => 'a_produzir']);
+    ok(!empty($r['isError']) && str_contains(json_encode($r, JSON_UNESCAPED_UNICODE), 'Etapa inválida'), 'etapa inválida');
+    $r = mcp_social($n, 'social_media', 'post_etapa', ['id' => $id, 'semana' => '2026-12-07', 'etapa' => 'agendado']);
+    ok(!empty($r['isError']) && str_contains(json_encode($r, JSON_UNESCAPED_UNICODE), 'ainda não foi entregue'), 'em produção');
+    eq('em_producao', $n->esteira->cartoes($admin, 'social')[0]['coluna']);
+    $r = mcp_social($n, 'criativos', 'post_etapa', ['id' => $id, 'semana' => '2026-12-07', 'etapa' => 'agendado']);
+    ok(!empty($r['isError']) && str_contains(json_encode($r, JSON_UNESCAPED_UNICODE), 'Ferramenta só do agente de Social Media'), 'permissão');
+});
+
+t('esteira social MCP: post_etapa de semana arquivada vai para o histórico', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Etapa 3');
+    $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00'));
+    $r = mcp_social($n, 'social_media', 'post_etapa', ['id' => $id, 'semana' => '2026-11-30', 'etapa' => 'publicado']);
+    eq('historico', $r['onde']);
+    eq('publicado', $n->esteira->historico($admin, $id)[0]['etapa']);
+    eq('a_produzir', $n->esteira->cartoes($admin, 'social')[0]['coluna'], 'cartão novo intacto');
+    $r = mcp_social($n, 'social_media', 'post_etapa', ['id' => $id, 'semana' => '2026-10-05', 'etapa' => 'publicado']);
+    ok(!empty($r['isError']) && str_contains(json_encode($r, JSON_UNESCAPED_UNICODE), 'Post dessa semana não encontrado'), 'semana sem post');
+});
+
+t('esteira social MCP: entregar_post com arte_base64 salva a arte; arte inválida não muda a etapa; trocar a arte muda arte_v', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Entrega Arte', false);
+    $n->esteira->agente($id, 'comecar');
+    $r = mcp_social($n, 'social_media', 'entregar_post', ['id' => $id, 'link_arte' => 'https://drive.exemplo.com/a', 'legenda' => 'L', 'arte_base64' => '@@@']);
+    ok(!empty($r['isError']) && str_contains(json_encode($r, JSON_UNESCAPED_UNICODE), 'Arte inválida'), 'arte inválida falha');
+    $c = $n->esteira->cartoes($admin, 'social')[0];
+    eq(['em_producao', null], [$c['coluna'], $c['arte_id']], 'nada mudou');
+    $r = mcp_social($n, 'social_media', 'entregar_post', ['id' => $id, 'link_arte' => 'https://drive.exemplo.com/a', 'legenda' => 'L', 'arte_base64' => PNG_1X1]);
+    eq('2026-12-07', $r['semana'] ?? null);
+    $c = $n->esteira->cartoes($admin, 'social')[0];
+    eq('aprovacao', $c['coluna']);
+    ok($c['arte_id'] !== null && $c['arte_v'] !== null, 'arte_id e arte_v');
+    $n->pdo->exec("UPDATE esteira_artes SET criado_em = '2020-01-01T00:00:00-03:00'");
+    $v = $n->esteira->cartoes($admin, 'social')[0]['arte_v'];
+    eq('2020-01-01T00:00:00-03:00', $v);
+    mcp_social($n, 'social_media', 'entregar_post', ['id' => $id, 'link_arte' => 'https://drive.exemplo.com/a', 'legenda' => 'L']);
+    $n->pdo->exec("UPDATE esteira SET coluna = 'em_producao' WHERE id = $id");
+    mcp_social($n, 'social_media', 'entregar_post', ['id' => $id, 'link_arte' => 'https://drive.exemplo.com/a', 'legenda' => 'L', 'arte_base64' => PNG_1X1]);
+    ok($n->esteira->cartoes($admin, 'social')[0]['arte_v'] !== $v, 'arte trocada muda arte_v');
+    eq($c['arte_id'], $n->esteira->cartoes($admin, 'social')[0]['arte_id'], 'mesmo id');
+});

@@ -85,13 +85,13 @@ final class Esteira
         $st = $this->pdo->prepare($sql . ' ORDER BY c.nome COLLATE NOCASE');
         $st->execute($args);
 
-        $artes = $this->pdo->prepare('SELECT id FROM esteira_artes WHERE esteira_id = ? AND semana = ?');
+        $artes = $this->pdo->prepare('SELECT id, criado_em FROM esteira_artes WHERE esteira_id = ? AND semana = ?');
 
         return array_map(function (array $e) use ($artes): array {
             $artes->execute([$e['id'], (string) $e['semana']]);
-            $arte = $artes->fetchColumn();
+            $arte = $artes->fetch();
 
-            return ['arte_id' => $arte === false ? null : (int) $arte] + self::cartaoParaTela($e);
+            return ['arte_id' => $arte === false ? null : (int) $arte['id'], 'arte_v' => $arte === false ? null : (string) $arte['criado_em']] + self::cartaoParaTela($e);
         }, $st->fetchAll());
     }
 
@@ -157,13 +157,13 @@ final class Esteira
     {
         $this->podeMexer($actor, $esteiraId);
         $nomes = array_column($this->colunas('social'), 'nome', 'id');
-        $st = $this->pdo->prepare('SELECT semana, etapa, link, legenda, arte_id, entregue_em FROM esteira_historico WHERE esteira_id = ? ORDER BY semana DESC LIMIT ?');
+        $st = $this->pdo->prepare('SELECT h.semana, h.etapa, h.link, h.legenda, h.arte_id, h.entregue_em, a.criado_em AS arte_v FROM esteira_historico h LEFT JOIN esteira_artes a ON a.id = h.arte_id WHERE h.esteira_id = ? ORDER BY h.semana DESC LIMIT ?');
         $st->bindValue(1, $esteiraId, PDO::PARAM_INT);
         $st->bindValue(2, max(1, $limite), PDO::PARAM_INT);
         $st->execute();
 
         return array_map(static fn (array $h): array => ['semana' => $h['semana'], 'etapa' => $h['etapa'], 'etapa_nome' => (string) ($nomes[$h['etapa']] ?? $h['etapa']),
-            'link' => (string) $h['link'], 'legenda' => (string) $h['legenda'], 'arte_id' => $h['arte_id'] === null ? null : (int) $h['arte_id'], 'entregue_em' => $h['entregue_em']], $st->fetchAll());
+            'link' => (string) $h['link'], 'legenda' => (string) $h['legenda'], 'arte_id' => $h['arte_id'] === null ? null : (int) $h['arte_id'], 'arte_v' => $h['arte_v'] === null ? null : (string) $h['arte_v'], 'entregue_em' => $h['entregue_em']], $st->fetchAll());
     }
 
     public function obter(int $id): ?array
@@ -468,7 +468,7 @@ final class Esteira
     }
 
     /** Acao do agente num post: comecar | falta_dado | entregar. */
-    public function agente(int $id, string $acao, string $texto = '', string $link = ''): array
+    public function agente(int $id, string $acao, string $texto = '', string $link = '', string $arteBase64 = ''): array
     {
         $e = $this->obter($id);
 
@@ -509,11 +509,66 @@ final class Esteira
         }
 
         $agora = date(DATE_ATOM);
-        $this->pdo->prepare('UPDATE esteira SET coluna = ?, link = ?, observacao = ?, etapa_em = ?, entregue_em = CASE WHEN ? THEN ? ELSE entregue_em END,
-            semana = CASE WHEN ? THEN COALESCE(semana, ?) ELSE semana END, atualizado_em = ? WHERE id = ?')
-            ->execute([$para, $linkNovo, mb_substr($obs, 0, 2000), $agora, $acao === 'entregar' ? 1 : 0, $agora, $acao === 'entregar' ? 1 : 0, self::semanaDe(new DateTimeImmutable('now')), $agora, $id]);
+        $semanaDeHoje = self::semanaDe(new DateTimeImmutable('now'));
+        $semana = $acao === 'entregar' ? (string) ($e['semana'] ?? $semanaDeHoje) : (string) ($e['semana'] ?? '');
+        $this->pdo->beginTransaction();
 
-        return ['ok' => true, 'id' => $id, 'etapa' => $this->colunas('social')[array_search($para, $cols, true)]['nome']];
+        try {
+            if ($acao === 'entregar' && trim($arteBase64) !== '') {
+                $this->salvarArte($id, $semana, $arteBase64);
+            }
+
+            $this->pdo->prepare('UPDATE esteira SET coluna = ?, link = ?, observacao = ?, etapa_em = ?, entregue_em = CASE WHEN ? THEN ? ELSE entregue_em END,
+                semana = CASE WHEN ? THEN COALESCE(semana, ?) ELSE semana END, atualizado_em = ? WHERE id = ?')
+                ->execute([$para, $linkNovo, mb_substr($obs, 0, 2000), $agora, $acao === 'entregar' ? 1 : 0, $agora, $acao === 'entregar' ? 1 : 0, $semanaDeHoje, $agora, $id]);
+            $this->pdo->commit();
+        } catch (Throwable $t) {
+            $this->pdo->rollBack();
+
+            throw $t;
+        }
+
+        return ['ok' => true, 'id' => $id, 'etapa' => $this->colunas('social')[array_search($para, $cols, true)]['nome'], 'semana' => $acao === 'entregar' ? $semana : ($e['semana'] ?? null)];
+    }
+
+    public const ETAPAS_DO_ESCRITORIO = ['com_cliente', 'ajuste', 'agendado', 'publicado', 'cancelado'];
+
+    /** O escritorio (ClickUp/VPS) espelha no cartao o que aconteceu fora da Rotina. Semana antiga (ja arquivada) atualiza so o historico. */
+    public function etapaDoEscritorio(int $id, string $semana, string $etapa): array
+    {
+        if (!in_array($etapa, self::ETAPAS_DO_ESCRITORIO, true)) {
+            throw new InvalidArgumentException('Etapa inválida.');
+        }
+
+        $e = $this->obter($id);
+
+        if ($e === null || $e['tipo'] !== 'social') {
+            throw new InvalidArgumentException('Post não encontrado na esteira de Social Media.');
+        }
+
+        $nome = (string) ($this->colunas('social')[array_search($etapa, array_column($this->colunas('social'), 'id'), true)]['nome'] ?? $etapa);
+        $agora = date(DATE_ATOM);
+
+        if ($e['semana'] === null || $e['semana'] === $semana) {
+            if (in_array($e['coluna'], ['a_produzir', 'em_producao', 'falta_dado'], true)) {
+                throw new InvalidArgumentException('Esse post ainda não foi entregue.');
+            }
+
+            $publicado = $etapa === 'publicado' ? 1 : 0;
+            $this->pdo->prepare('UPDATE esteira SET coluna = ?, rebranding = CASE WHEN ? THEN 0 ELSE rebranding END, aprovado_em = CASE WHEN ? THEN ? ELSE aprovado_em END,
+                etapa_em = ?, atualizado_em = ? WHERE id = ?')->execute([$etapa, $publicado, $publicado, $agora, $agora, $agora, $id]);
+
+            return ['ok' => true, 'id' => $id, 'semana' => (string) $semana, 'etapa' => $nome, 'onde' => 'cartao'];
+        }
+
+        $st = $this->pdo->prepare('UPDATE esteira_historico SET etapa = ? WHERE esteira_id = ? AND semana = ?');
+        $st->execute([$etapa, $id, $semana]);
+
+        if ($st->rowCount() === 0) {
+            throw new InvalidArgumentException('Post dessa semana não encontrado.');
+        }
+
+        return ['ok' => true, 'id' => $id, 'semana' => $semana, 'etapa' => $nome, 'onde' => 'historico'];
     }
 
     /** Segunda-feira (AAAA-MM-DD) da semana ISO de $d. */
