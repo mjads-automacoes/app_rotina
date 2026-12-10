@@ -19,7 +19,7 @@ $diaHoje = (int) $hoje->format('N') <= 5 ? Rotina::DIAS[(int) $hoje->format('N')
           </nav>
         <?php endif; ?>
       </div>
-      <p class="muted"><?= e(Esteira::TIPOS[$tipo]) ?><?= $tipo === 'social' ? ' · o post da semana de cada cliente, só os clientes do dia; cliente novo leva o selo Re-Branding até o 1º "Publicado"; no dia do cliente, o publicado da semana passada volta para "A produzir"' : ' · ao mover para "Gravado" com o link do material, a próxima gravação fica marcada para 30 dias depois, com lembretes no grupo faltando 15, 10 e 5 dias' ?></p>
+      <p class="muted"><?= e(Esteira::TIPOS[$tipo]) ?><?= $tipo === 'social' ? ' · o post da semana de cada cliente; cliente novo leva o selo Re-Branding até o 1º "Publicado"; no dia do cliente, o post da semana passada vai para o histórico e o cartão recomeça em "A produzir"' : ' · ao mover para "Gravado" com o link do material, a próxima gravação fica marcada para 30 dias depois, com lembretes no grupo faltando 15, 10 e 5 dias' ?></p>
     </div>
     <div class="topo-acoes">
       <?php if ($admin || count($pessoas) > 1): ?>

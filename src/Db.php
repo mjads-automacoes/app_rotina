@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 40; // Pesquisa de satisfação do social: v40; Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
+    public const VERSAO = 41; // Esteira social por semana + artes: v41; Pesquisa de satisfação do social: v40; Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
 
     public static function open(string $caminho): PDO
     {
@@ -215,6 +215,11 @@ final class Db
                 self::v40($pdo);
             }
 
+            // Esteira social por semana + histórico (10/12/2026)
+            if ($atual < 41) {
+                self::v41($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -224,6 +229,36 @@ final class Db
         }
 
         $pdo->exec('PRAGMA foreign_keys = ON');
+    }
+
+    /**
+     * Esteira social v41 (10/12/2026): o cartão guarda a semana do post (segunda ISO), quando mudou de coluna e quando foi entregue;
+     * a virada semanal arquiva o post antigo em esteira_historico (um por cliente por semana).
+     */
+    private static function v41(PDO $pdo): void
+    {
+        $cols = array_column($pdo->query('PRAGMA table_info(esteira)')->fetchAll(), 'name');
+        foreach (['semana' => 'TEXT', 'etapa_em' => 'TEXT', 'entregue_em' => 'TEXT'] as $c => $tipo) {
+            if (!in_array($c, $cols, true)) {
+                $pdo->exec("ALTER TABLE esteira ADD COLUMN $c $tipo");
+            }
+        }
+        $pdo->exec('CREATE TABLE IF NOT EXISTS esteira_historico (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            esteira_id INTEGER NOT NULL REFERENCES esteira(id) ON DELETE CASCADE,
+            semana TEXT NOT NULL,
+            etapa TEXT NOT NULL,
+            link TEXT NOT NULL DEFAULT \'\',
+            legenda TEXT NOT NULL DEFAULT \'\',
+            entregue_em TEXT,
+            arquivado_em TEXT NOT NULL,
+            UNIQUE(esteira_id, semana)
+        )');
+        $pdo->exec('UPDATE esteira SET etapa_em = atualizado_em WHERE etapa_em IS NULL');
+        $up = $pdo->prepare('UPDATE esteira SET semana = ?, entregue_em = ? WHERE id = ?');
+        foreach ($pdo->query("SELECT id, link, atualizado_em FROM esteira WHERE tipo = 'social' AND semana IS NULL AND (link != '' OR coluna != 'a_produzir')")->fetchAll() as $e) {
+            $up->execute([Esteira::semanaDe(new DateTimeImmutable((string) $e['atualizado_em'])), $e['link'] !== '' ? $e['atualizado_em'] : null, $e['id']]);
+        }
     }
 
     /**

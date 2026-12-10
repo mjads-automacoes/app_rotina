@@ -174,3 +174,20 @@ t('mcp: pesquisa social · criativos e gestor_trafego não enxergam as ferrament
     $nomes = array_column($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], 'social_media')['result']['tools'], 'name');
     ok(in_array('gerar_pesquisas_social', $nomes, true), 'social_media lista');
 });
+
+t('mcp: listar_posts_do_dia vira a semana antes de listar', function (): void {
+    if ((int) date('N') > 5) {
+        return; // virada nao roda no fim de semana
+    }
+
+    [$n, $admin, $ana] = nucleo_teste();
+    $mcp = static fn (string $agente, string $f, array $a = []): array => (fn (array $r): array => $r['structuredContent'] ?? $r)($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => $f, 'arguments' => $a]], $agente)['result']);
+    $c = $n->clientes->criar($ana, ['nome' => 'Post Antigo']);
+    $id = $n->esteira->adicionar('social', $c, true);
+    $hoje = Rotina::DIAS[(int) date('N') - 1];
+    $passada = Esteira::semanaDe(new DateTimeImmutable('-7 days'));
+    $n->pdo->prepare("UPDATE esteira SET dia = ?, coluna = 'aprovacao', link = 'https://drive.exemplo.com/a', observacao = 'Legenda', semana = ? WHERE id = ?")->execute([$hoje, $passada, $id]);
+    $post = $mcp('social_media', 'listar_posts_do_dia')['posts'][0];
+    eq([true, Esteira::semanaDe(new DateTimeImmutable('now')), '', 'A produzir'], [$post['pode_trabalhar'], $post['semana'], $post['link'], $post['etapa']]);
+    eq(1, (int) $n->pdo->query('SELECT COUNT(*) FROM esteira_historico')->fetchColumn());
+});

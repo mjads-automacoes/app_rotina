@@ -6,7 +6,8 @@ declare(strict_types=1);
  * Esteiras (mapa do dono, 02/12/2026). "social" = Esteira de Social Media (aba Designer); "video" = Esteira de Video Maker.
  * Cada cliente tem um cartao por esteira, numa coluna, com o responsavel (designer / video maker) e um dia da semana
  * na rotina dele. Social Media: Re-Branding -> A fazer -> Feito -> Alteracao -> Aprovado; o Re-Branding vale so ate a
- * primeira aprovacao. Toda semana, no dia do cliente, o cartao aprovado volta para "A fazer" (novo ciclo).
+ * primeira aprovacao. O cartao social guarda o post da semana (campo semana = segunda ISO); toda semana, no dia do cliente,
+ * o post da semana passada vai para esteira_historico e o cartao recomeca em "A produzir" (novo ciclo).
  */
 final class Esteira
 {
@@ -87,7 +88,8 @@ final class Esteira
         return array_map(static fn (array $e): array => ['id' => (int) $e['id'], 'tipo' => $e['tipo'], 'cliente_id' => (int) $e['cliente_id'], 'cliente_nome' => $e['cliente_nome'],
             'coluna' => $e['coluna'], 'responsavel_id' => $e['responsavel_id'] === null ? null : (int) $e['responsavel_id'], 'responsavel_nome' => $e['responsavel_nome'],
             'dia' => (string) $e['dia'], 'rebranding' => (int) $e['rebranding'] === 1, 'link' => (string) $e['link'], 'observacao' => (string) $e['observacao'],
-            'proxima_data' => $e['proxima_data'], 'aprovado_em' => $e['aprovado_em'], 'atualizado_em' => $e['atualizado_em']], $st->fetchAll());
+            'proxima_data' => $e['proxima_data'], 'aprovado_em' => $e['aprovado_em'], 'atualizado_em' => $e['atualizado_em'],
+            'semana' => $e['semana'], 'etapa_em' => $e['etapa_em'], 'entregue_em' => $e['entregue_em']], $st->fetchAll());
     }
 
     public function obter(int $id): ?array
@@ -313,8 +315,10 @@ final class Esteira
         }
 
         $aprovado = $e['tipo'] === 'social' && $coluna === 'publicado';
-        $this->pdo->prepare('UPDATE esteira SET coluna = ?, rebranding = CASE WHEN ? THEN 0 ELSE rebranding END, aprovado_em = CASE WHEN ? THEN ? ELSE aprovado_em END, atualizado_em = ? WHERE id = ?')
-            ->execute([$coluna, $aprovado ? 1 : 0, $aprovado ? 1 : 0, date(DATE_ATOM), date(DATE_ATOM), $id]);
+        $semana = $e['tipo'] === 'social' ? self::semanaDe(new DateTimeImmutable('now')) : null;
+        $this->pdo->prepare('UPDATE esteira SET coluna = ?, rebranding = CASE WHEN ? THEN 0 ELSE rebranding END, aprovado_em = CASE WHEN ? THEN ? ELSE aprovado_em END,
+            semana = CASE WHEN ? IS NOT NULL THEN COALESCE(semana, ?) ELSE semana END, etapa_em = ?, atualizado_em = ? WHERE id = ?')
+            ->execute([$coluna, $aprovado ? 1 : 0, $aprovado ? 1 : 0, date(DATE_ATOM), $semana, $semana, date(DATE_ATOM), date(DATE_ATOM), $id]);
     }
 
     /** Edita responsavel, dia, link e observacao. Trocar o responsavel sem escolher dia leva ao dia mais vazio dele. */
@@ -374,14 +378,14 @@ final class Esteira
     public function paraAgente(string $dia): array
     {
         $dia = in_array($dia, Rotina::DIAS, true) ? $dia : '';
-        $st = $this->pdo->prepare("SELECT e.id, e.coluna, e.dia, e.rebranding, e.link, e.observacao, c.id AS cliente_id, c.nome, c.cores, c.logo, c.endereco, c.horario,
+        $st = $this->pdo->prepare("SELECT e.id, e.coluna, e.dia, e.semana, e.rebranding, e.link, e.observacao, c.id AS cliente_id, c.nome, c.cores, c.logo, c.endereco, c.horario,
             c.whatsapp_comercial, c.dominio, c.descricao, c.observacoes FROM esteira e JOIN clientes c ON c.id = e.cliente_id
             WHERE e.tipo = 'social' AND c.status != 'desligado'" . ($dia !== '' ? ' AND e.dia = ?' : '') . ' ORDER BY c.nome COLLATE NOCASE');
         $st->execute($dia !== '' ? [$dia] : []);
         $nomes = array_column($this->colunas('social'), 'nome', 'id');
 
         return array_map(static fn (array $e): array => ['id' => (int) $e['id'], 'cliente' => $e['nome'], 'etapa' => $nomes[$e['coluna']] ?? $e['coluna'],
-            'pode_trabalhar' => in_array($e['coluna'], self::ETAPAS_DO_AGENTE, true), 'dia' => $e['dia'], 're_branding' => (int) $e['rebranding'] === 1,
+            'pode_trabalhar' => in_array($e['coluna'], self::ETAPAS_DO_AGENTE, true), 'dia' => $e['dia'], 'semana' => $e['semana'], 're_branding' => (int) $e['rebranding'] === 1,
             'link' => $e['link'], 'observacao' => $e['observacao'], 'ficha' => array_filter(['cores' => $e['cores'], 'logo' => $e['logo'], 'endereco' => $e['endereco'],
                 'horario' => $e['horario'], 'whatsapp' => $e['whatsapp_comercial'], 'site' => $e['dominio'], 'descricao' => $e['descricao'], 'observacoes' => $e['observacoes']])], $st->fetchAll());
     }
@@ -427,13 +431,25 @@ final class Esteira
             $obs = trim($texto);
         }
 
-        $this->pdo->prepare('UPDATE esteira SET coluna = ?, link = ?, observacao = ?, atualizado_em = ? WHERE id = ?')
-            ->execute([$para, $linkNovo, mb_substr($obs, 0, 2000), date(DATE_ATOM), $id]);
+        $agora = date(DATE_ATOM);
+        $this->pdo->prepare('UPDATE esteira SET coluna = ?, link = ?, observacao = ?, etapa_em = ?, entregue_em = CASE WHEN ? THEN ? ELSE entregue_em END,
+            semana = CASE WHEN ? THEN COALESCE(semana, ?) ELSE semana END, atualizado_em = ? WHERE id = ?')
+            ->execute([$para, $linkNovo, mb_substr($obs, 0, 2000), $agora, $acao === 'entregar' ? 1 : 0, $agora, $acao === 'entregar' ? 1 : 0, self::semanaDe(new DateTimeImmutable('now')), $agora, $id]);
 
         return ['ok' => true, 'id' => $id, 'etapa' => $this->colunas('social')[array_search($para, $cols, true)]['nome']];
     }
 
-    /** Novo ciclo semanal (Social Media): no dia do cliente, o cartao aprovado antes de hoje volta para "A fazer". */
+    /** Segunda-feira (AAAA-MM-DD) da semana ISO de $d. */
+    public static function semanaDe(DateTimeImmutable $d): string
+    {
+        return $d->setISODate((int) $d->format('o'), (int) $d->format('W'), 1)->format('Y-m-d');
+    }
+
+    /**
+     * Virada semanal (Social Media), de segunda a sexta: no dia do cliente (ou depois, se o dia passou sem rodar) o post da semana
+     * passada vai para esteira_historico e o cartao recomeca em "A produzir", ja com a semana de hoje. Cartao sem post so ganha a semana.
+     * Devolve quantos cartoes foram arquivados.
+     */
     public function novoCiclo(DateTimeImmutable $agora): int
     {
         $n = (int) $agora->format('N');
@@ -442,11 +458,43 @@ final class Esteira
             return 0;
         }
 
-        // o post da semana: no dia do cliente, o publicado da semana passada volta para a primeira coluna
-        $st = $this->pdo->prepare("UPDATE esteira SET coluna = ?, link = '', atualizado_em = ? WHERE tipo = 'social' AND coluna = 'publicado' AND dia = ? AND (aprovado_em IS NULL OR substr(aprovado_em, 1, 10) < ?)");
-        $st->execute([$this->colunas('social')[0]['id'], date(DATE_ATOM), Rotina::DIAS[$n - 1], $agora->format('Y-m-d')]);
+        $primeira = $this->colunas('social')[0]['id'];
+        $semana = self::semanaDe($agora);
+        $iso = $agora->format(DATE_ATOM);
+        $arquivados = 0;
+        $st = $this->pdo->query("SELECT e.* FROM esteira e JOIN clientes c ON c.id = e.cliente_id WHERE e.tipo = 'social' AND c.status != 'desligado' AND e.dia != ''");
+        $this->pdo->beginTransaction();
 
-        return $st->rowCount();
+        try {
+            $hist = $this->pdo->prepare('INSERT OR IGNORE INTO esteira_historico (esteira_id, semana, etapa, link, legenda, entregue_em, arquivado_em) VALUES (?, ?, ?, ?, ?, ?, ?)');
+            $zera = $this->pdo->prepare("UPDATE esteira SET coluna = ?, link = '', observacao = '', entregue_em = NULL, semana = ?, etapa_em = ?, atualizado_em = ? WHERE id = ?");
+            $soSemana = $this->pdo->prepare('UPDATE esteira SET semana = ? WHERE id = ?');
+
+            foreach ($st->fetchAll() as $e) {
+                $idx = array_search($e['dia'], Rotina::DIAS, true);
+
+                if ($idx === false || $idx > $n - 1 || ($e['semana'] !== null && $e['semana'] >= $semana)) {
+                    continue;
+                }
+
+                if ((string) $e['link'] === '' && $e['coluna'] === $primeira) {
+                    $soSemana->execute([$semana, $e['id']]);
+                    continue;
+                }
+
+                $antiga = $e['semana'] ?? self::semanaDe(new DateTimeImmutable((string) ($e['entregue_em'] ?? $e['atualizado_em'])));
+                $hist->execute([$e['id'], $antiga, $e['coluna'], $e['link'], $e['observacao'], $e['entregue_em'], $iso]);
+                $zera->execute([$primeira, $semana, $iso, $iso, $e['id']]);
+                $arquivados++;
+            }
+
+            $this->pdo->commit();
+        } catch (Throwable $ex) {
+            $this->pdo->rollBack();
+            throw $ex;
+        }
+
+        return $arquivados;
     }
 
     private function podeMexer(array $actor, int $id): array

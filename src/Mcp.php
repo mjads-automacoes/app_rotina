@@ -492,7 +492,11 @@ final class Mcp
 
                     return ['ok' => true, 'pedido' => $p['codigo'], 'status' => $p['status'], 'cliente' => $p['cliente_nome'], 'cliente_vinculado' => $p['cliente_id'] !== null];
                 })(),
-                'listar_posts_do_dia' => $this->soSocial($agente, fn (): array => ['dia' => (string) ($args['dia'] ?? $this->diaDeHoje()), 'posts' => $this->esteira?->paraAgente((string) ($args['dia'] ?? $this->diaDeHoje())) ?? []]),
+                'listar_posts_do_dia' => $this->soSocial($agente, function () use ($args): array {
+                    $this->esteira?->novoCiclo(new DateTimeImmutable('now', new DateTimeZone('America/Sao_Paulo')));
+
+                    return ['dia' => (string) ($args['dia'] ?? $this->diaDeHoje()), 'posts' => $this->esteira?->paraAgente((string) ($args['dia'] ?? $this->diaDeHoje())) ?? []];
+                }),
                 'comecar_post' => $this->soSocial($agente, fn (): array => $this->esteira->agente((int) ($args['id'] ?? 0), 'comecar')),
                 'post_falta_dado' => $this->soSocial($agente, fn (): array => $this->esteira->agente((int) ($args['id'] ?? 0), 'falta_dado', (string) ($args['o_que_falta'] ?? ''))),
                 'entregar_post' => $this->soSocial($agente, fn (): array => $this->esteira->agente((int) ($args['id'] ?? 0), 'entregar', (string) ($args['legenda'] ?? ''), (string) ($args['link_arte'] ?? ''))),
