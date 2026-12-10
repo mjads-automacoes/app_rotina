@@ -426,3 +426,27 @@ t('esteira social MCP: entregar_post com arte_base64 salva a arte; arte inválid
     ok($n->esteira->cartoes($admin, 'social')[0]['arte_v'] !== $v, 'arte trocada muda arte_v');
     eq($c['arte_id'], $n->esteira->cartoes($admin, 'social')[0]['arte_id'], 'mesmo id');
 });
+
+t('esteira social: quem tem a aba Esteira · Social Media vê todos os cartões, arte, histórico e o aviso; só mexe no que é dele', function (): void {
+    [$n, $admin, $ana, $beto] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Pablo');
+    $a = $n->esteira->salvarArte($id, '2026-11-30', PNG_1X1);
+    $n->pdo->exec('UPDATE usuarios SET abas = \'designer\' WHERE id = ' . (int) $beto['id']);
+    $pablo = $n->auth->buscar((int) $beto['id']);
+    ok(in_array('designer', Auth::abasDe($pablo), true), 'aba Designer ligada');
+    $lista = $n->esteira->cartoes($pablo, 'social');
+    eq(['Loja Pablo'], array_column($lista, 'cliente_nome'), 'vê o cartão de outra pessoa');
+    eq(false, $lista[0]['pode_editar']);
+    eq(true, $n->esteira->cartoes($admin, 'social')[0]['pode_editar']);
+    ok($n->esteira->arte($pablo, $a) !== null, 'vê a arte');
+    $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00'));
+    eq(1, count($n->esteira->historico($pablo, $id)), 'vê o histórico');
+    eq(['Loja Pablo'], array_column($n->esteira->pendentesDaSemanaPassada($pablo, new DateTimeImmutable('2026-12-10 08:00')), 'cliente_nome'), 'vê o aviso da semana passada');
+    lanca(fn () => $n->esteira->mover($pablo, $id, 'em_producao'), 'outra pessoa');
+    // Video Maker continua: só os dele
+    $n->pdo->exec('UPDATE usuarios SET abas = \'video_maker\' WHERE id = ' . (int) $beto['id']);
+    $vm = $n->auth->buscar((int) $beto['id']);
+    $cv = $n->clientes->criar($ana, ['nome' => 'Loja Video', 'status' => 'ativo']);
+    $n->pdo->exec('UPDATE esteira SET responsavel_id = ' . (int) $admin['id'] . ' WHERE id = ' . $n->esteira->adicionar('video', $cv));
+    eq([], $n->esteira->cartoes($vm, 'video'), 'video maker não vê cartão de outra pessoa');
+});

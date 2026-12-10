@@ -67,14 +67,18 @@ final class Esteira
             static fn (array $u): bool => in_array($aba, Auth::abasDe($u), true) && ($u['papel'] !== 'admin' || $u['abas'] !== null)));
     }
 
-    /** Cartoes da esteira (com nome do cliente e do responsavel). Responsavel nao-admin ve so os dele. */
+    /**
+     * Cartoes da esteira (com nome do cliente e do responsavel). Social Media: quem tem a aba da esteira ve todos (pedido do
+     * dono 10/12/2026, para o Pablo acompanhar); Video Maker: responsavel nao-admin ve so os dele. Mexer continua so admin,
+     * aba Clientes ou o responsavel (pode_editar).
+     */
     public function cartoes(array $actor, string $tipo, ?int $responsavel = null): array
     {
         $sql = 'SELECT e.*, c.nome AS cliente_nome, c.status AS cliente_status, u.nome AS responsavel_nome FROM esteira e JOIN clientes c ON c.id = e.cliente_id
             LEFT JOIN usuarios u ON u.id = e.responsavel_id WHERE e.tipo = ? AND c.status != \'desligado\'';
         $args = [self::tipo($tipo)];
 
-        if ($actor['papel'] !== 'admin' && !in_array('clientes', Auth::abasDe($actor), true)) {
+        if (!self::veTudo($actor, $tipo)) {
             $sql .= ' AND e.responsavel_id = ?';
             $args[] = (int) $actor['id'];
         } elseif ($responsavel !== null) {
@@ -87,11 +91,12 @@ final class Esteira
 
         $artes = $this->pdo->prepare('SELECT id, criado_em FROM esteira_artes WHERE esteira_id = ? AND semana = ?');
 
-        return array_map(function (array $e) use ($artes): array {
+        return array_map(function (array $e) use ($artes, $actor): array {
             $artes->execute([$e['id'], (string) $e['semana']]);
             $arte = $artes->fetch();
 
-            return ['arte_id' => $arte === false ? null : (int) $arte['id'], 'arte_v' => $arte === false ? null : (string) $arte['criado_em']] + self::cartaoParaTela($e);
+            return ['arte_id' => $arte === false ? null : (int) $arte['id'], 'arte_v' => $arte === false ? null : (string) $arte['criado_em'],
+                'pode_editar' => self::podeEditar($actor, $e)] + self::cartaoParaTela($e);
         }, $st->fetchAll());
     }
 
@@ -147,7 +152,7 @@ final class Esteira
             return null;
         }
 
-        $this->podeMexer($actor, (int) $a['esteira_id']);
+        $this->podeVer($actor, (int) $a['esteira_id']);
 
         return ['mime' => (string) $a['mime'], 'dados' => is_resource($a['dados']) ? (string) stream_get_contents($a['dados']) : (string) $a['dados']];
     }
@@ -155,7 +160,7 @@ final class Esteira
     /** Posts de semanas passadas do cartao, do mais novo para o mais velho. */
     public function historico(array $actor, int $esteiraId, int $limite = 8): array
     {
-        $this->podeMexer($actor, $esteiraId);
+        $this->podeVer($actor, $esteiraId);
         $nomes = array_column($this->colunas('social'), 'nome', 'id');
         $st = $this->pdo->prepare('SELECT h.semana, h.etapa, h.link, h.legenda, h.arte_id, h.entregue_em, a.criado_em AS arte_v FROM esteira_historico h LEFT JOIN esteira_artes a ON a.id = h.arte_id WHERE h.esteira_id = ? ORDER BY h.semana DESC LIMIT ?');
         $st->bindValue(1, $esteiraId, PDO::PARAM_INT);
@@ -174,7 +179,7 @@ final class Esteira
             WHERE e.tipo = 'social' AND c.status != 'desligado' AND h.semana = ? AND h.etapa NOT IN ('publicado', 'cancelado')";
         $args = [$passada];
 
-        if ($actor['papel'] !== 'admin' && !in_array('clientes', Auth::abasDe($actor), true)) {
+        if (!self::veTudo($actor, 'social')) {
             $sql .= ' AND e.responsavel_id = ?';
             $args[] = (int) $actor['id'];
         }
@@ -715,11 +720,40 @@ final class Esteira
             throw new RuntimeException('Cartão não encontrado.');
         }
 
-        if ($actor['papel'] !== 'admin' && (int) $e['responsavel_id'] !== (int) $actor['id'] && !in_array('clientes', Auth::abasDe($actor), true)) {
+        if (!self::podeEditar($actor, $e)) {
             throw new AcessoNegado('Este cliente é de outra pessoa da esteira.');
         }
 
         return $e;
+    }
+
+    /** Ver (arte, historico): quem ve todos os cartoes da esteira ou o responsavel. */
+    private function podeVer(array $actor, int $id): array
+    {
+        $e = $this->obter($id);
+
+        if ($e === null) {
+            throw new RuntimeException('Cartão não encontrado.');
+        }
+
+        if (!self::veTudo($actor, (string) $e['tipo']) && (int) $e['responsavel_id'] !== (int) $actor['id']) {
+            throw new AcessoNegado('Este cliente é de outra pessoa da esteira.');
+        }
+
+        return $e;
+    }
+
+    /** Ve todos os cartoes: admin, aba Clientes ou, na de Social Media, quem tem a aba da esteira. */
+    private static function veTudo(array $actor, string $tipo): bool
+    {
+        $abas = Auth::abasDe($actor);
+
+        return $actor['papel'] === 'admin' || in_array('clientes', $abas, true) || ($tipo === 'social' && in_array(self::ABA['social'], $abas, true));
+    }
+
+    private static function podeEditar(array $actor, array $e): bool
+    {
+        return $actor['papel'] === 'admin' || (int) $e['responsavel_id'] === (int) $actor['id'] || in_array('clientes', Auth::abasDe($actor), true);
     }
 
     private function menosOcupado(string $tipo): ?int

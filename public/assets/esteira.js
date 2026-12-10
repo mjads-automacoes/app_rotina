@@ -70,7 +70,7 @@
   function cartaoSocial(c) {
     const { g, atrasado, parado } = indicadores(c);
     const falta = g && g[0] === "falta" ? (c.observacao || "").split("\n")[0].trim() : "";
-    return el("button", { type: "button", class: "cartao cliente-card esteira-card" + (c.dia === raiz.dataset.hoje ? " is-hoje" : ""), draggable: "true", "data-id": c.id, "data-coluna": c.coluna }, [
+    return el("button", { type: "button", class: "cartao cliente-card esteira-card" + (c.dia === raiz.dataset.hoje ? " is-hoje" : ""), draggable: c.pode_editar === false ? "false" : "true", "data-id": c.id, "data-coluna": c.coluna }, [
       miniatura(c, "esteira-mini"),
       el("strong", { class: "cliente-nome", text: c.cliente_nome }),
       el("span", { class: "esteira-linha" }, [
@@ -188,6 +188,11 @@
       el("label", {}, [el("span", { text: "Observação" }), obs]),
       salvar,
     ]);
+    // Social Media: quem so acompanha (cartao de outra pessoa) ve a gaveta sem poder salvar
+    if (c.pode_editar === false) {
+      form.querySelectorAll("input, select, textarea").forEach((x) => { x.disabled = true; });
+      salvar.replaceWith(el("p", { class: "muted", text: "Só visualização: este cliente é de " + (c.responsavel_nome || "outra pessoa") + "." }));
+    }
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const dados = { dia: dia.value, link: link.value, observacao: obs.value };
