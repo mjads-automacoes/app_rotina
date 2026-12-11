@@ -53,6 +53,8 @@ $scriptsDaPagina = ['onboarding' => ['onboarding.js'], 'esteira' => ['esteira.js
 $scriptsDaPagina = $ativo === 'analise' ? ['analise.js'] : $scriptsDaPagina; // Análise do dia
 $scriptsDaPagina = $ativo === 'gravacoes' ? ['gravacoes.js'] : $scriptsDaPagina; // Gravações
 $scriptsDaPagina = $ativo === 'sites' ? ['sites.js'] : $scriptsDaPagina; // Esteira de Sites
+$scriptsDaPagina = $ativo === 'semana' ? ['semana.js'] : $scriptsDaPagina; // Minha semana
+$ativoMenu = $ativo === 'semana' ? 'rotina' : $ativoMenu; // Minha semana fica dentro da aba Rotina
 ?><!doctype html>
 <html lang="pt-BR" data-tema="escuro">
 <head>

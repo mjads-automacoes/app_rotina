@@ -331,6 +331,13 @@ final class App
             return $this->tela($r, $u, 'analise', ['hoje' => $this->agora()->format('Y-m-d')]);
         }
 
+        // Minha semana (11/12/2026): o gestor monta a carteira por dia; a tela é montada pelo semana.js a partir de /api/semana
+        if ($caminho === '/semana' && $r->metodo === 'GET') {
+            $this->semanaGestor($r, $u);
+
+            return $this->tela($r, $u, 'semana');
+        }
+
         // Esteira de Sites (site automático, 09/12/2026): a tela é montada pelo sites.js a partir de /api/sites
         if ($caminho === '/sites' && $r->metodo === 'GET') {
             return $this->tela($r, $u, 'sites', ['hoje' => $this->agora()->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('Y-m-d')]);
@@ -539,6 +546,7 @@ final class App
     {
         return match (true) {
             $c === '/' || $c === '/tarefas' || str_starts_with($c, '/api/rotina') => 'rotina',
+            $c === '/semana' || $c === '/api/semana' || str_starts_with($c, '/api/semana/') => 'rotina', // Minha semana
             str_starts_with($c, '/api/tarefas') || str_starts_with($c, '/api/itens') => 'tarefas',
             str_starts_with($c, '/clientes') || str_starts_with($c, '/api/clientes') || str_starts_with($c, '/api/situacoes') || str_starts_with($c, '/api/entregaveis') || str_starts_with($c, '/api/plataformas') => 'clientes',
             str_starts_with($c, '/agentes') || str_starts_with($c, '/api/pedidos') || str_starts_with($c, '/api/agentes') => 'agentes',
@@ -936,6 +944,35 @@ final class App
             return $ok($dia + ['orcamentos' => (object) $orcamentos, 'agora' => $this->agora()->format(DATE_ATOM), 'hoje' => $this->agora()->format('Y-m-d')]);
         }
 
+        // ---- Minha semana (11/12/2026): carteira do gestor por dia; admin escolhe o gestor (?gestor=)
+        if ($caminho === '/api/semana' && $get) {
+            return $ok($n->semana->semana($u, $this->semanaGestor($r, $u)) + ['hoje' => $this->agora()->format('Y-m-d')]);
+        }
+
+        if ($caminho === '/api/semana/candidatos' && $get) {
+            return $ok(['clientes' => $n->semana->candidatos($u, (string) ($r->query['dia'] ?? ''), $this->semanaGestor($r, $u))]);
+        }
+
+        if ($post && preg_match('#^/api/semana/(adicionar|trocar|tirar|saiu)$#', $caminho, $m)) {
+            $id = (int) ($p['cliente_id'] ?? 0);
+            $txt = static fn (string $k): string => is_scalar($p[$k] ?? null) ? (string) $p[$k] : '';
+
+            switch ($m[1]) {
+                case 'adicionar':
+                    return $ok(['cliente' => $n->semana->adicionar($u, $id, $txt('dia'), $txt('turno'))]);
+                case 'trocar':
+                    return $ok(['cliente' => $n->semana->trocar($u, $id, $txt('de_dia'), $txt('para_dia'), $txt('turno'))]);
+                case 'tirar':
+                    $n->semana->tirar($u, $id, $txt('dia'));
+
+                    return $ok();
+                default:
+                    $n->semana->saiu($u, $id, $txt('motivo'));
+
+                    return $ok();
+            }
+        }
+
         if ($post && preg_match('#^/api/analise/sugestoes/(\d+)/(aprovar|pedir|feito|ignorar|desfazer)$#', $caminho, $m)) {
             return $ok(['sugestao' => $n->analise->decidir($u, (int) $m[1], $m[2])]);
         }
@@ -1286,6 +1323,18 @@ final class App
 
         if ($g !== null && $u['papel'] !== 'admin' && $g !== (int) $u['id']) {
             throw new AcessoNegado('Você só vê a análise dos seus clientes.');
+        }
+
+        return $g;
+    }
+
+    /** Minha semana: mesma regra da Análise do dia (admin escolhe ?gestor=; gestor só a própria). */
+    private function semanaGestor(Request $r, array $u): ?int
+    {
+        $g = isset($r->query['gestor']) && $r->query['gestor'] !== '' ? (int) $r->query['gestor'] : null;
+
+        if ($g !== null && $u['papel'] !== 'admin' && $g !== (int) $u['id']) {
+            throw new AcessoNegado('Você só vê a semana dos seus clientes.');
         }
 
         return $g;

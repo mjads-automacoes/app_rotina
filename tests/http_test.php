@@ -734,3 +734,59 @@ t('esteira social: buscar, adicionar e cadastrar pela tela para quem tem a aba D
     $pdo->exec("UPDATE usuarios SET abas = 'video_maker' WHERE email = 'ana@exemplo.com'");
     eq(403, api($app, $ana, '/api/esteira/video/adicionar', ['cliente_id' => $pet])['status'], 'vídeo: só admin');
 });
+
+// ---- Minha semana (11/12/2026): tela /semana + API /api/semana
+t('GET /api/semana do gestor: só os clientes dele, por dia, e a página abre na aba Rotina', function (): void {
+    [$app, $pdo, $admin, $ana] = cenario_http();
+    $cl = new Clientes($pdo);
+    $auth = new Auth($pdo);
+    $a1 = $cl->criar($auth->buscar(2), ['nome' => 'Loja Seg', 'dias' => ['segunda'], 'turno' => 'manha']);
+    $a2 = $cl->criar($auth->buscar(2), ['nome' => 'Loja Sem Dia']);
+    $b1 = $cl->criar($auth->buscar(3), ['nome' => 'Loja do Beto', 'dias' => ['segunda'], 'turno' => 'tarde']);
+    $pdo->prepare("UPDATE clientes SET status = 'ativo' WHERE id IN (?, ?, ?)")->execute([$a1, $a2, $b1]);
+    $r = apiget($app, $ana, '/api/semana');
+    eq(200, $r['status']);
+    eq('Ana', $r['gestor']['nome'] ?? null);
+    eq([$a1], array_column($r['dias']['segunda'], 'id'), 'só o cliente da Ana na segunda');
+    eq([$a2], array_column($r['sem_dia'], 'id'), 'faixa Sem dia');
+    eq('2026-11-09', $r['hoje'] ?? null);
+    eq(403, apiget($app, $ana, '/api/semana', ['gestor' => '3'])['status'], 'gestor não abre a semana de outro');
+    eq([$b1], array_column(apiget($app, $admin, '/api/semana', ['gestor' => '3'])['dias']['segunda'], 'id'), 'admin escolhe o gestor');
+    $c = apiget($app, $ana, '/api/semana/candidatos', ['dia' => 'terca']);
+    eq(200, $c['status']);
+    eq([$a1, $a2], array_column($c['clientes'], 'id'), 'candidatos da terça (por nome)');
+    eq(422, apiget($app, $ana, '/api/semana/candidatos', ['dia' => 'sabado'])['status'], 'dia inválido');
+    $p = req($app, $ana, 'GET', '/semana');
+    eq(200, $p->status);
+    ok(str_contains($p->body, 'id="semana"') && str_contains($p->body, 'semana.js'), 'página com o script');
+    ok(str_contains(req($app, $ana, 'GET', '/')->body, 'href="/semana"'), 'botão Minha semana na Rotina');
+});
+
+t('POST /api/semana/adicionar sem CSRF recusa; com CSRF adiciona, troca, tira e o cliente sai', function (): void {
+    [$app, $pdo, , $ana] = cenario_http();
+    $id = (new Clientes($pdo))->criar((new Auth($pdo))->buscar(2), ['nome' => 'Loja Nova']);
+    $pdo->prepare("UPDATE clientes SET status = 'inativo' WHERE id = ?")->execute([$id]);
+    eq(403, req($app, $ana, 'POST', '/api/semana/adicionar', ['cliente_id' => $id, 'dia' => 'terca', 'turno' => 'manha'])->status, 'sem CSRF');
+    eq('', (string) $pdo->query("SELECT dias FROM clientes WHERE id = $id")->fetchColumn(), 'nada mudou');
+    $r = api($app, $ana, '/api/semana/adicionar', ['cliente_id' => $id, 'dia' => 'terca', 'turno' => 'tarde']);
+    eq(200, $r['status']);
+    eq(['terca'], $r['cliente']['dias']);
+    eq('ativo', $r['cliente']['status'], 'inativo vira ativo');
+    $dup = api($app, $ana, '/api/semana/adicionar', ['cliente_id' => $id, 'dia' => 'terca', 'turno' => 'tarde']);
+    eq(422, $dup['status']);
+    ok(str_contains($dup['message'] ?? '', 'já está'), 'mensagem do servidor');
+    eq(['quinta'], api($app, $ana, '/api/semana/trocar', ['cliente_id' => $id, 'de_dia' => 'terca', 'para_dia' => 'quinta', 'turno' => 'manha'])['cliente']['dias']);
+    eq(200, api($app, $ana, '/api/semana/tirar', ['cliente_id' => $id, 'dia' => 'quinta'])['status']);
+    eq(422, api($app, $ana, '/api/semana/saiu', ['cliente_id' => $id, 'motivo' => '   '])['status'], 'motivo obrigatório');
+    eq(200, api($app, $ana, '/api/semana/saiu', ['cliente_id' => $id, 'motivo' => 'Fechou a loja'])['status']);
+    eq('inativo', (string) $pdo->query("SELECT status FROM clientes WHERE id = $id")->fetchColumn());
+});
+
+t('POST /api/semana/saiu de cliente de outro gestor dá 403 e nada muda', function (): void {
+    [$app, $pdo, , $ana] = cenario_http();
+    $id = (new Clientes($pdo))->criar((new Auth($pdo))->buscar(3), ['nome' => 'Loja do Beto', 'dias' => ['segunda'], 'turno' => 'manha']);
+    $pdo->prepare("UPDATE clientes SET status = 'ativo' WHERE id = ?")->execute([$id]);
+    eq(403, api($app, $ana, '/api/semana/saiu', ['cliente_id' => $id, 'motivo' => 'Invasão'])['status']);
+    eq(403, api($app, $ana, '/api/semana/adicionar', ['cliente_id' => $id, 'dia' => 'terca', 'turno' => 'manha'])['status']);
+    eq('ativo|segunda', implode('|', $pdo->query("SELECT status, dias FROM clientes WHERE id = $id")->fetch(PDO::FETCH_NUM)));
+});

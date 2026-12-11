@@ -32,6 +32,8 @@
     <div class="rotina-controles">
       <div class="rotina-data" id="rotinaDias" aria-label="Progresso do dia"></div>
     </div>
+    <?php // Minha semana (11/12/2026): o gestor monta a carteira de clientes por dia ?>
+    <a class="btn btn-contorno" href="/semana" id="abrirSemana">Minha semana</a>
     <?php if ($usuario['papel'] === 'admin'): ?><button class="btn btn-contorno" type="button" id="quadroColunas">Editar colunas</button><?php endif; ?>
     <div class="topo-acoes" hidden>
       <div class="segmentado" role="tablist" aria-label="Visualização">
