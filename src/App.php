@@ -953,13 +953,15 @@ final class App
             return $ok(['clientes' => $n->semana->candidatos($u, (string) ($r->query['dia'] ?? ''), $this->semanaGestor($r, $u))]);
         }
 
-        if ($post && preg_match('#^/api/semana/(adicionar|trocar|tirar|saiu)$#', $caminho, $m)) {
+        if ($post && preg_match('#^/api/semana/(adicionar|trocar|turno|tirar|saiu)$#', $caminho, $m)) {
             $id = (int) ($p['cliente_id'] ?? 0);
             $txt = static fn (string $k): string => is_scalar($p[$k] ?? null) ? (string) $p[$k] : '';
 
             switch ($m[1]) {
                 case 'adicionar':
                     return $ok(['cliente' => $n->semana->adicionar($u, $id, $txt('dia'), $txt('turno'))]);
+                case 'turno': // só o turno, mantendo os dias
+                    return $ok(['cliente' => $n->semana->turno($u, $id, $txt('turno'))]);
                 case 'trocar':
                     return $ok(['cliente' => $n->semana->trocar($u, $id, $txt('de_dia'), $txt('para_dia'), $txt('turno'))]);
                 case 'tirar':

@@ -790,3 +790,19 @@ t('POST /api/semana/saiu de cliente de outro gestor dá 403 e nada muda', functi
     eq(403, api($app, $ana, '/api/semana/adicionar', ['cliente_id' => $id, 'dia' => 'terca', 'turno' => 'manha'])['status']);
     eq('ativo|segunda', implode('|', $pdo->query("SELECT status, dias FROM clientes WHERE id = $id")->fetch(PDO::FETCH_NUM)));
 });
+
+t('POST /api/semana/turno troca só o turno; sem CSRF 403; turno igual 422; cliente de outro gestor 403', function (): void {
+    [$app, $pdo, , $ana] = cenario_http();
+    $cl = new Clientes($pdo);
+    $auth = new Auth($pdo);
+    $id = $cl->criar($auth->buscar(2), ['nome' => 'Loja Toda Semana', 'dias' => ['segunda', 'terca', 'quarta', 'quinta', 'sexta'], 'turno' => 'manha']);
+    $beto = $cl->criar($auth->buscar(3), ['nome' => 'Loja do Beto', 'dias' => ['segunda'], 'turno' => 'manha']);
+    eq(403, req($app, $ana, 'POST', '/api/semana/turno', ['cliente_id' => $id, 'turno' => 'tarde'])->status, 'sem CSRF');
+    $r = api($app, $ana, '/api/semana/turno', ['cliente_id' => $id, 'turno' => 'tarde']);
+    eq(200, $r['status']);
+    eq('tarde', $r['cliente']['turno']);
+    eq(['segunda', 'terca', 'quarta', 'quinta', 'sexta'], $r['cliente']['dias']);
+    eq(422, api($app, $ana, '/api/semana/turno', ['cliente_id' => $id, 'turno' => 'tarde'])['status'], 'turno igual');
+    eq(403, api($app, $ana, '/api/semana/turno', ['cliente_id' => $beto, 'turno' => 'tarde'])['status'], 'outro gestor');
+    eq('manha', (string) $pdo->query("SELECT turno FROM clientes WHERE id = $beto")->fetchColumn(), 'nada muda no do Beto');
+});

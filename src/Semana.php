@@ -102,6 +102,23 @@ final class Semana
         });
     }
 
+    /** Só o turno, mantendo os dias (o turno é do cliente e vale para todos os dias dele). Evento trocou_dia sem dia. */
+    public function turno(array $actor, int $clienteId, string $turno): array
+    {
+        $this->validarTurno($turno);
+
+        return $this->agir($actor, $clienteId, function (array $c) use ($actor, $clienteId, $turno): void {
+            $nomes = ['manha' => 'manhã', 'tarde' => 'tarde'];
+
+            if ((string) $c['turno'] === $turno) {
+                throw new InvalidArgumentException('O cliente já está no turno da ' . $nomes[$turno] . '.');
+            }
+
+            $this->gravar($clienteId, $this->diasDe($c), $turno, (string) $c['status']);
+            $this->evento($clienteId, 'trocou_dia', '', 'turno: ' . ($nomes[(string) $c['turno']] ?? 'sem turno') . ' → ' . $nomes[$turno], $actor);
+        });
+    }
+
     public function tirar(array $actor, int $clienteId, string $dia): void
     {
         $this->validarDia($dia);

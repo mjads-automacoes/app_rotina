@@ -109,6 +109,23 @@ t('trocar e tirar mexem só no dia pedido', function (): void {
     eq([['tipo' => 'trocou_dia', 'dia' => 'sexta', 'motivo' => '', 'autor_id' => (int) $ana['id']], ['tipo' => 'tirou_dia', 'dia' => 'quarta', 'motivo' => '', 'autor_id' => (int) $ana['id']]], semana_eventos($n, $ids['bill']));
 });
 
+t('turno: troca só o turno (vale para todos os dias), mesmo com o cliente nos 5 dias; recusa turno igual ou inválido', function (): void {
+    [$n, , $ana, $beto, $ids] = semana_cenario();
+    foreach (['terca', 'quinta', 'sexta'] as $d) {
+        $n->semana->adicionar($ana, $ids['bill'], $d, 'manha');
+    }
+    $n->pdo->exec('DELETE FROM cliente_eventos');
+    $c = $n->semana->turno($ana, $ids['bill'], 'tarde');
+    eq('tarde', $c['turno']);
+    eq(['segunda', 'terca', 'quarta', 'quinta', 'sexta'], $c['dias'], 'dias não mudam');
+    eq([['tipo' => 'trocou_dia', 'dia' => '', 'motivo' => 'turno: manhã → tarde', 'autor_id' => (int) $ana['id']]], semana_eventos($n, $ids['bill']));
+    lanca(fn () => $n->semana->turno($ana, $ids['bill'], 'tarde'), 'já está');
+    lanca(fn () => $n->semana->turno($ana, $ids['bill'], 'noite'), 'urno');
+    lanca(fn () => $n->semana->turno($beto, $ids['bill'], 'manha'), 'outro gestor');
+    eq('tarde', (string) $n->pdo->query('SELECT turno FROM clientes WHERE id = ' . $ids['bill'])->fetchColumn(), 'recusas não mexem');
+    eq(1, count(semana_eventos($n, $ids['bill'])));
+});
+
 t('cliente saiu: inativo, sem dias, nota e evento; tarefa automática aberta sai, manual fica', function (): void {
     [$n, , $ana, , $ids] = semana_cenario();
     $lista = (int) $n->pdo->query('SELECT id FROM listas ORDER BY id LIMIT 1')->fetchColumn();

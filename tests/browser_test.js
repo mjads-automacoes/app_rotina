@@ -621,6 +621,13 @@ echo json_encode(['gestor' => $g, 'pronto' => $pronto, 'semDia' => $semDia, 'ina
     assert.ok(await esperar(`!document.querySelector('.semana-janela') && !!document.querySelector('${sCard(SEMANA.inativo, 'terca')}')`), 'cartão aparece na TER');
     await ev("document.querySelectorAll('#notificacoes .notificacao').forEach(x => x.remove())");
     await shot('21-semana-escuro.png');
+    // Trocar só o turno: "Mesmo dia" + Tarde; o cartão continua na SEG, agora à tarde
+    await clicar(sCard(SEMANA.pronto, 'segunda') + ' [data-acao=trocar]');
+    assert.ok(await esperar("!!document.querySelector('.semana-janela select[name=para_dia]')"), 'diálogo Trocar');
+    assert.equal(await ev("document.querySelector('.semana-janela select[name=para_dia] option').textContent"), 'Mesmo dia (Segunda), só o turno', 'opção mesmo dia');
+    await ev("(() => { const s = document.querySelector('.semana-janela select[name=para_dia]'); s.value = 'segunda'; s.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('input[name=turnoTrocar][value=tarde]').click(); })()");
+    await clicar('[data-janela-ok]');
+    assert.ok(await esperar(`!document.querySelector('.semana-janela') && (document.querySelector('${sCard(SEMANA.pronto, 'segunda')} .semana-card-turno') || {}).textContent === 'Tarde'`), 'turno trocado sem trocar o dia');
     await clicar(sCard(SEMANA.inativo, 'terca') + ' [data-acao=saiu]');
     assert.ok(await esperar("!!document.getElementById('semanaMotivo')"), 'diálogo do motivo');
     await clicar('[data-janela-ok]');

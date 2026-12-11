@@ -130,19 +130,24 @@
   }
 
   function trocar(c, dia) {
+    // "Mesmo dia" (primeira opção) troca só o turno; os outros são os dias que o cliente ainda não tem
     const livres = DIAS.filter((d) => !c.dias.includes(d));
-    if (!livres.length) { erroNoCartao(c.id, dia, "O cliente já está em todos os dias da semana."); return; }
-    const sel = el("select", { class: "semana-para", name: "para_dia", "aria-label": "Novo dia" }, livres.map((d) => el("option", { value: d, text: NOME[d] })));
+    const opcoes = [el("option", { value: dia, text: "Mesmo dia (" + NOME[dia] + "), só o turno" }), ...livres.map((d) => el("option", { value: d, text: NOME[d] }))];
+    const sel = el("select", { class: "semana-para", name: "para_dia", "aria-label": "Novo dia" }, opcoes);
+    if (livres.length) sel.value = livres[0];
     const turno = escolhaTurno("turnoTrocar", c.turno === "tarde" ? "tarde" : "manha");
     janela("Trocar " + c.nome + " de " + NOME[dia], [el("label", { class: "semana-rotulo", text: "Passar para" }), sel, turno], "Trocar", async (mostrarErro) => {
+      const para = sel.value;
+      const t = turnoEscolhido(turno, "turnoTrocar");
       try {
-        await chamar("POST", "/api/semana/trocar", { cliente_id: c.id, de_dia: dia, para_dia: sel.value, turno: turnoEscolhido(turno, "turnoTrocar") });
+        if (para === dia) await chamar("POST", "/api/semana/turno", { cliente_id: c.id, turno: t });
+        else await chamar("POST", "/api/semana/trocar", { cliente_id: c.id, de_dia: dia, para_dia: para, turno: t });
       } catch (e) {
         mostrarErro(e.message);
         erroNoCartao(c.id, dia, e.message);
         return false;
       }
-      toast(c.nome + " passou " + na(sel.value) + ".");
+      toast(para === dia ? c.nome + " passou para a " + TURNO[t].toLowerCase() + " (todos os dias)." : c.nome + " passou " + na(para) + ".");
       carregar();
       return true;
     });
