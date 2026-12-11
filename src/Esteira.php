@@ -487,7 +487,7 @@ final class Esteira
         $st->execute($dia !== '' ? [$dia] : []);
         $nomes = array_column($this->colunas('social'), 'nome', 'id');
 
-        return array_map(static fn (array $e): array => ['id' => (int) $e['id'], 'cliente_id' => (int) $e['cliente_id'], 'cliente' => $e['nome'], 'etapa' => $nomes[$e['coluna']] ?? $e['coluna'],
+        return array_map(static fn (array $e): array => ['id' => (int) $e['id'], 'cliente_id' => (int) $e['cliente_id'], 'cliente' => $e['nome'], 'etapa' => $nomes[$e['coluna']] ?? $e['coluna'], 'coluna' => $e['coluna'],
             'pode_trabalhar' => in_array($e['coluna'], self::ETAPAS_DO_AGENTE, true), 'dia' => $e['dia'], 'semana' => $e['semana'], 're_branding' => (int) $e['rebranding'] === 1,
             'link' => $e['link'], 'observacao' => $e['observacao'], 'ficha' => array_filter(['cores' => $e['cores'], 'logo' => $e['logo'], 'endereco' => $e['endereco'],
                 'horario' => $e['horario'], 'whatsapp' => $e['whatsapp_comercial'], 'site' => $e['dominio'], 'descricao' => $e['descricao'], 'observacoes' => $e['observacoes'], 'link' => $e['cliente_link']])], $st->fetchAll());
@@ -849,23 +849,15 @@ final class Esteira
         $this->pdo->beginTransaction();
 
         try {
-            $achado = null;
-
-            if ($clickupId !== null) {
-                $st = $this->pdo->prepare("SELECT id, clickup_id FROM clientes WHERE clickup_id = ? AND status != 'desligado' ORDER BY id LIMIT 1");
-                $st->execute([$clickupId]);
-                $achado = $st->fetch() ?: null;
-            }
-
             $chave = self::chaveNome($nome);
+            // Primeiro entre os clientes ativos; se so houver par entre os desligados, o cliente saiu: nao recria nem poe na esteira.
+            $achado = $this->acharClienteDoEscritorio($clickupId, $chave, false);
+            $desligado = $achado === null ? $this->acharClienteDoEscritorio($clickupId, $chave, true) : null;
 
-            if ($achado === null && $chave !== '') {
-                foreach ($this->pdo->query("SELECT id, nome, clickup_id FROM clientes WHERE status != 'desligado' ORDER BY id")->fetchAll() as $c) {
-                    if (self::chaveNome((string) $c['nome']) === $chave) {
-                        $achado = $c;
-                        break;
-                    }
-                }
+            if ($desligado !== null) {
+                $this->pdo->commit();
+
+                return ['desligado' => true, 'cliente_id' => (int) $desligado['id'], 'cliente_nome' => (string) $desligado['nome']];
             }
 
             $criado = $achado === null;
@@ -885,11 +877,8 @@ final class Esteira
 
                 $clienteId = $this->clientes->criarSemGestor(['nome' => $nome, 'status' => 'ativo', 'entregaveis' => $entregavel, 'clickup_id' => $clickupId]);
             } else {
+                // Nao grava o clickup_id num cliente achado pelo nome: a tarefa de onboarding pode nao ser a tarefa do cliente (a importacao sincroniza por clickup_id).
                 $clienteId = (int) $achado['id'];
-
-                if ($clickupId !== null && (string) ($achado['clickup_id'] ?? '') === '') {
-                    $this->pdo->prepare('UPDATE clientes SET clickup_id = ? WHERE id = ?')->execute([$clickupId, $clienteId]);
-                }
             }
 
             $ja = $this->pdo->prepare("SELECT id FROM esteira WHERE tipo = 'social' AND cliente_id = ?");
@@ -909,6 +898,31 @@ final class Esteira
 
         return ['cliente_id' => $clienteId, 'cartao_id' => $cartaoId, 'cliente_nome' => (string) $c->fetchColumn(), 'dia' => (string) ($this->obter($cartaoId)['dia'] ?? ''),
             'cliente_criado' => $criado, 'ja_estava' => $jaEstava];
+    }
+
+    /** Cliente pelo clickup_id e, sem par, pela chave do nome: so entre os desligados ($desligados) ou so entre os demais. */
+    private function acharClienteDoEscritorio(?string $clickupId, string $chave, bool $desligados): ?array
+    {
+        $filtro = $desligados ? "status = 'desligado'" : "status != 'desligado'";
+
+        if ($clickupId !== null) {
+            $st = $this->pdo->prepare("SELECT id, nome FROM clientes WHERE clickup_id = ? AND $filtro ORDER BY id LIMIT 1");
+            $st->execute([$clickupId]);
+
+            if ($c = $st->fetch()) {
+                return $c;
+            }
+        }
+
+        if ($chave !== '') {
+            foreach ($this->pdo->query("SELECT id, nome FROM clientes WHERE $filtro ORDER BY id")->fetchAll() as $c) {
+                if (self::chaveNome((string) $c['nome']) === $chave) {
+                    return $c;
+                }
+            }
+        }
+
+        return null;
     }
 
     /** Entregaveis (planos) que levam Social Media, para o cadastro pela tela: [{id, nome}]. */

@@ -121,6 +121,7 @@ t('agente de Social Media pelo MCP: ve os posts do dia, comeca, avisa falta de d
     $n->esteira->editar($admin, $id, ['dia' => 'quarta']);
     $lista = $mcp('social_media', 'listar_posts_do_dia', ['dia' => 'quarta'])['posts'];
     eq(['Post Cliente', 'A produzir', true, '#ff0000'], [$lista[0]['cliente'], $lista[0]['etapa'], $lista[0]['pode_trabalhar'], $lista[0]['ficha']['cores']]);
+    eq('a_produzir', $lista[0]['coluna'], 'id da coluna exposto ao agente');
     eq([], $mcp('social_media', 'listar_posts_do_dia', ['dia' => 'sexta'])['posts']);
     ok(!empty($mcp('criativos', 'listar_posts_do_dia')['isError']), 'outros agentes nao tem');
     eq('Em produção', $mcp('social_media', 'comecar_post', ['id' => $id])['etapa']);
@@ -515,15 +516,35 @@ t('esteira social MCP: adicionar_cliente_social acha pelo nome, cria, não dupli
     eq(['abc', $ids['Tráfego e Social Media'], null, 'ativo'], [$cl['clickup_id'], $cl['entregaveis'], $cl['gestor_id'], $cl['status']]);
     $r3 = mcp_social($n, 'social_media', 'adicionar_cliente_social', ['nome' => 'Outro Nome Qualquer', 'clickup_id' => 'abc']);
     eq([$r['cliente_id'], false, true], [$r3['cliente_id'], $r3['cliente_criado'], $r3['ja_estava']]);
-    // plano sem par: entregável vazio; cliente achado sem clickup_id ganha o informado
+    // plano sem par: entregável vazio; cliente achado pelo nome NÃO ganha o clickup_id informado (revisão final, M2)
     $r4 = mcp_social($n, 'social_media', 'adicionar_cliente_social', ['nome' => 'Sem Plano', 'plano' => 'xyz']);
     eq('', (string) $n->pdo->query('SELECT entregaveis FROM clientes WHERE id = ' . (int) $r4['cliente_id'])->fetchColumn());
-    mcp_social($n, 'social_media', 'adicionar_cliente_social', ['nome' => 'sem plano', 'clickup_id' => 'zzz']);
-    eq('zzz', (string) $n->pdo->query('SELECT clickup_id FROM clientes WHERE id = ' . (int) $r4['cliente_id'])->fetchColumn());
+    $r5 = mcp_social($n, 'social_media', 'adicionar_cliente_social', ['nome' => 'sem plano', 'clickup_id' => 'zzz']);
+    eq([$r4['cliente_id'], true], [$r5['cliente_id'], $r5['ja_estava']]);
+    eq('', (string) $n->pdo->query('SELECT clickup_id FROM clientes WHERE id = ' . (int) $r4['cliente_id'])->fetchColumn());
     $r = mcp_social($n, 'criativos', 'adicionar_cliente_social', ['nome' => 'Pet Food']);
     ok(!empty($r['isError']), 'outros agentes não');
     $r = mcp_social($n, 'social_media', 'adicionar_cliente_social', ['nome' => ' ']);
     ok(!empty($r['isError']), 'nome obrigatório');
+});
+
+t('esteira social MCP: adicionar_cliente_social não revive cliente desligado (nome ou clickup_id)', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $saiu = $n->clientes->criar($ana, ['nome' => 'Clínica Saiu', 'status' => 'desligado']);
+    $n->pdo->prepare('UPDATE clientes SET clickup_id = ? WHERE id = ?')->execute(['cu-saiu', $saiu]);
+    $total = static fn (): array => [(int) $n->pdo->query('SELECT COUNT(*) FROM clientes')->fetchColumn(), (int) $n->pdo->query("SELECT COUNT(*) FROM esteira WHERE tipo = 'social'")->fetchColumn()];
+    $antes = $total();
+    $r = mcp_social($n, 'social_media', 'adicionar_cliente_social', ['nome' => 'CLINICA SAIU']);
+    eq([true, true, $saiu, 'Clínica Saiu'], [$r['ok'] ?? null, $r['desligado'] ?? null, $r['cliente_id'] ?? null, $r['cliente_nome'] ?? null], 'pelo nome');
+    ok(!isset($r['cartao_id']), 'sem cartão');
+    $r = mcp_social($n, 'social_media', 'adicionar_cliente_social', ['nome' => 'Nome Diferente', 'clickup_id' => 'cu-saiu']);
+    eq([true, $saiu], [$r['desligado'] ?? null, $r['cliente_id'] ?? null], 'pelo clickup_id');
+    eq($antes, $total(), 'não criou cliente nem cartão');
+    eq('desligado', (string) $n->pdo->query('SELECT status FROM clientes WHERE id = ' . $saiu)->fetchColumn());
+    // com um ativo de mesmo nome, vale o ativo
+    $ativo = $n->clientes->criar($ana, ['nome' => 'Clinica  Saiu ', 'status' => 'ativo']);
+    $r = mcp_social($n, 'social_media', 'adicionar_cliente_social', ['nome' => 'Clínica Saiu']);
+    eq([$ativo, false], [$r['cliente_id'], $r['desligado'] ?? false]);
 });
 
 t('esteira social MCP: listar_posts_do_dia traz cliente_id e o link do Drive na ficha', function (): void {
