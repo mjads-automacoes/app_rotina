@@ -28,6 +28,9 @@ $diaHoje = (int) $hoje->format('N') <= 5 ? Rotina::DIAS[(int) $hoje->format('N')
           <?php foreach ($pessoas as $p): ?><option value="<?= (int) $p['id'] ?>"><?= e((string) $p['nome']) ?></option><?php endforeach; ?>
         </select>
       <?php endif; ?>
+      <?php if (!empty($podeAdicionar)): ?>
+        <button class="btn btn-primario" type="button" id="esteiraAdicionar">Adicionar cliente</button>
+      <?php endif; ?>
       <?php if ($admin): ?>
         <button class="btn btn-contorno" type="button" id="esteiraColunas">Editar colunas</button>
       <?php endif; ?>

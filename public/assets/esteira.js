@@ -12,7 +12,7 @@
   const DIAS = [["segunda", "Seg"], ["terca", "Ter"], ["quarta", "Qua"], ["quinta", "Qui"], ["sexta", "Sex"]];
   const nomeDia = (d) => (DIAS.find((x) => x[0] === d) || [0, "sem dia"])[1];
   // Social Media mostra so os clientes do dia (pedido do dono 02/12/2026); Seg a Sex troca o dia, comecando em hoje
-  const state = { cartoes: [], colunas: [], pessoas: [], semana: "", passada: [], arrastando: null, dia: raiz.dataset.hoje || "segunda" };
+  const state = { cartoes: [], colunas: [], pessoas: [], semana: "", passada: [], planos: [], arrastando: null, dia: raiz.dataset.hoje || "segunda" };
   const ui = { quadro: $("esteiraQuadro"), hoje: $("esteiraHoje"), pessoa: $("esteiraPessoa"), gaveta: $("gaveta"), fundo: $("gavetaFundo") };
   const url = "/api/esteira/" + tipo;
   // Gravações (09/12/2026): no Video Maker, quem tem a aba Gravações vê "Marcar gravação" no cartão do cliente
@@ -21,7 +21,7 @@
   async function carregar() {
     try {
       const r = await chamar("GET", url + (ui.pessoa && ui.pessoa.value ? "?responsavel=" + ui.pessoa.value : ""), undefined, { silencioso: true });
-      Object.assign(state, { cartoes: r.cartoes, colunas: r.colunas, pessoas: r.pessoas, semana: r.semana || "", passada: r.passada || [] });
+      Object.assign(state, { cartoes: r.cartoes, colunas: r.colunas, pessoas: r.pessoas, semana: r.semana || "", passada: r.passada || [], planos: r.planos_social || [] });
       desenhar();
     } catch (e) { toast(e.message, true); }
   }
@@ -276,6 +276,84 @@
       linhas, nova, salvar);
     ui.gaveta.hidden = false;
     ui.fundo.hidden = false;
+  });
+
+  // ---- Social (11/12/2026): quem cuida da esteira (o Pablo) busca um cliente que já existe ou cadastra um novo
+  const DIA_LONGO = { segunda: "segunda", terca: "terça", quarta: "quarta", quinta: "quinta", sexta: "sexta" };
+  async function entrou(r) {
+    fechar();
+    await carregar();
+    const c = state.cartoes.find((x) => x.id === r.id);
+    if (c && c.dia) { state.dia = c.dia; desenhar(); }
+    toast(c && c.dia ? "Cliente na esteira de " + DIA_LONGO[c.dia] + "." : "Cliente na esteira.");
+  }
+  const seletorDia = (nome) => {
+    const s = el("select", { name: nome, "aria-label": "Dia na rotina" }, [el("option", { value: "", text: "Dia mais vazio" }), ...DIAS.map(([d]) => el("option", { value: d, text: DIA_LONGO[d] }))]);
+    s.value = state.dia;
+    return s;
+  };
+  const botaoAdicionar = $("esteiraAdicionar");
+  if (botaoAdicionar) botaoAdicionar.addEventListener("click", () => {
+    // Buscar: lista ao digitar (a partir de 2 letras, 250 ms depois da última tecla)
+    const busca = el("input", { type: "search", placeholder: "Nome do cliente", "aria-label": "Buscar cliente", autocomplete: "off" });
+    const lista = el("ul", { class: "esteira-add-lista", "aria-live": "polite" });
+    let espera = null;
+    let pedido = 0;
+    const listar = async () => {
+      const q = busca.value.trim();
+      const meu = ++pedido;
+      if (q.length < 2) { lista.replaceChildren(); return; }
+      try {
+        const r = await chamar("GET", url + "/buscar?q=" + encodeURIComponent(q), undefined, { silencioso: true });
+        if (meu !== pedido) return;
+        lista.replaceChildren(...(r.clientes.length ? r.clientes.map((c) => {
+          const dia = seletorDia("dia");
+          const add = el("button", { type: "button", class: "btn btn-primario btn-mini", text: "Adicionar" });
+          add.addEventListener("click", async () => {
+            add.disabled = true;
+            try { await entrou(await chamar("POST", url + "/adicionar", { cliente_id: c.id, dia: dia.value })); } catch (e) { add.disabled = false; toast(e.message, true); }
+          });
+          return el("li", { class: "esteira-add-item" }, [
+            el("span", { class: "esteira-add-nome" }, [el("strong", { text: c.nome }), c.entregavel_nome ? el("small", { class: "muted", text: c.entregavel_nome }) : null]),
+            dia, add,
+          ]);
+        }) : [el("li", { class: "muted", text: "Nenhum cliente fora da esteira com esse nome. Cadastre abaixo." })]));
+      } catch (e) { if (meu === pedido) lista.replaceChildren(el("li", { class: "muted", text: e.message })); }
+    };
+    busca.addEventListener("input", () => { clearTimeout(espera); espera = setTimeout(listar, 250); });
+
+    // Cadastrar novo: cliente sem gestor, com um plano que tem Social Media
+    const nome = el("input", { type: "text", name: "nome", maxlength: "120", required: true, autocomplete: "off" });
+    const plano = el("select", { name: "entregavel", required: true }, [el("option", { value: "", text: "Escolha o plano" }), ...state.planos.map((p) => el("option", { value: p.id, text: p.nome }))]);
+    const dia = seletorDia("dia");
+    const instagram = el("input", { type: "text", name: "instagram", maxlength: "80", placeholder: "@perfil", autocomplete: "off" });
+    const drive = el("input", { type: "url", name: "drive", placeholder: "https://drive.google.com/…" });
+    const cadastrar = el("button", { type: "submit", class: "btn btn-primario", text: "Cadastrar e pôr na esteira" });
+    const form = el("form", { class: "esteira-form" }, [
+      el("label", {}, [el("span", { text: "Nome do cliente" }), nome]),
+      el("label", {}, [el("span", { text: "Plano" }), plano]),
+      el("label", {}, [el("span", { text: "Dia na rotina" }), dia]),
+      el("label", {}, [el("span", { text: "Instagram (opcional)" }), instagram]),
+      el("label", {}, [el("span", { text: "Pasta no Drive (opcional)" }), drive]),
+      cadastrar,
+    ]);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      cadastrar.disabled = true;
+      try { await entrou(await chamar("POST", url + "/cadastrar", { nome: nome.value, entregavel: plano.value, dia: dia.value, instagram: instagram.value, drive: drive.value })); }
+      catch (e) { cadastrar.disabled = false; toast(e.message, true); }
+    });
+
+    const x = el("button", { type: "button", class: "btn btn-icone", "aria-label": "Fechar", text: "✕" });
+    x.addEventListener("click", fechar);
+    ui.gaveta.replaceChildren(
+      el("div", { class: "gaveta-topo" }, [el("h2", { text: "Adicionar cliente" }), x]),
+      el("section", { class: "esteira-add" }, [el("h3", { text: "Buscar" }), el("p", { class: "muted", text: "Cliente que já está na Rotina e ainda não está na esteira. Entra com o selo Re-Branding." }), busca, lista]),
+      el("section", { class: "esteira-add" }, [el("h3", { text: "Cadastrar novo" }), el("p", { class: "muted", text: "Cliente que ainda não está na Rotina. Fica sem gestor até o administrador escolher." }), form]),
+    );
+    ui.gaveta.hidden = false;
+    ui.fundo.hidden = false;
+    busca.focus();
   });
 
   const modelos = $("esteiraModelos");

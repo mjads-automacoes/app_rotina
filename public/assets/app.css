@@ -2296,3 +2296,16 @@ button.org-midia:hover, button.org-midia:focus-visible { border-color: var(--ace
 .midia-janela-fechar { background: none; border: 0; color: #fff; font-size: 1.4rem; line-height: 1; cursor: pointer; padding: 4px 8px; }
 .midia-janela img { max-width: 100%; max-height: calc(100vh - 110px); object-fit: contain; border-radius: 8px; display: block; margin: 0 auto; }
 .midia-janela iframe { width: min(420px, calc((100vh - 110px) * 9 / 16), 100%); aspect-ratio: 9 / 16; border: 0; border-radius: 8px; background: #000; display: block; margin: 0 auto; }
+/* Esteira social (11/12/2026): gaveta "Adicionar cliente" (buscar ou cadastrar novo) */
+.esteira-add { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--borda); }
+.esteira-add h3 { margin: 0; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.esteira-add p { margin: 0; font-size: 0.85rem; }
+.esteira-add-lista { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.esteira-add-item { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); }
+.esteira-add-item select { width: auto; }
+.esteira-add-nome { display: grid; gap: 2px; min-width: 0; }
+.esteira-add-nome strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (max-width: 520px) {
+  .esteira-add-item { grid-template-columns: 1fr auto; }
+  .esteira-add-nome { grid-column: 1 / -1; }
+}

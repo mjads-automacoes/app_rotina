@@ -709,3 +709,28 @@ t('esteira social: GET devolve a semana e os posts da semana passada que nao for
     eq('2026-11-09', $r['semana'] ?? null, 'segunda desta semana');
     eq([['cliente_nome' => 'Loja Parada', 'dia' => 'segunda', 'etapa_nome' => 'Em produção', 'esteira_id' => $parado]], $r['passada'] ?? null, 'só o post parado');
 });
+
+t('esteira social: buscar, adicionar e cadastrar pela tela para quem tem a aba Designer; vídeo continua só admin', function (): void {
+    [$app, $pdo, $admin, $ana] = cenario_http();
+    $n = Nucleo::montar($pdo);
+    $adm = $n->auth->buscar((int) $pdo->query("SELECT id FROM usuarios WHERE email = 'admin@exemplo.com'")->fetchColumn());
+    $pet = $n->clientes->criar($adm, ['nome' => 'Pet Food', 'status' => 'ativo']);
+    eq(403, req($app, $ana, 'GET', '/api/esteira/social/buscar', [], ['q' => 'pet'])->status, 'sem a aba');
+    $pdo->exec("UPDATE usuarios SET abas = 'designer' WHERE email = 'ana@exemplo.com'");
+    $r = apiget($app, $ana, '/api/esteira/social/buscar', ['q' => 'pet']);
+    eq(200, $r['status']);
+    eq(['Pet Food'], array_column($r['clientes'] ?? [], 'nome'));
+    ok(str_contains(req($app, $ana, 'GET', '/esteira', [], ['tipo' => 'social'])->body, 'id="esteiraAdicionar"'), 'botão Adicionar cliente para quem tem a aba');
+    $l = apiget($app, $ana, '/api/esteira/social');
+    ok(in_array('Tráfego e Social Media', array_column($l['planos_social'] ?? [], 'nome'), true) && !in_array('Tráfego', array_column($l['planos_social'] ?? [], 'nome'), true), 'planos com social');
+    $a = api($app, $ana, '/api/esteira/social/adicionar', ['cliente_id' => $pet, 'dia' => 'quarta']);
+    eq(200, $a['status']);
+    eq('quarta', $n->esteira->obter((int) $a['id'])['dia']);
+    $ids = array_column($n->clientes->entregaveis(), 'id', 'nome');
+    $c = api($app, $ana, '/api/esteira/social/cadastrar', ['nome' => 'Studio Nova', 'entregavel' => $ids['Tráfego e Social Media'], 'dia' => 'sexta']);
+    eq(200, $c['status']);
+    eq(['sexta', 'social'], [$n->esteira->obter((int) $c['id'])['dia'], $n->esteira->obter((int) $c['id'])['tipo']]);
+    eq(422, api($app, $ana, '/api/esteira/social/cadastrar', ['nome' => 'Studio Nova', 'entregavel' => $ids['Tráfego e Social Media']])['status'], 'nome repetido');
+    $pdo->exec("UPDATE usuarios SET abas = 'video_maker' WHERE email = 'ana@exemplo.com'");
+    eq(403, api($app, $ana, '/api/esteira/video/adicionar', ['cliente_id' => $pet])['status'], 'vídeo: só admin');
+});

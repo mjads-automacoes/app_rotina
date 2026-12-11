@@ -434,13 +434,24 @@ final class Clientes
 
     public function criar(array $actor, array $dados): int
     {
-        $v = $this->validar($dados);
         $gestorId = (int) $actor['id'];
 
         if ($actor['papel'] === 'admin' && isset($dados['gestor_id']) && (int) $dados['gestor_id'] > 0) {
             $gestorId = $this->responsavelValido((int) $dados['gestor_id']);
         }
 
+        return $this->inserir($gestorId, $dados);
+    }
+
+    /** Cliente sem gestor (gestor_id NULL): cadastro pela esteira de Social Media, onde quem cadastra (o designer) nao e o gestor. */
+    public function criarSemGestor(array $dados): int
+    {
+        return $this->inserir(null, $dados);
+    }
+
+    private function inserir(?int $gestorId, array $dados): int
+    {
+        $v = $this->validar($dados);
         $agora = date(DATE_ATOM);
         $this->pdo->prepare('INSERT INTO clientes (gestor_id, nome, empresa, descricao, link, dias, turno, status, contato_nome, contato_telefone, contato_email, plataformas, orcamento, observacoes, clickup_id, clickup_dados, criado_em, atualizado_em, cnpj, cidade, estado, entregaveis)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')

@@ -450,3 +450,40 @@ t('esteira social: quem tem a aba Esteira · Social Media vê todos os cartões,
     $n->pdo->exec('UPDATE esteira SET responsavel_id = ' . (int) $admin['id'] . ' WHERE id = ' . $n->esteira->adicionar('video', $cv));
     eq([], $n->esteira->cartoes($vm, 'video'), 'video maker não vê cartão de outra pessoa');
 });
+
+t('esteira social: Pablo (aba Designer) busca e adiciona cliente; cadastra cliente novo; recusas e permissões', function (): void {
+    [$n, $admin, $ana, $beto] = nucleo_teste();
+    $n->pdo->exec('UPDATE usuarios SET abas = \'designer\' WHERE id = ' . (int) $beto['id']);
+    $pablo = $n->auth->buscar((int) $beto['id']);
+    $ids = array_column($n->clientes->entregaveis(), 'id', 'nome');
+    $pet = $n->clientes->criar($ana, ['nome' => 'Pet Food', 'status' => 'ativo']);
+    $n->clientes->criar($ana, ['nome' => 'Pet Desligado', 'status' => 'desligado']);
+    ok($n->esteira->podeAdicionar($pablo, 'social') && $n->esteira->podeAdicionar($admin, 'social'), 'Pablo e admin adicionam');
+    ok(!$n->esteira->podeAdicionar($pablo, 'video') && !$n->esteira->podeAdicionar($ana, 'social'), 'vídeo e gestor sem a aba não');
+    eq([['id' => $pet, 'nome' => 'Pet Food', 'entregavel_nome' => '']], $n->esteira->buscarParaAdicionar($pablo, 'social', 'pet'), 'acha Pet Food, não o desligado');
+    eq([$pet], array_column($n->esteira->buscarParaAdicionar($pablo, 'social', 'PÉT f'), 'id'), 'sem acento e sem caixa');
+    $id = $n->esteira->adicionarPelaTela($pablo, 'social', $pet, 'quarta');
+    $c = array_column($n->esteira->cartoes($admin, 'social'), null, 'id')[$id];
+    eq(['a_produzir', true, 'quarta'], [$c['coluna'], $c['rebranding'], $c['dia']], 'A produzir, Re-Branding e quarta');
+    eq([], $n->esteira->buscarParaAdicionar($pablo, 'social', 'pet'), 'já na esteira: some da busca');
+    // cadastro de cliente novo
+    $cid = $n->esteira->cadastrarClienteSocial($pablo, ['nome' => 'Studio Nova', 'entregavel' => $ids['Tráfego e Social Media'], 'dia' => 'sexta', 'instagram' => '@studionova', 'drive' => 'https://drive.google.com/x']);
+    $novo = $n->pdo->query('SELECT c.* FROM clientes c JOIN esteira e ON e.cliente_id = c.id WHERE e.id = ' . $cid)->fetch();
+    eq(['Studio Nova', null, 'ativo', $ids['Tráfego e Social Media'], 'https://drive.google.com/x'], [$novo['nome'], $novo['gestor_id'], $novo['status'], $novo['entregaveis'], $novo['link']]);
+    ok(str_contains((string) $novo['observacoes'], 'Instagram: @studionova'), 'Instagram nas observações');
+    eq(['sexta', true], [$n->esteira->obter($cid)['dia'], (int) $n->esteira->obter($cid)['rebranding'] === 1], 'cartão em sexta com Re-Branding');
+    lanca(fn () => $n->esteira->cadastrarClienteSocial($pablo, ['nome' => 'studio nová', 'entregavel' => $ids['Tráfego e Social Media']]), 'Já existe');
+    lanca(fn () => $n->esteira->cadastrarClienteSocial($pablo, ['nome' => 'Outro', 'entregavel' => $ids['Tráfego']]), 'Escolha um plano com Social Media');
+    lanca(fn () => $n->esteira->cadastrarClienteSocial($pablo, ['nome' => 'Outro', 'entregavel' => $ids['Tráfego e Social Media'], 'drive' => 'ftp://x']), 'https://');
+    lanca(fn () => $n->esteira->cadastrarClienteSocial($pablo, ['nome' => '', 'entregavel' => $ids['Tráfego e Social Media']]), '120');
+    // sem a aba Designer: AcessoNegado nos três
+    foreach ([fn () => $n->esteira->buscarParaAdicionar($ana, 'social', 'pet'), fn () => $n->esteira->adicionarPelaTela($ana, 'social', $pet),
+        fn () => $n->esteira->cadastrarClienteSocial($ana, ['nome' => 'X', 'entregavel' => $ids['Tráfego e Social Media']])] as $f) {
+        try {
+            $f();
+            throw new RuntimeException('era esperado AcessoNegado');
+        } catch (AcessoNegado $e) {
+            ok(str_contains($e->getMessage(), 'Só quem cuida da esteira adiciona.'));
+        }
+    }
+});

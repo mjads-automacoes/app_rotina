@@ -712,6 +712,141 @@ final class Esteira
         return $arquivados;
     }
 
+    /**
+     * Entrada pela tela (pedido do dono 11/12/2026): na de Social Media, quem tem a aba Designer (o Pablo) adiciona um cliente
+     * que ja existe ou cadastra um novo; o admin tambem. Na de Video Maker, so o admin.
+     */
+    public function podeAdicionar(array $actor, string $tipo): bool
+    {
+        return $actor['papel'] === 'admin' || (self::tipo($tipo) === 'social' && in_array(self::ABA['social'], Auth::abasDe($actor), true));
+    }
+
+    private function exigirAdicionar(array $actor, string $tipo): void
+    {
+        if (!$this->podeAdicionar($actor, $tipo)) {
+            throw new AcessoNegado('Só quem cuida da esteira adiciona.');
+        }
+    }
+
+    /** Ate 20 clientes (nao desligados) que ainda nao estao nesta esteira e cujo nome contem $q, sem diferenciar acento e caixa. */
+    public function buscarParaAdicionar(array $actor, string $tipo, string $q): array
+    {
+        $this->exigirAdicionar($actor, $tipo);
+        $chave = self::chaveNome($q);
+
+        if ($chave === '') {
+            return [];
+        }
+
+        $nomes = array_column($this->clientes->entregaveis(), 'nome', 'id');
+        $st = $this->pdo->prepare("SELECT c.id, c.nome, c.entregaveis FROM clientes c WHERE c.status != 'desligado'
+            AND NOT EXISTS (SELECT 1 FROM esteira e WHERE e.tipo = ? AND e.cliente_id = c.id) ORDER BY c.nome COLLATE NOCASE");
+        $st->execute([$tipo]);
+        $achados = [];
+
+        foreach ($st->fetchAll() as $c) {
+            if (str_contains(self::chaveNome((string) $c['nome']), $chave)) {
+                $achados[] = ['id' => (int) $c['id'], 'nome' => (string) $c['nome'], 'entregavel_nome' => (string) ($nomes[$c['entregaveis']] ?? '')];
+
+                if (count($achados) === 20) {
+                    break;
+                }
+            }
+        }
+
+        return $achados;
+    }
+
+    /** Poe o cliente na esteira pela tela (Social Media: com o selo Re-Branding) e, se veio um dia valido, grava o dia. */
+    public function adicionarPelaTela(array $actor, string $tipo, int $clienteId, string $dia = ''): int
+    {
+        $this->exigirAdicionar($actor, $tipo);
+        $st = $this->pdo->prepare("SELECT 1 FROM clientes WHERE id = ? AND status != 'desligado'");
+        $st->execute([$clienteId]);
+
+        if ($st->fetchColumn() === false) {
+            throw new InvalidArgumentException('Cliente não encontrado.');
+        }
+
+        $id = $this->adicionar($tipo, $clienteId, true);
+
+        if (in_array($dia, Rotina::DIAS, true)) {
+            $this->pdo->prepare('UPDATE esteira SET dia = ?, atualizado_em = ? WHERE id = ?')->execute([$dia, date(DATE_ATOM), $id]);
+        }
+
+        return $id;
+    }
+
+    /** Cadastra um cliente novo (sem gestor) com um plano que tem Social Media e ja o poe na esteira de Social Media. */
+    public function cadastrarClienteSocial(array $actor, array $d): int
+    {
+        $this->exigirAdicionar($actor, 'social');
+        $nome = trim((string) ($d['nome'] ?? ''));
+
+        if ($nome === '' || mb_strlen($nome) > 120) {
+            throw new InvalidArgumentException('Informe o nome do cliente (até 120 caracteres).');
+        }
+
+        $entregavel = trim((string) ($d['entregavel'] ?? ''));
+
+        if (!in_array($entregavel, array_column($this->planosSocial(), 'id'), true)) {
+            throw new InvalidArgumentException('Escolha um plano com Social Media.');
+        }
+
+        $instagram = trim((string) ($d['instagram'] ?? ''));
+
+        if (mb_strlen($instagram) > 80) {
+            throw new InvalidArgumentException('O Instagram tem até 80 caracteres.');
+        }
+
+        $drive = trim((string) ($d['drive'] ?? ''));
+
+        if ($drive !== '' && !str_starts_with($drive, 'https://')) {
+            throw new InvalidArgumentException('O link do Drive precisa começar com https://.');
+        }
+
+        $chave = self::chaveNome($nome);
+
+        foreach ($this->pdo->query("SELECT nome FROM clientes WHERE status != 'desligado'")->fetchAll(PDO::FETCH_COLUMN) as $outro) {
+            if ($chave !== '' && self::chaveNome((string) $outro) === $chave) {
+                throw new InvalidArgumentException('Já existe um cliente com esse nome: use a busca.');
+            }
+        }
+
+        $this->pdo->beginTransaction();
+
+        try {
+            $clienteId = $this->clientes->criarSemGestor(['nome' => $nome, 'status' => 'ativo', 'entregaveis' => $entregavel, 'link' => $drive,
+                'observacoes' => $instagram !== '' ? 'Instagram: ' . $instagram : '']);
+            $id = $this->adicionarPelaTela($actor, 'social', $clienteId, (string) ($d['dia'] ?? ''));
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            $this->pdo->rollBack();
+
+            throw $e;
+        }
+
+        return $id;
+    }
+
+    /** Entregaveis (planos) que levam Social Media, para o cadastro pela tela: [{id, nome}]. */
+    public function planosSocial(): array
+    {
+        return array_values(array_map(static fn (array $e): array => ['id' => (string) $e['id'], 'nome' => (string) $e['nome']],
+            array_filter($this->clientes->entregaveis(), static fn (array $e): bool => Onboarding::caminhos((string) $e['nome'])['social'] ?? false)));
+    }
+
+    /** Nome para comparar: minusculas, sem acento, sem "ltda", "me", "eireli" e "s.a", so letras e numeros. */
+    private static function chaveNome(string $nome): string
+    {
+        $s = strtr(mb_strtolower($nome), ['á' => 'a', 'à' => 'a', 'ã' => 'a', 'â' => 'a', 'ä' => 'a', 'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
+            'í' => 'i', 'ì' => 'i', 'î' => 'i', 'ï' => 'i', 'ó' => 'o', 'ò' => 'o', 'õ' => 'o', 'ô' => 'o', 'ö' => 'o', 'ú' => 'u', 'ù' => 'u',
+            'û' => 'u', 'ü' => 'u', 'ç' => 'c', 'ñ' => 'n']);
+        $s = (string) preg_replace('#(?<![a-z0-9])(ltda|me|eireli|s\.a|s/a)\.?(?![a-z0-9])#', ' ', $s);
+
+        return (string) preg_replace('/[^a-z0-9]/', '', $s);
+    }
+
     private function podeMexer(array $actor, int $id): array
     {
         $e = $this->obter($id);

@@ -320,7 +320,8 @@ final class App
 
             return $this->tela($r, $u, 'esteira', ['tipo' => $tipo, 'tipos' => $tipos, 'colunas' => $this->n->esteira->colunas($tipo), 'pessoas' => $this->n->esteira->pessoas($tipo),
                 'faltando' => $u['papel'] === 'admin' ? $this->n->esteira->faltando($tipo) : [], 'hoje' => $this->agora(),
-                'avisos' => $u['papel'] === 'admin' && $tipo === 'video' ? $this->n->esteira->avisos() : [], 'modelos' => $this->n->esteira->modelos()]);
+                'avisos' => $u['papel'] === 'admin' && $tipo === 'video' ? $this->n->esteira->avisos() : [], 'modelos' => $this->n->esteira->modelos(),
+                'podeAdicionar' => $tipo === 'social' && $this->n->esteira->podeAdicionar($u, 'social')]);
         }
 
         // Análise do dia (escritório, 04/12/2026): a tela é montada pelo analise.js a partir de /api/analise
@@ -1156,6 +1157,15 @@ final class App
             return $ok(['historico' => $n->esteira->historico($u, (int) $m[1])]);
         }
 
+        // Social (11/12/2026): quem tem a aba Designer (o Pablo) busca e adiciona cliente ou cadastra um novo
+        if ($get && $caminho === '/api/esteira/social/buscar') {
+            return $ok(['clientes' => $n->esteira->buscarParaAdicionar($u, 'social', (string) ($r->query['q'] ?? ''))]);
+        }
+
+        if ($post && $caminho === '/api/esteira/social/cadastrar') {
+            return $ok(['id' => $n->esteira->cadastrarClienteSocial($u, $p)]);
+        }
+
         if (preg_match('#^/api/esteira/(social|video)(?:/(\d+)(?:/(mover|excluir))?|/(puxar|adicionar))?$#', $caminho, $m)) {
             $tipo = $m[1];
             $id = (int) ($m[2] ?? 0);
@@ -1168,7 +1178,8 @@ final class App
 
                 // Social (10/12/2026): a segunda desta semana e os posts da semana passada que nao foram publicados
                 if ($tipo === 'social') {
-                    $lista += ['semana' => Esteira::semanaDe($this->agora()), 'passada' => $n->esteira->pendentesDaSemanaPassada($u, $this->agora())];
+                    $lista += ['semana' => Esteira::semanaDe($this->agora()), 'passada' => $n->esteira->pendentesDaSemanaPassada($u, $this->agora()),
+                        'planos_social' => $n->esteira->planosSocial()];
                 }
 
                 return $ok($lista);
@@ -1177,6 +1188,7 @@ final class App
             if ($post) {
                 $res = match (true) {
                     $acao === 'puxar' => ['adicionados' => $n->esteira->puxarPelosEntregaveis($u, $tipo)],
+                    $acao === 'adicionar' && $tipo === 'social' => ['id' => $n->esteira->adicionarPelaTela($u, 'social', (int) ($p['cliente_id'] ?? 0), (string) ($p['dia'] ?? ''))],
                     $acao === 'adicionar' => $u['papel'] === 'admin' ? ['id' => $n->esteira->adicionar($tipo, (int) ($p['cliente_id'] ?? 0))] : throw new AcessoNegado('Só o administrador adiciona.'),
                     $acao === 'mover' => $n->esteira->mover($u, $id, (string) ($p['coluna'] ?? '')),
                     $acao === 'excluir' => $n->esteira->remover($u, $id),
