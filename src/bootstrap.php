@@ -19,6 +19,7 @@ require_once __DIR__ . '/Plataformas.php';
 require_once __DIR__ . '/Analise.php'; // Análise do dia
 require_once __DIR__ . '/Gravacoes.php'; // Gravações com o videomaker
 require_once __DIR__ . '/PesquisasSocial.php'; // Pesquisa de satisfação do social media
+require_once __DIR__ . '/Semana.php'; // Minha semana
 require_once __DIR__ . '/Nucleo.php';
 require_once __DIR__ . '/Demo.php';
 require_once __DIR__ . '/App.php';
