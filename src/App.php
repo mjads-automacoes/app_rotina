@@ -1289,6 +1289,10 @@ final class App
         $flash = $r->sessao->d['flash'] ?? null;
         unset($r->sessao->d['flash']);
         $conteudo = View::render($view, ['r' => $r, 'usuario' => $u, 'flash' => $flash] + $vars);
+        if ($view === 'login') {
+            // login "Esteira da agência" (11/12/2026): página inteira, fora do layout
+            return Response::html($conteudo, $status);
+        }
 
         return Response::html(View::render('layout', ['r' => $r, 'usuario' => $u, 'flash' => $flash, 'ativo' => $view, 'conteudo' => $conteudo, 'embutido' => $r->header('Sec-Fetch-Dest') === 'iframe']), $status);
     }
