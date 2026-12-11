@@ -561,3 +561,9 @@ O dono tem pendências no WhatsRedirect (outra pasta, outro repositório): um er
 - **Página pública** `/pesquisa/<token>` (antes do CSRF e do login): nota 0 a 10 + "O que falta para ser 10?", sem JS, sem marca "Rotina" nem link de login (views `pesquisa` e `pesquisa-erro`, CSS `public/assets/pesquisa.css`). Token inválido = 404 neutro. Cabeçalhos `noindex` e `no-referrer`.
 - **MCP** (só `social_media` e Escritório): `gerar_pesquisas_social {mes}` (devolve o link), `listar_respostas_pesquisa`, `marcar_pesquisa_tratada {id, resumo}`.
 - Quem usa: o escritório (`ferramentas/social/pesquisa-satisfacao.mjs`) manda o link ao grupo Social Media para o Pablo encaminhar; a resposta vira regra do cliente no agente de social. Plano: `Escritório de agente/docs/superpowers/plans/2026-12-09-pesquisa-satisfacao-social.md`.
+
+## 16. Protótipos de tela de login · 11/12/2026
+
+Quatro protótipos animados em `public/prototipos/login-1..4.html` (+ `.css`/`.js` próprios, sem dependências, sem script/estilo inline, respeitam reduced motion, tema Escuro/Neon). Abrem em `https://rotina.whatsredirect.pro/prototipos/login-N.html`. O formulário é falso (não envia nada). O login real (`views/login.php`) NÃO mudou.
+1. Quadro vivo (kanban 3D com XP) · 2. Órbita dos agentes (núcleo R + 4 agentes) · 3. Semana da rotina (prisma Seg–Sex, sol dos turnos) · 4. Esteira da agência (linha isométrica).
+Pendente: o dono escolher um para virar o login de verdade; depois apagar a pasta `public/prototipos/`.
