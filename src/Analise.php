@@ -82,16 +82,18 @@ final class Analise
         return ['gravadas' => $gravadas, 'clientes_inexistentes' => $inexistentes];
     }
 
-    /** Clientes ativos, para o escritório ligar com as fichas. */
+    /** Clientes de todas as situações que entram na rotina (ativo, alerta, churn...), para o escritório ligar com as fichas. */
     public function clientes(): array
     {
-        $st = $this->pdo->query("SELECT c.id, c.nome, c.empresa, c.gestor_id, u.nome AS gestor_nome, c.dias, c.turno, c.orcamento
-            FROM clientes c LEFT JOIN usuarios u ON u.id = c.gestor_id WHERE c.status = 'ativo' ORDER BY c.nome COLLATE NOCASE, c.id");
+        $naRotina = Clientes::situacoesNaRotina($this->pdo) ?: ['-'];
+        $st = $this->pdo->prepare('SELECT c.id, c.nome, c.empresa, c.gestor_id, u.nome AS gestor_nome, c.dias, c.turno, c.orcamento, c.status, c.meta_conta_id, c.google_ads_id
+            FROM clientes c LEFT JOIN usuarios u ON u.id = c.gestor_id WHERE c.status IN (' . implode(',', array_fill(0, count($naRotina), '?')) . ') ORDER BY c.nome COLLATE NOCASE, c.id');
+        $st->execute($naRotina);
 
         return array_map([$this, 'formatarCliente'], $st->fetchAll());
     }
 
-    /** Clientes ativos que têm o dia da semana da data (fuso da Rotina). */
+    /** Clientes da rotina que têm o dia da semana da data (fuso da Rotina). */
     public function clientesDoDia(string $data): array
     {
         $dia = self::DIAS[(int) $this->validarData($data)->format('N')];
@@ -544,6 +546,9 @@ final class Analise
             'dias' => array_values(array_filter(array_map('trim', explode(',', (string) $c['dias'])), static fn (string $d): bool => $d !== '')),
             'turno' => (string) $c['turno'],
             'orcamento' => (string) $c['orcamento'],
+            'status' => (string) $c['status'],
+            'meta_conta_id' => (string) $c['meta_conta_id'],
+            'google_ads_id' => (string) $c['google_ads_id'],
         ];
     }
 

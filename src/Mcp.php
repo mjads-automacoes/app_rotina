@@ -18,7 +18,7 @@ final class Mcp
     private const URL_PESQUISA = 'https://rotina.whatsredirect.pro/pesquisa/'; // mesma base fixa de Gravacoes
     public const GESTOR_TRAFEGO = 'gestor_trafego'; // Análise do dia
 
-    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre, private ?Esteira $esteira = null, private ?Analise $analise = null, private ?Gravacoes $gravacoes = null, private ?Sites $sites = null, private ?PesquisasSocial $pesquisas = null)
+    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre, private ?Esteira $esteira = null, private ?Analise $analise = null, private ?Gravacoes $gravacoes = null, private ?Sites $sites = null, private ?PesquisasSocial $pesquisas = null, private ?Semana $semana = null)
     {
     }
 
@@ -295,10 +295,12 @@ final class Mcp
         $data = ['type' => 'string', 'description' => 'AAAA-MM-DD.'];
 
         return [
-            ['name' => 'listar_clientes', 'title' => 'Clientes ativos (Análise do dia)', 'description' => 'Todos os clientes ativos da Rotina, com gestor, dias, turno e orçamento, para ligar com as fichas do escritório.',
+            ['name' => 'listar_clientes', 'title' => 'Clientes da rotina (Análise do dia)', 'description' => 'Todos os clientes da Rotina em situação de rotina (ativo, alerta, churn), com gestor, dias, turno, orçamento, situação (status) e IDs das contas (meta_conta_id, google_ads_id), para ligar com as fichas do escritório.',
                 'inputSchema' => $nada, 'annotations' => ['readOnlyHint' => true]],
-            ['name' => 'listar_clientes_do_dia', 'title' => 'Clientes do dia (Análise do dia)', 'description' => 'Clientes ativos que têm o dia da semana da data (padrão: hoje).',
+            ['name' => 'listar_clientes_do_dia', 'title' => 'Clientes do dia (Análise do dia)', 'description' => 'Clientes da rotina (ativo, alerta, churn) que têm o dia da semana da data (padrão: hoje), com situação e IDs das contas.',
                 'inputSchema' => ['type' => 'object', 'properties' => ['data' => $data]], 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'listar_saidas', 'title' => 'Clientes que saíram da carteira (Minha semana)', 'description' => 'Clientes que o gestor marcou como "saiu" desde a data (AAAA-MM-DD, horário de Brasília), com o motivo, quem registrou e quando. Mais recentes primeiro.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['desde' => $data], 'required' => ['desde']], 'annotations' => ['readOnlyHint' => true]],
             ['name' => 'publicar_analises', 'title' => 'Publicar análises do dia', 'description' => 'Grava (ou substitui) as análises de uma data, até 3 sugestões por cliente (otm, criativo, verba, manual; no máximo uma de cada tipo, texto de até 300 caracteres). Republicar mantém as decisões que o gestor já tomou. Lote com erro não grava nada.',
                 'inputSchema' => ['type' => 'object', 'properties' => ['data' => $data, 'analises' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
                     'cliente_id' => ['type' => 'integer'],
@@ -535,6 +537,15 @@ final class Mcp
                     $data = (string) ($args['data'] ?? (new DateTimeImmutable('now', new DateTimeZone('America/Sao_Paulo')))->format('Y-m-d'));
 
                     return ['data' => $data, 'clientes' => $a->clientesDoDia($data)];
+                }),
+                'listar_saidas' => $this->soAnalise($agente, function () use ($args): array {
+                    $desde = $args['desde'] ?? null;
+
+                    if (!is_string($desde) || !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $desde, $m) || !checkdate((int) $m[2], (int) $m[3], (int) $m[1]) || $this->semana === null) {
+                        throw new InvalidArgumentException('Informe "desde" como uma data válida no formato AAAA-MM-DD.');
+                    }
+
+                    return ['saidas' => $this->semana->saidas($desde)];
                 }),
                 'publicar_analises' => $this->soAnalise($agente, function (Analise $a) use ($args): array {
                     if (!is_string($args['data'] ?? null) || !is_array($args['analises'] ?? null)) {

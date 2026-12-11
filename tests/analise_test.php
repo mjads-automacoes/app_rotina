@@ -47,11 +47,49 @@ t('analise: clientes do dia pelo dia da semana', function (): void {
     ok(in_array('DOIS DIAS', $nomes('2026-11-13'), true), 'sexta');
     eq([], $nomes('2026-11-15'), 'domingo');
     $c = $n->analise->clientesDoDia('2026-11-09')[0];
-    eq(['id', 'nome', 'empresa', 'gestor_id', 'gestor_nome', 'dias', 'turno', 'orcamento'], array_keys($c));
+    eq(['id', 'nome', 'empresa', 'gestor_id', 'gestor_nome', 'dias', 'turno', 'orcamento', 'status', 'meta_conta_id', 'google_ads_id'], array_keys($c));
     eq(['segunda', 'quinta'], $c['dias']);
     eq('Ana', $c['gestor_nome']);
     eq(4, count($n->analise->clientes()), 'só os ativos');
     lanca(fn () => $n->analise->clientesDoDia('09/11/2026'), 'data');
+});
+
+t('analise: clientes do dia incluem alerta e churn, não inativo nem novo', function (): void {
+    [$n, , $ana] = cenario_auto();
+    $n->clientes->criar($ana, ['nome' => 'EM ALERTA', 'dias' => ['segunda'], 'status' => 'alerta']);
+    $n->clientes->criar($ana, ['nome' => 'EM CHURN', 'dias' => ['segunda'], 'status' => 'churn']);
+    $n->clientes->criar($ana, ['nome' => 'SAIU', 'dias' => ['segunda'], 'status' => 'inativo']);
+    $nomes = array_column($n->analise->clientesDoDia('2026-11-09'), 'nome');
+    sort($nomes);
+    eq(['BILL BORRACHA', 'EM ALERTA', 'EM CHURN', 'LAVANDERIA'], $nomes);
+});
+
+t('analise: clientes trazem status e IDs das contas', function (): void {
+    [$n, , $ana] = cenario_auto();
+    $id = $n->clientes->criar($ana, ['nome' => 'COM IDS', 'dias' => ['sexta'], 'status' => 'alerta', 'meta_conta_id' => 'act_1234567890', 'google_ads_id' => '123-456-7890']);
+    $c = array_values(array_filter($n->analise->clientes(), static fn (array $c): bool => $c['id'] === $id))[0];
+    eq(['alerta', 'act_1234567890', '123-456-7890'], [$c['status'], $c['meta_conta_id'], $c['google_ads_id']]);
+    $sem = array_values(array_filter($n->analise->clientes(), static fn (array $c): bool => $c['nome'] === 'BILL BORRACHA'))[0];
+    eq(['ativo', '', ''], [$sem['status'], $sem['meta_conta_id'], $sem['google_ads_id']]);
+});
+
+t('mcp: listar_saidas devolve quem saiu desde a data', function (): void {
+    [$n, $admin, $ana, , $ids] = cenario_auto();
+    $chama = fn (string $agente, string $f, array $a = []): array => $n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => $f, 'arguments' => $a]], $agente)['result'];
+    $n->semana->saiu($ana, $ids['lav'], 'Cancelou o contrato');
+    $r = $chama('gestor_trafego', 'listar_saidas', ['desde' => '2020-01-01']);
+    ok(!($r['isError'] ?? false), 'sem erro');
+    eq(['LAVANDERIA', 'Cancelou o contrato'], [$r['structuredContent']['saidas'][0]['nome'], $r['structuredContent']['saidas'][0]['motivo']]);
+    eq([], $chama('gestor_trafego', 'listar_saidas', ['desde' => '2999-01-01'])['structuredContent']['saidas']);
+    ok($chama('criativos', 'listar_saidas', ['desde' => '2020-01-01'])['isError'] ?? false, 'só gestor_trafego');
+});
+
+t('mcp: listar_saidas com desde inválido recusa', function (): void {
+    [$n] = cenario_auto();
+    $chama = fn (array $a): array => $n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'listar_saidas', 'arguments' => $a]], 'gestor_trafego')['result'];
+    foreach ([[], ['desde' => 'ontem'], ['desde' => '2026-13-45'], ['desde' => '09/11/2026']] as $a) {
+        ok($chama($a)['isError'] ?? false, 'recusa ' . json_encode($a));
+    }
 });
 
 t('analise: publicar grava e republicar mantém decisões', function (): void {

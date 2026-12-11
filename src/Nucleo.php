@@ -42,7 +42,7 @@ final class Nucleo
         $this->gravacoes = new Gravacoes($pdo, $this->esteira); // Gravações com o videomaker
         $this->pesquisas = new PesquisasSocial($pdo); // Pesquisa de satisfação do social media
         $this->semana = new Semana($pdo, $this->clientes); // Minha semana
-        $this->mcp = new Mcp($pdo, $this->pedidos, $this->clientes, $this->importacao, $this->esteira, $this->analise, $this->gravacoes, $this->sites, $this->pesquisas); // Gravações e Sites: o Mcp recebe as classes
+        $this->mcp = new Mcp($pdo, $this->pedidos, $this->clientes, $this->importacao, $this->esteira, $this->analise, $this->gravacoes, $this->sites, $this->pesquisas, $this->semana); // Gravações e Sites: o Mcp recebe as classes
     }
 
     public static function montar(PDO $pdo): self
