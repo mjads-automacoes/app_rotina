@@ -2111,7 +2111,7 @@ html:has(#rotina)::-webkit-scrollbar, body:has(#rotina)::-webkit-scrollbar, #rot
 .analise-cartao p, .analise-vazio p { margin: 0; }
 .analise-cartao-topo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .analise-cartao-topo h2 { margin: 0; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.analise-nivel, .analise-termometro { font-size: 1.1rem; line-height: 1; }
+.analise-nivel, .analise-termometro, .analise-churn { font-size: 1.1rem; line-height: 1; }
 .analise-selo { padding: 3px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; background: var(--panel-2); color: var(--amarelo); }
 .analise-verba { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
 .analise-rotulo { font-weight: 700; }
@@ -2124,6 +2124,13 @@ html:has(#rotina)::-webkit-scrollbar, body:has(#rotina)::-webkit-scrollbar, #rot
 .analise-ritmo, .analise-meta-alvo, .analise-efeito, .analise-plataforma { font-size: 0.92rem; overflow-wrap: anywhere; }
 .analise-meta-alvo { padding-left: 14px; }
 .analise-sinal { font-size: 0.92rem; overflow-wrap: anywhere; }
+.analise-relacao { display: grid; gap: 8px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--borda); }
+.analise-relacao h3 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.analise-relacao h4 { margin: 0 0 4px; font-size: 0.9rem; }
+.analise-relacao ul { margin: 0; padding-left: 20px; }
+.analise-relacao p, .analise-relacao-secao { overflow-wrap: anywhere; }
+.analise-relacao-secao { display: grid; gap: 4px; justify-items: start; }
+.analise-mensagem { white-space: pre-wrap; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--borda); user-select: text; width: 100%; box-sizing: border-box; }
 .analise-sugs { display: grid; gap: 8px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--borda); }
 .analise-sugs h3 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .analise-sug { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); }
@@ -2149,3 +2156,143 @@ html:has(#rotina)::-webkit-scrollbar, body:has(#rotina)::-webkit-scrollbar, #rot
   .analise-sug { display: grid; grid-template-columns: auto minmax(0, 1fr); }
   .analise-sug-acoes { grid-column: 1 / -1; justify-content: flex-start; }
 }
+
+/* ============ Gravações com o videomaker (09/12/2026): aba /gravacoes e botão "Marcar gravação" na Esteira · Video Maker ============ */
+.gravacoes { display: grid; gap: 16px; }
+.gravacoes h2 { margin: 0 0 8px; font-size: 1.05rem; }
+.gravacoes .pagina-topo { margin-bottom: 0; }
+.grav-legenda { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; font-size: 0.82rem; }
+.grav-bolinha { display: inline-block; width: 11px; height: 11px; margin-right: -6px; border-radius: 50%; border: 1px solid var(--borda-forte); }
+.grav-bolinha.is-livre { background: var(--panel); }
+.grav-bolinha.is-aguardando { background: var(--amarelo); border-color: var(--amarelo); }
+.grav-bolinha.is-confirmada { background: var(--verde); border-color: var(--verde); }
+.grav-bolinha.is-agenda { background: var(--borda-forte); }
+.grav-aviso { margin: 0; font-weight: 600; }
+.grav-corpo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.grav-corpo:has(.grav-form:not([hidden])) { grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); }
+.grav-dica { margin: 0 0 12px; font-size: 0.88rem; }
+.grav-grade { display: grid; gap: 10px; }
+.grav-semana { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.grav-dia { display: grid; gap: 6px; align-content: start; padding: 8px; border: 1px solid var(--borda); border-radius: 12px; background: var(--panel-2); min-width: 0; }
+.grav-dia.is-vazio { background: transparent; border-style: dashed; opacity: 0.35; }
+.grav-dia.is-hoje { border-color: var(--acento); }
+.grav-dia-nome { font-size: 0.82rem; }
+.grav-turno { display: grid; gap: 1px; width: 100%; padding: 8px 10px; text-align: left; font: inherit; color: var(--texto); background: var(--panel); border: 1px solid var(--borda-forte); border-radius: 10px; cursor: pointer; min-width: 0; }
+.grav-turno-nome { font-weight: 700; font-size: 0.88rem; }
+.grav-turno-horas { color: var(--muted); font-size: 0.74rem; }
+.grav-turno-estado { font-size: 0.82rem; font-weight: 600; overflow-wrap: anywhere; }
+.grav-turno.is-livre .grav-turno-estado { color: var(--acento-texto); }
+.grav-turno.is-livre:hover { border-color: var(--acento); background: var(--acento-fundo); }
+.grav-turno.is-escolhido { border-color: var(--acento); box-shadow: 0 0 0 2px var(--acento-fundo); background: var(--acento-fundo); }
+.grav-turno:disabled { cursor: default; }
+.grav-turno.is-agenda { background: var(--panel-2); border-style: dashed; opacity: 0.6; }
+.grav-turno.is-agenda .grav-turno-estado { color: var(--muted); }
+.grav-turno.is-aguardando { background: rgba(245, 165, 36, 0.16); border-color: rgba(245, 165, 36, 0.6); }
+.grav-turno.is-confirmada { background: rgba(34, 197, 94, 0.16); border-color: rgba(34, 197, 94, 0.6); }
+.grav-form { display: grid; gap: 12px; }
+.grav-form h2 { margin: 0; }
+.grav-form-acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.grav-form input:disabled { opacity: 0.5; cursor: not-allowed; }
+.grav-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.grav-lista > p { grid-column: 1 / -1; margin: 0; }
+.grav-item { display: grid; gap: 4px; align-content: start; padding: 12px 14px; border: 1px solid var(--borda-forte); border-left: 4px solid var(--borda-forte); border-radius: 12px; background: var(--panel-2); overflow-wrap: anywhere; min-width: 0; }
+.grav-item p { margin: 0; font-size: 0.9rem; }
+.grav-item.is-aguardando { border-left-color: var(--amarelo); }
+.grav-item.is-confirmada { border-left-color: var(--verde); }
+.grav-item-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.grav-item-quando { font-weight: 700; }
+.grav-roteiro-pendente { color: var(--amarelo); font-weight: 600; }
+.grav-estado { padding: 2px 9px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; background: var(--panel); border: 1px solid var(--borda-forte); }
+.grav-estado.is-aguardando { color: var(--amarelo); border-color: rgba(245, 165, 36, 0.55); }
+.grav-estado.is-confirmada { color: var(--verde); border-color: rgba(34, 197, 94, 0.55); }
+.grav-item-acoes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.grav-motivo { display: grid; gap: 6px; width: 100%; margin-top: 4px; }
+.esteira-gravar { justify-self: start; display: inline-flex; align-items: center; justify-content: center; margin-top: 2px; text-decoration: none; }
+@media (max-width: 900px) {
+  .grav-corpo, .grav-corpo:has(.grav-form:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .grav-semana { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .grav-dia.is-vazio { display: none; }
+  .grav-dia { grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
+}
+
+/* Esteira de Sites (09/12/2026) */
+.sites-todos { display: flex; align-items: center; gap: 6px; font-size: 0.9rem; }
+.sites-legenda { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.sites-quadro { overflow-x: auto; }
+.sites-prazo { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 800; white-space: nowrap; }
+.sites-prazo.is-verde { background: color-mix(in srgb, var(--verde) 22%, transparent); color: color-mix(in srgb, var(--verde) 70%, var(--texto)); }
+.sites-prazo.is-amarelo { background: color-mix(in srgb, var(--amarelo) 25%, transparent); color: color-mix(in srgb, var(--amarelo) 60%, var(--texto)); }
+.sites-prazo.is-vermelho { background: color-mix(in srgb, var(--vermelho) 22%, transparent); color: color-mix(in srgb, var(--vermelho) 75%, var(--texto)); }
+.sites-prazo.is-pausado { background: var(--panel-2); color: var(--muted); border: 1px dashed var(--borda-forte); }
+.sites-cartao { display: grid; gap: 8px; cursor: default; }
+.kanban-cartoes .sites-cartao { cursor: default; }
+.sites-cartao p { margin: 0; }
+.sites-cartao-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.sites-links { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 0.85rem; }
+.sites-pendencias { margin: 0; padding: 8px 10px; list-style: none; display: grid; gap: 8px; border-radius: 10px; background: color-mix(in srgb, var(--amarelo) 10%, transparent); font-size: 0.85rem; }
+.sites-resposta { font-size: 0.8rem; color: var(--muted); }
+.sites-texto { display: grid; gap: 6px; margin-top: 4px; }
+.sites-texto textarea { width: 100%; resize: vertical; }
+.sites-acoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.sites-linha summary { cursor: pointer; font-size: 0.8rem; color: var(--muted); }
+.sites-linha ol { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 0.8rem; }
+/* Esteira social (10/12/2026): miniatura da arte, selos por grupo, faixa da semana e historico na gaveta */
+.esteira-mini { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 10px; background: var(--panel-2); }
+.esteira-mini.is-vazia, .esteira-arte.is-vazia, .esteira-semana-mini.is-vazia { display: grid; place-items: center; color: var(--muted); font-size: 0.8rem; font-weight: 600; border: 1px dashed var(--borda-forte); background: var(--panel-2); }
+.esteira-mini.is-vazia { aspect-ratio: auto; height: 64px; }
+.esteira-selo { --g: var(--muted); }
+.esteira-selo.is-fazer { --g: #b6b6ff; } .esteira-selo.is-produzindo { --g: #edadc8; } .esteira-selo.is-aguardando { --g: #aec0f5; }
+.esteira-selo.is-ajuste { --g: #92ceac; } .esteira-selo.is-cancelado { --g: #6647f0; }
+.esteira-selo.is-falta, .esteira-selo.is-atrasado { --g: var(--vermelho); } .esteira-selo.is-pronto { --g: var(--verde); } .esteira-selo.is-parado { --g: var(--amarelo); }
+.esteira-selo:is(.is-fazer, .is-produzindo, .is-falta, .is-aguardando, .is-ajuste, .is-pronto, .is-cancelado, .is-atrasado, .is-parado) { background: color-mix(in srgb, var(--g) 24%, transparent); color: color-mix(in srgb, var(--g) 65%, var(--texto)); }
+.esteira-falta { overflow: hidden; color: color-mix(in srgb, var(--vermelho) 75%, var(--texto)); font-size: 0.78rem; white-space: nowrap; text-overflow: ellipsis; }
+.esteira-faixa { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.esteira-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.esteira-chip { --g: var(--muted); padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--g) 20%, transparent); color: color-mix(in srgb, var(--g) 60%, var(--texto)); font-size: 0.78rem; white-space: nowrap; }
+.esteira-chip.is-fazer { --g: #b6b6ff; } .esteira-chip.is-produzindo { --g: #edadc8; } .esteira-chip.is-aguardando { --g: #aec0f5; }
+.esteira-chip.is-ajuste { --g: #92ceac; } .esteira-chip.is-cancelado { --g: #6647f0; }
+.esteira-chip.is-falta, .esteira-chip.is-atrasado { --g: var(--vermelho); } .esteira-chip.is-pronto { --g: var(--verde); }
+.esteira-chip.is-zero { opacity: 0.4; }
+.esteira-passada { padding: 8px 12px; border-left: 3px solid var(--amarelo); border-radius: 10px; background: color-mix(in srgb, var(--amarelo) 10%, var(--panel)); font-size: 0.88rem; }
+.esteira-passada summary { cursor: pointer; font-weight: 700; }
+.esteira-passada ul { display: grid; gap: 4px; margin: 8px 0 0; padding-left: 18px; }
+.esteira-arte-link { display: block; justify-self: center; width: min(100%, 320px); }
+.esteira-arte { display: block; width: min(100%, 320px); aspect-ratio: 4 / 5; object-fit: cover; border-radius: 12px; justify-self: center; background: var(--panel-2); }
+.esteira-arte-link .esteira-arte { width: 100%; }
+.esteira-legenda { display: grid; gap: 6px; }
+.esteira-legenda p { margin: 0; }
+.esteira-legenda-texto { padding: 10px 12px; border-radius: 10px; background: var(--panel-2); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9rem; }
+.esteira-historico h3 { margin: 0 0 8px; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.esteira-semanas { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.esteira-semanas li { display: grid; grid-template-columns: 48px 1fr auto; align-items: center; gap: 10px; font-size: 0.88rem; }
+.esteira-semanas li.muted { display: block; }
+.esteira-semana-mini { display: block; width: 48px; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 6px; background: var(--panel-2); }
+
+/* Arquivos do Drive no cartão e no pedido (pedido do dono 10/12/2026) */
+.org-midias { display: flex; gap: 6px; align-items: center; }
+.org-midia { position: relative; width: 52px; height: 52px; border-radius: 6px; overflow: hidden; background: var(--panel-2); border: 1px solid var(--borda); flex: none; }
+.org-midia img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.org-midia.is-video::after { content: "▶"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 0.8rem; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
+.org-midia-mais { color: var(--muted); font-size: 0.74rem; }
+.midia-mini.is-sem-acesso { visibility: hidden; }
+.midia-galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 6px 0 10px; }
+.midia-item { margin: 0; background: var(--panel-2); border: 1px solid var(--borda); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
+.midia-item img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; display: block; }
+.midia-player { width: 100%; aspect-ratio: 9 / 16; border: 0; display: block; background: #000; }
+.midia-arquivo { display: grid; place-items: center; aspect-ratio: 4 / 5; font-size: 2rem; text-decoration: none; }
+.midia-item figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; }
+.midia-nome { flex: 1 1 100%; font-size: 0.78rem; color: var(--muted); overflow-wrap: anywhere; }
+/* Janela de visualização: clicar na miniatura abre a imagem ou toca o vídeo ali mesmo (pedido do dono 10/12/2026) */
+button.org-midia, .midia-abrir { padding: 0; cursor: zoom-in; font: inherit; color: inherit; }
+button.org-midia:hover, button.org-midia:focus-visible { border-color: var(--acento); outline: none; }
+.org-midia-mais { text-decoration: none; }
+.midia-abrir { display: block; width: 100%; border: 0; background: none; }
+.midia-janela { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: rgba(0, 0, 0, 0.82); }
+.midia-janela-caixa { display: flex; flex-direction: column; gap: 10px; max-width: min(960px, 100%); max-height: 100%; }
+.midia-janela-topo { display: flex; align-items: center; gap: 8px; color: #fff; }
+.midia-janela-topo .midia-janela-nome { flex: 1; font-size: 0.86rem; overflow-wrap: anywhere; }
+.midia-janela-fechar { background: none; border: 0; color: #fff; font-size: 1.4rem; line-height: 1; cursor: pointer; padding: 4px 8px; }
+.midia-janela img { max-width: 100%; max-height: calc(100vh - 110px); object-fit: contain; border-radius: 8px; display: block; margin: 0 auto; }
+.midia-janela iframe { width: min(420px, calc((100vh - 110px) * 9 / 16), 100%); aspect-ratio: 9 / 16; border: 0; border-radius: 8px; background: #000; display: block; margin: 0 auto; }

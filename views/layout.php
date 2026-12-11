@@ -15,6 +15,10 @@ $menu = [
         'agentes' => ['/agentes', 'Agentes', 'robo'],
         // Esteira (02/12/2026): Social Media e Video Maker numa aba so
         'esteira' => ['/esteira', 'Esteira', 'lapis'],
+        // Gravações com o videomaker (09/12/2026): grade de turnos, pedido do gestor e confirmação do Saulo
+        'gravacoes' => ['/gravacoes', 'Gravações', 'video'],
+        // Esteira de Sites (09/12/2026): site automático em até 7 dias, com os botões do gestor
+        'sites' => ['/sites', 'Sites', 'elo'],
     ],
     'Sistema' => [
         'automacoes' => ['/automacoes', 'Automações', 'automacoes'],
@@ -42,9 +46,13 @@ if ($usuario !== null) {
     }
 }
 
+// paginas publicas para o cliente (pesquisa): sem nome da ferramenta, sem tema e sem link interno
+$publico = in_array($ativo, ['pesquisa', 'pesquisa-erro'], true);
 $ativoMenu = $ativo === 'cliente' ? 'clientes' : (str_starts_with((string) $ativo, 'agentes') ? 'agentes' : $ativo);
 $scriptsDaPagina = ['onboarding' => ['onboarding.js'], 'esteira' => ['esteira.js'], 'rotina' => ['rotina.js', 'tarefas.js'], 'automacoes' => ['automacoes.js'], 'clientes' => ['clientes.js'], 'cliente' => ['entregaveis.js', 'ficha-plataformas.js'], 'agentes-novo' => ['agentes.js']][$ativo] ?? [];
 $scriptsDaPagina = $ativo === 'analise' ? ['analise.js'] : $scriptsDaPagina; // Análise do dia
+$scriptsDaPagina = $ativo === 'gravacoes' ? ['gravacoes.js'] : $scriptsDaPagina; // Gravações
+$scriptsDaPagina = $ativo === 'sites' ? ['sites.js'] : $scriptsDaPagina; // Esteira de Sites
 ?><!doctype html>
 <html lang="pt-BR" data-tema="escuro">
 <head>
@@ -52,9 +60,12 @@ $scriptsDaPagina = $ativo === 'analise' ? ['analise.js'] : $scriptsDaPagina; // 
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <meta name="color-scheme" content="dark light">
-  <title><?= e($app) ?></title>
+  <title><?= $publico ? 'MJ ADS' : e($app) ?></title>
   <script src="<?= e(asset('theme.js')) ?>"></script>
   <link rel="stylesheet" href="<?= e(asset('app.css')) ?>">
+<?php if ($publico): ?>
+  <link rel="stylesheet" href="<?= e(asset('pesquisa.css')) ?>">
+<?php endif; ?>
 </head>
 <body class="<?= $embutido ? 'embutido' : ($usuario !== null ? 'com-menu' : 'sem-menu') ?>" data-csrf="<?= e((string) $r->sessao->d['csrf']) ?>">
 <?php if ($usuario !== null && !$embutido): ?>
@@ -90,7 +101,7 @@ $scriptsDaPagina = $ativo === 'analise' ? ['analise.js'] : $scriptsDaPagina; // 
   </aside>
 <?php endif; ?>
   <main class="conteudo">
-    <?php if ($usuario === null && !$embutido): ?>
+    <?php if ($usuario === null && !$embutido && !$publico): ?>
       <div class="marca marca-centro"><span class="marca-logo"><?= e(mb_strtoupper(mb_substr($app, 0, 1))) ?></span><span><?= e($app) ?></span></div>
       <div class="login-tema"><button class="btn btn-icone" type="button" data-theme-toggle aria-label="Trocar tema"><span class="prox-neon" title="Tema Neon">🌴</span><span class="so-escuro prox-claro"><?= icone('sol') ?></span><span class="so-claro"><?= icone('lua') ?></span></button></div>
     <?php endif; ?>

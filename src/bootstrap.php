@@ -12,10 +12,13 @@ require_once __DIR__ . '/Rotina.php';
 require_once __DIR__ . '/Importacao.php';
 require_once __DIR__ . '/Pedidos.php';
 require_once __DIR__ . '/Esteira.php';
+require_once __DIR__ . '/Sites.php'; // Esteira de Sites
 require_once __DIR__ . '/Onboarding.php';
 require_once __DIR__ . '/Mcp.php';
 require_once __DIR__ . '/Plataformas.php';
 require_once __DIR__ . '/Analise.php'; // Análise do dia
+require_once __DIR__ . '/Gravacoes.php'; // Gravações com o videomaker
+require_once __DIR__ . '/PesquisasSocial.php'; // Pesquisa de satisfação do social media
 require_once __DIR__ . '/Nucleo.php';
 require_once __DIR__ . '/Demo.php';
 require_once __DIR__ . '/App.php';

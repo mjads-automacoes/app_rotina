@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 37; // Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37
+    public const VERSAO = 42; // Piloto da Análise do dia com a Victória: v42; Esteira social por semana + artes: v41; Pesquisa de satisfação do social: v40; Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
 
     public static function open(string $caminho): PDO
     {
@@ -200,6 +200,31 @@ final class Db
                 self::v37($pdo);
             }
 
+            // Gravações com o videomaker (09/12/2026)
+            if ($atual < 38) {
+                self::v38($pdo);
+            }
+
+            // Esteira de Sites (site automático, 09/12/2026)
+            if ($atual < 39) {
+                self::v39($pdo);
+            }
+
+            // Pesquisa de satisfação do social media (09/12/2026)
+            if ($atual < 40) {
+                self::v40($pdo);
+            }
+
+            // Esteira social por semana + histórico (10/12/2026)
+            if ($atual < 41) {
+                self::v41($pdo);
+            }
+
+            // Piloto da Análise do dia: entra a gestora Victória (11/12/2026)
+            if ($atual < 42) {
+                self::v42($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -209,6 +234,117 @@ final class Db
         }
 
         $pdo->exec('PRAGMA foreign_keys = ON');
+    }
+
+    /**
+     * Esteira social v41 (10/12/2026): o cartão guarda a semana do post (segunda ISO), quando mudou de coluna e quando foi entregue;
+     * a virada semanal arquiva o post antigo em esteira_historico (um por cliente por semana).
+     */
+    private static function v41(PDO $pdo): void
+    {
+        $cols = array_column($pdo->query('PRAGMA table_info(esteira)')->fetchAll(), 'name');
+        foreach (['semana' => 'TEXT', 'etapa_em' => 'TEXT', 'entregue_em' => 'TEXT'] as $c => $tipo) {
+            if (!in_array($c, $cols, true)) {
+                $pdo->exec("ALTER TABLE esteira ADD COLUMN $c $tipo");
+            }
+        }
+        $pdo->exec('CREATE TABLE IF NOT EXISTS esteira_artes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            esteira_id INTEGER NOT NULL REFERENCES esteira(id) ON DELETE CASCADE,
+            semana TEXT NOT NULL,
+            mime TEXT NOT NULL,
+            dados BLOB NOT NULL,
+            criado_em TEXT NOT NULL,
+            UNIQUE(esteira_id, semana)
+        )');
+        $pdo->exec('CREATE TABLE IF NOT EXISTS esteira_historico (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            esteira_id INTEGER NOT NULL REFERENCES esteira(id) ON DELETE CASCADE,
+            semana TEXT NOT NULL,
+            etapa TEXT NOT NULL,
+            link TEXT NOT NULL DEFAULT \'\',
+            legenda TEXT NOT NULL DEFAULT \'\',
+            entregue_em TEXT,
+            arquivado_em TEXT NOT NULL,
+            arte_id INTEGER REFERENCES esteira_artes(id) ON DELETE SET NULL,
+            UNIQUE(esteira_id, semana)
+        )');
+        $pdo->exec('UPDATE esteira SET etapa_em = atualizado_em WHERE etapa_em IS NULL');
+        $up = $pdo->prepare('UPDATE esteira SET semana = ?, entregue_em = ? WHERE id = ?');
+        foreach ($pdo->query("SELECT id, link, atualizado_em FROM esteira WHERE tipo = 'social' AND semana IS NULL AND (link != '' OR coluna != 'a_produzir')")->fetchAll() as $e) {
+            $up->execute([Esteira::semanaDe(new DateTimeImmutable((string) $e['atualizado_em'])), $e['link'] !== '' ? $e['atualizado_em'] : null, $e['id']]);
+        }
+    }
+
+    /**
+     * Gravações v38 (09/12/2026): pedidos de gravação com o videomaker (pedido do gestor, confirmação ou recusa do videomaker,
+     * evento no Google Agenda e roteiro). Um turno ativo (aguardando ou confirmada) por videomaker, garantido pelo índice único.
+     */
+    /**
+     * Pesquisa de satisfação v40 (09/12/2026): uma pesquisa por cliente de social por mês, respondida pelo link público (token).
+     * A resposta fica pendente até o escritório tratar e gravar o resumo.
+     */
+    private static function v40(PDO $pdo): void
+    {
+        $pdo->exec('CREATE TABLE IF NOT EXISTS pesquisas_social (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+            mes TEXT NOT NULL,
+            token TEXT NOT NULL UNIQUE,
+            criada_em TEXT NOT NULL,
+            respondida_em TEXT,
+            nota INTEGER,
+            falta_para_10 TEXT,
+            tratada_em TEXT,
+            resumo TEXT,
+            UNIQUE(cliente_id, mes)
+        )');
+    }
+
+    /** v39 (09/12/2026, site automático): prazo, pausa e dados (JSON) nos cartões da Esteira de Sites; aba Sites para quem tem a Rotina. */
+    private static function v39(PDO $pdo): void
+    {
+        $cols = array_column($pdo->query('PRAGMA table_info(esteira)')->fetchAll(), 'name');
+        foreach (['prazo' => 'TEXT', 'pausado_desde' => 'TEXT', 'dias_pausados' => 'INTEGER NOT NULL DEFAULT 0', 'extra' => "TEXT NOT NULL DEFAULT '{}'"] as $c => $tipo) {
+            if (!in_array($c, $cols, true)) {
+                $pdo->exec("ALTER TABLE esteira ADD COLUMN $c $tipo");
+            }
+        }
+        $st = $pdo->prepare('UPDATE usuarios SET abas = ? WHERE id = ?');
+        foreach ($pdo->query("SELECT id, abas FROM usuarios WHERE abas IS NOT NULL AND abas != ''")->fetchAll() as $u) {
+            $abas = explode(',', (string) $u['abas']);
+            if (in_array('rotina', $abas, true) && !in_array('sites', $abas, true)) {
+                $st->execute([implode(',', [...$abas, 'sites']), $u['id']]);
+            }
+        }
+    }
+
+    private static function v38(PDO $pdo): void
+    {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS gravacoes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+            videomaker_id INTEGER NOT NULL REFERENCES usuarios(id),
+            pedido_por INTEGER NOT NULL REFERENCES usuarios(id),
+            origem TEXT NOT NULL DEFAULT 'rotina',
+            data TEXT NOT NULL,
+            turno TEXT NOT NULL,
+            estado TEXT NOT NULL DEFAULT 'aguardando',
+            roteiro_estado TEXT NOT NULL DEFAULT 'link',
+            roteiro_link TEXT NOT NULL DEFAULT '',
+            referencia_link TEXT NOT NULL DEFAULT '',
+            local TEXT NOT NULL DEFAULT '',
+            observacao TEXT NOT NULL DEFAULT '',
+            motivo TEXT NOT NULL DEFAULT '',
+            evento_estado TEXT NOT NULL DEFAULT 'nenhum',
+            evento_id TEXT NOT NULL DEFAULT '',
+            criado_em TEXT NOT NULL,
+            atualizado_em TEXT NOT NULL,
+            respondido_em TEXT,
+            respondido_por INTEGER REFERENCES usuarios(id)
+        )");
+        $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS gravacoes_turno_ativo ON gravacoes(videomaker_id, data, turno) WHERE estado IN ('aguardando','confirmada')");
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_gravacoes_cliente ON gravacoes(cliente_id)');
     }
 
     /**
@@ -238,6 +374,23 @@ final class Db
         $abas[] = 'analise';
         $pdo->prepare("UPDATE usuarios SET abas = ? WHERE papel = 'gestor' AND nome = 'Gabrielly' AND abas IS NULL")
             ->execute([implode(',', array_values(array_unique($abas)))]);
+    }
+
+    /**
+     * v42 (11/12/2026, pedido do dono): a gestora Victória entra no piloto da aba Analise do dia. Sem lista de abas
+     * propria, fica com as padrao de gestor + Analise do dia; com lista propria, so ganha a Analise do dia.
+     */
+    private static function v42(PDO $pdo): void
+    {
+        $sel = $pdo->query("SELECT id, abas FROM usuarios WHERE papel = 'gestor' AND nome IN ('Victória', 'Victoria', 'Vitória', 'Vitoria')");
+        $upd = $pdo->prepare('UPDATE usuarios SET abas = ? WHERE id = ?');
+        foreach ($sel->fetchAll(PDO::FETCH_ASSOC) as $u) {
+            $abas = $u['abas'] === null || $u['abas'] === ''
+                ? Auth::abasDe(['papel' => 'gestor', 'abas' => null])
+                : explode(',', (string) $u['abas']);
+            $abas[] = 'analise';
+            $upd->execute([implode(',', array_values(array_unique($abas))), $u['id']]);
+        }
     }
 
     /**

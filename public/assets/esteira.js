@@ -12,29 +12,77 @@
   const DIAS = [["segunda", "Seg"], ["terca", "Ter"], ["quarta", "Qua"], ["quinta", "Qui"], ["sexta", "Sex"]];
   const nomeDia = (d) => (DIAS.find((x) => x[0] === d) || [0, "sem dia"])[1];
   // Social Media mostra so os clientes do dia (pedido do dono 02/12/2026); Seg a Sex troca o dia, comecando em hoje
-  const state = { cartoes: [], colunas: [], pessoas: [], arrastando: null, dia: raiz.dataset.hoje || "segunda" };
+  const state = { cartoes: [], colunas: [], pessoas: [], semana: "", passada: [], arrastando: null, dia: raiz.dataset.hoje || "segunda" };
   const ui = { quadro: $("esteiraQuadro"), hoje: $("esteiraHoje"), pessoa: $("esteiraPessoa"), gaveta: $("gaveta"), fundo: $("gavetaFundo") };
   const url = "/api/esteira/" + tipo;
+  // Gravações (09/12/2026): no Video Maker, quem tem a aba Gravações vê "Marcar gravação" no cartão do cliente
+  const comGravar = tipo === "video" && raiz.dataset.gravacoes === "1";
 
   async function carregar() {
     try {
       const r = await chamar("GET", url + (ui.pessoa && ui.pessoa.value ? "?responsavel=" + ui.pessoa.value : ""), undefined, { silencioso: true });
-      Object.assign(state, { cartoes: r.cartoes, colunas: r.colunas, pessoas: r.pessoas });
+      Object.assign(state, { cartoes: r.cartoes, colunas: r.colunas, pessoas: r.pessoas, semana: r.semana || "", passada: r.passada || [] });
       desenhar();
     } catch (e) { toast(e.message, true); }
   }
 
   const ultima = () => state.colunas[state.colunas.length - 1].id;
 
+  // Social (10/12/2026): grupo de cada etapa (selo colorido), "Atrasado" (dia ja passou e o post nao saiu da producao)
+  // e "Parado há N h" (aguardando aprovacao ha mais de 24 h, regra do escritorio)
+  const GRUPOS = [
+    ["fazer", "A fazer", ["a_produzir"]], ["produzindo", "Produzindo", ["em_producao"]], ["falta", "Falta dado", ["falta_dado"]],
+    ["aguardando", "Aguardando aprovação", ["aprovacao", "com_cliente"]], ["ajuste", "Em ajuste", ["ajuste"]],
+    ["pronto", "Pronto", ["agendado", "publicado"]], ["cancelado", "Cancelado", ["cancelado"]],
+  ];
+  const ENTREGUE = ["aprovacao", "com_cliente", "ajuste", "agendado", "publicado"];
+  const idxDia = (d) => DIAS.findIndex((x) => x[0] === d);
+  const ddmm = (iso) => (iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) : "");
+  const arteUrl = (id, v) => "/api/esteira/social/arte/" + id + "?v=" + encodeURIComponent(v || "");
+  function indicadores(c) {
+    const g = GRUPOS.find((x) => x[2].includes(c.coluna)) || null;
+    const hoje = idxDia(raiz.dataset.hoje);
+    const atrasado = !!g && ["fazer", "produzindo", "falta", "ajuste"].includes(g[0]) && hoje >= 0 && idxDia(c.dia) >= 0 && idxDia(c.dia) < hoje;
+    const horas = g && g[0] === "aguardando" && c.etapa_em ? (Date.now() - new Date(c.etapa_em).getTime()) / 3600000 : 0;
+    return { g, atrasado, parado: horas > 24 ? Math.floor(horas) : 0 };
+  }
+  const miniatura = (c, classe) => c.arte_id
+    ? el("img", { class: classe, src: arteUrl(c.arte_id, c.arte_v), alt: "Arte de " + c.cliente_nome, loading: "lazy", draggable: "false" })
+    : el("div", { class: classe + " is-vazia", text: "Sem arte ainda" });
+
   function cartao(c) {
+    if (tipo === "social") return cartaoSocial(c);
     const col = state.colunas.find((x) => x.id === c.coluna) || {};
-    return el("button", { type: "button", class: "cartao cliente-card esteira-card" + (c.dia === raiz.dataset.hoje ? " is-hoje" : ""), draggable: "true", "data-id": c.id, "data-coluna": c.coluna }, [
+    // Gravações: com o botão dentro, o cartão vira um div com papel de botão (botão dentro de botão não vale em HTML)
+    return el(comGravar ? "div" : "button", { type: comGravar ? false : "button", role: comGravar ? "button" : false, tabindex: comGravar ? "0" : false, class: "cartao cliente-card esteira-card" + (c.dia === raiz.dataset.hoje ? " is-hoje" : ""), draggable: "true", "data-id": c.id, "data-coluna": c.coluna }, [
       el("strong", { class: "cliente-nome", text: c.cliente_nome }),
       el("span", { class: "esteira-linha" }, [
         c.rebranding ? el("span", { class: "esteira-selo is-rebranding", text: "Re-Branding" }) : null,
         el("span", { class: "esteira-selo", text: nomeDia(c.dia) }),
         c.link ? el("span", { class: "esteira-selo is-link", title: c.link, text: "🔗 link" }) : null,
         c.proxima_data ? el("span", { class: "esteira-selo", title: "Próxima gravação", text: "🎬 " + c.proxima_data.slice(8, 10) + "/" + c.proxima_data.slice(5, 7) }) : null,
+      ]),
+      el("span", { class: "muted esteira-resp", text: c.responsavel_nome || "Sem responsável" }),
+      comGravar ? el("a", { class: "btn btn-contorno btn-mini esteira-gravar", href: "/gravacoes?cliente=" + c.cliente_id, draggable: "false", text: "Marcar gravação" }) : null,
+    ]);
+  }
+
+  function cartaoSocial(c) {
+    const { g, atrasado, parado } = indicadores(c);
+    const falta = g && g[0] === "falta" ? (c.observacao || "").split("\n")[0].trim() : "";
+    return el("button", { type: "button", class: "cartao cliente-card esteira-card" + (c.dia === raiz.dataset.hoje ? " is-hoje" : ""), draggable: c.pode_editar === false ? "false" : "true", "data-id": c.id, "data-coluna": c.coluna }, [
+      miniatura(c, "esteira-mini"),
+      el("strong", { class: "cliente-nome", text: c.cliente_nome }),
+      el("span", { class: "esteira-linha" }, [
+        g ? el("span", { class: "esteira-selo is-" + g[0], text: g[1] }) : null,
+        atrasado ? el("span", { class: "esteira-selo is-atrasado", text: "Atrasado" }) : null,
+        parado ? el("span", { class: "esteira-selo is-parado", title: "Aprovação leva até 24 h", text: "Parado há " + parado + " h" }) : null,
+      ]),
+      falta ? el("span", { class: "esteira-falta", title: falta, text: falta }) : null,
+      el("span", { class: "esteira-linha" }, [
+        c.rebranding ? el("span", { class: "esteira-selo is-rebranding", text: "Re-Branding" }) : null,
+        el("span", { class: "esteira-selo", text: nomeDia(c.dia) }),
+        c.link ? el("span", { class: "esteira-selo is-link", title: c.link, text: "🔗 link" }) : null,
       ]),
       el("span", { class: "muted esteira-resp", text: c.responsavel_nome || "Sem responsável" }),
     ]);
@@ -61,15 +109,30 @@
   // Social Media (igual ao Kanban · Social Media do ClickUp, mas so o dia escolhido): botoes Seg a Sex + colunas das etapas
   function desenharDoDia() {
     const doDia = state.cartoes.filter((c) => c.dia === state.dia);
+    const ind = doDia.map(indicadores);
+    const chip = (classe, nome, qtd) => el("span", { class: "esteira-chip is-" + classe + (qtd ? "" : " is-zero") }, [el("strong", { text: String(qtd) }), " " + nome]);
+    const passada = state.passada.length ? el("details", { class: "esteira-passada" }, [
+      el("summary", { text: "⚠️ " + state.passada.length + " post(s) da semana passada não foram publicados" }),
+      el("ul", {}, state.passada.map((p) => el("li", { text: p.cliente_nome + " · " + nomeDia(p.dia) + " · " + p.etapa_nome }))),
+    ]) : null;
     ui.hoje.replaceChildren(
-      el("div", { class: "esteira-dias segmentado", role: "tablist", "aria-label": "Dia" }, DIAS.map(([d, t]) => {
-        const qtd = state.cartoes.filter((c) => c.dia === d).length;
-        const b = el("button", { type: "button", class: "seg" + (d === state.dia ? " is-ativo" : ""), role: "tab", "aria-selected": d === state.dia ? "true" : "false" }, [
-          el("span", { text: t + (d === raiz.dataset.hoje ? " · hoje" : "") }), el("small", { class: "esteira-dia-qtd", text: String(qtd) }),
-        ]);
-        b.addEventListener("click", () => { state.dia = d; desenhar(); });
-        return b;
-      })),
+      el("div", { class: "esteira-faixa" }, [
+        el("h2", { text: "Semana de " + ddmm(state.semana) }),
+        el("div", { class: "esteira-dias segmentado", role: "tablist", "aria-label": "Dia" }, DIAS.map(([d, t]) => {
+          const doD = state.cartoes.filter((c) => c.dia === d);
+          const feitos = doD.filter((c) => ENTREGUE.includes(c.coluna)).length;
+          const b = el("button", { type: "button", class: "seg" + (d === state.dia ? " is-ativo" : ""), role: "tab", "aria-selected": d === state.dia ? "true" : "false", title: feitos + " de " + doD.length + " entregue(s)" }, [
+            el("span", { text: t + (d === raiz.dataset.hoje ? " · hoje" : "") }), el("small", { class: "esteira-dia-qtd", text: feitos + "/" + doD.length }),
+          ]);
+          b.addEventListener("click", () => { state.dia = d; desenhar(); });
+          return b;
+        })),
+      ]),
+      el("div", { class: "esteira-chips", "aria-label": "Resumo de " + nomeDia(state.dia) }, [
+        ...GRUPOS.map(([id, nome]) => chip(id, nome, ind.filter((x) => x.g && x.g[0] === id).length)),
+        chip("atrasado", "Atrasados", ind.filter((x) => x.atrasado).length),
+      ]),
+      passada || "",
       el("small", { class: "muted", text: doDia.length + " cliente(s) de " + nomeDia(state.dia) + (state.cartoes.some((c) => !c.dia) ? " · " + state.cartoes.filter((c) => !c.dia).length + " sem dia (abra o cliente e escolha o dia)" : "") }),
     );
     ui.quadro.replaceChildren(...state.colunas.map((col) => {
@@ -125,6 +188,11 @@
       el("label", {}, [el("span", { text: "Observação" }), obs]),
       salvar,
     ]);
+    // Social Media: quem so acompanha (cartao de outra pessoa) ve a gaveta sem poder salvar
+    if (c.pode_editar === false) {
+      form.querySelectorAll("input, select, textarea").forEach((x) => { x.disabled = true; });
+      salvar.replaceWith(el("p", { class: "muted", text: "Só visualização: este cliente é de " + (c.responsavel_nome || "outra pessoa") + "." }));
+    }
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const dados = { dia: dia.value, link: link.value, observacao: obs.value };
@@ -139,17 +207,42 @@
     });
     const fecharBtn = el("button", { type: "button", class: "btn btn-icone", "aria-label": "Fechar", text: "✕" });
     fecharBtn.addEventListener("click", fechar);
+    // Social (10/12/2026): arte grande no topo, legenda so leitura e as semanas anteriores
+    let social = [];
+    if (tipo === "social") {
+      const semanas = el("ul", { class: "esteira-semanas" }, [el("li", { class: "muted", text: "Carregando…" })]);
+      social = [
+        c.arte_id ? el("a", { class: "esteira-arte-link", href: arteUrl(c.arte_id, c.arte_v), target: "_blank", rel: "noopener", title: "Abrir a arte em nova aba" }, [miniatura(c, "esteira-arte")]) : miniatura(c, "esteira-arte"),
+        el("div", { class: "esteira-legenda" }, [el("strong", { text: "Legenda" }), c.observacao ? el("p", { class: "esteira-legenda-texto", text: c.observacao }) : el("p", { class: "muted", text: "Sem legenda ainda." })]),
+        el("section", { class: "esteira-historico" }, [el("h3", { text: "Semanas anteriores" }), semanas]),
+      ];
+      chamar("GET", url + "/" + c.id + "/historico", undefined, { silencioso: true }).then((r) => {
+        if (!semanas.isConnected) return;
+        semanas.replaceChildren(...(r.historico.length ? r.historico.map((h) => el("li", {}, [
+          h.arte_id ? el("a", { href: arteUrl(h.arte_id, h.arte_v), target: "_blank", rel: "noopener" }, [miniatura({ arte_id: h.arte_id, arte_v: h.arte_v, cliente_nome: c.cliente_nome }, "esteira-semana-mini")]) : el("div", { class: "esteira-semana-mini is-vazia" }),
+          el("span", { text: "Semana de " + ddmm(h.semana) }),
+          el("span", { class: "muted", text: h.etapa_nome }),
+        ])) : [el("li", { class: "muted", text: "Nenhuma semana anterior." })]));
+      }).catch((e) => { if (semanas.isConnected) semanas.replaceChildren(el("li", { class: "muted", text: e.message })); });
+    }
     ui.gaveta.replaceChildren(
       el("div", { class: "gaveta-topo" }, [el("h2", { text: c.cliente_nome }), fecharBtn]),
+      ...social.slice(0, 1),
       el("p", { class: "muted" }, [el("a", { href: "/clientes/" + c.cliente_id, text: "Abrir ficha do cliente" })]),
-      form, tirar,
+      ...social.slice(1, 2), form, ...social.slice(2), tirar,
     );
     ui.gaveta.hidden = false;
     ui.fundo.hidden = false;
   }
   raiz.addEventListener("click", (ev) => {
+    if (ev.target.closest(".esteira-gravar")) return; // Gravações: o botão leva para /gravacoes, não abre a gaveta
     const alvo = ev.target.closest(".esteira-card, .esteira-hoje-item");
     if (alvo) abrir(parseInt(alvo.dataset.id, 10));
+  });
+  // Gravações: o cartão em div abre a gaveta também pelo teclado
+  raiz.addEventListener("keydown", (ev) => {
+    const c = ev.target.closest("div.esteira-card");
+    if (c && ev.target === c && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); abrir(parseInt(c.dataset.id, 10)); }
   });
 
   // ---- colunas editaveis (so Video Maker, admin): nome, cor, ordem, criar e excluir

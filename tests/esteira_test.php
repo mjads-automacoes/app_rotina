@@ -21,6 +21,7 @@ t('esteira de Social Media: onboarding de cliente com Social Media entra em Re-B
     $n->esteira->mover($dsg, $id, 'em_producao');
     lanca(fn () => $n->esteira->mover($dsg, $id, 'nao_existe'), 'Coluna');
     $n->esteira->mover($dsg, $id, 'publicado');
+    $n->pdo->exec("UPDATE esteira SET semana = '2026-11-30'");
     $e = $n->esteira->cartoes($admin, 'social')[0];
     eq(['publicado', false], [$e['coluna'], $e['rebranding']], 'Re-Branding some no primeiro Publicado');
     // novo ciclo: na proxima segunda (dia do cliente) volta para "A fazer"
@@ -130,4 +131,322 @@ t('agente de Social Media pelo MCP: ve os posts do dia, comeca, avisa falta de d
     $cartao = $n->esteira->cartoes($admin, 'social')[0];
     eq(['aprovacao', 'https://drive.exemplo.com/a', 'Legenda pronta'], [$cartao['coluna'], $cartao['link'], $cartao['observacao']]);
     ok(!empty($mcp('social_media', 'comecar_post', ['id' => $id])['isError']), 'ja esta com a equipe: o agente nao mexe');
+});
+
+/** Cartao social de teste: cliente com Social Media, dia 'quinta', ja entregue na semana de 30/11 (se $entregue). */
+function cartao_social_quinta(array $n, array $ana, string $nome, bool $entregue = true): int
+{
+    $ids = array_column($n['n']->clientes->entregaveis(), 'id', 'nome');
+    $c = $n['n']->clientes->criar($ana, ['nome' => $nome, 'status' => 'novo', 'entregaveis' => $ids['Tráfego e Social Media']]);
+    $n['n']->onboarding->concluir($ana, $c, new DateTimeImmutable('2026-12-02 09:00'));
+    $id = (int) $n['n']->esteira->cartoes($n['admin'], 'social')[0]['id'];
+    $n['n']->pdo->exec("UPDATE esteira SET dia = 'quinta' WHERE id = $id");
+
+    if ($entregue) {
+        $n['n']->esteira->agente($id, 'comecar');
+        $n['n']->esteira->agente($id, 'entregar', 'Legenda X', 'https://drive.google.com/a');
+        $n['n']->pdo->exec("UPDATE esteira SET semana = '2026-11-30', entregue_em = '2026-12-03T09:00:00-03:00' WHERE id = $id");
+    }
+
+    return $id;
+}
+
+t('esteira social: virada arquiva o post da semana passada parado em Aprovação e começa limpo', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Virada');
+    eq(0, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-09 08:00')), 'quarta: ainda não é o dia');
+    eq(1, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00')), 'quinta: arquiva');
+    $c = $n->esteira->cartoes($admin, 'social')[0];
+    eq(['a_produzir', '', '', '2026-12-07'], [$c['coluna'], $c['link'], $c['observacao'], $c['semana']]);
+    $h = $n->pdo->query('SELECT semana, etapa, link, legenda FROM esteira_historico')->fetchAll();
+    eq([['semana' => '2026-11-30', 'etapa' => 'aprovacao', 'link' => 'https://drive.google.com/a', 'legenda' => 'Legenda X']], $h);
+});
+
+t('esteira social: virada é idempotente e não toca post desta semana', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Idempotente');
+    eq(1, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00')));
+    eq(0, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 15:00')), 'de novo no mesmo dia');
+    eq(1, (int) $n->pdo->query('SELECT COUNT(*) FROM esteira_historico')->fetchColumn());
+    $n->esteira->agente($id, 'comecar');
+    $n->esteira->agente($id, 'entregar', 'Legenda nova', 'https://drive.google.com/b');
+    $n->pdo->exec("UPDATE esteira SET semana = '2026-12-07' WHERE id = $id");
+    eq(0, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-11 10:00')), 'sexta: o post é desta semana');
+    eq('aprovacao', $n->esteira->cartoes($admin, 'social')[0]['coluna']);
+});
+
+t('esteira social: virada pega dia perdido e não roda no fim de semana', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Perdida', false);
+    $n->pdo->exec("UPDATE esteira SET coluna = 'agendado', semana = '2026-11-30' WHERE id = $id");
+    eq(0, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-12 10:00')), 'sábado nunca vira');
+    eq(1, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-11 10:00')), 'sexta pega a quinta perdida');
+});
+
+t('esteira social: virada ignora cartão sem dia e cartão sem post', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Sem Dia');
+    $n->pdo->exec("UPDATE esteira SET dia = '' WHERE id = $id");
+    eq(0, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00')));
+    eq(['aprovacao', '2026-11-30'], [$n->esteira->cartoes($admin, 'social')[0]['coluna'], $n->esteira->cartoes($admin, 'social')[0]['semana']], 'sem dia: igual');
+    $n->pdo->exec("UPDATE esteira SET dia = 'quinta', coluna = 'a_produzir', link = '', semana = NULL WHERE id = $id");
+    eq(0, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00')));
+    eq('2026-12-07', $n->esteira->cartoes($admin, 'social')[0]['semana'], 'sem post: só ganha a semana');
+    eq(0, (int) $n->pdo->query('SELECT COUNT(*) FROM esteira_historico')->fetchColumn());
+});
+
+t('esteira video: novoCiclo não mexe na esteira de Video Maker', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $ids = array_column($n->clientes->entregaveis(), 'id', 'nome');
+    $c = $n->clientes->criar($ana, ['nome' => 'Oficina Video 2', 'entregaveis' => $ids['Completo + Video Maker']]);
+    $id = $n->esteira->adicionar('video', $c);
+    $n->pdo->exec("UPDATE esteira SET dia = 'quinta', coluna = 'entregue' WHERE id = $id");
+    $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00'));
+    eq('entregue', $n->esteira->obter($id)['coluna']);
+});
+
+t('esteira social: post da semana atual sem semana (link posto à mão) não é arquivado; entregue na semana passada sem semana é', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Sem Semana', false);
+    $n->esteira->editar($admin, $id, ['link' => 'https://drive.google.com/mao']);
+    ok($n->esteira->cartoes($admin, 'social')[0]['semana'] !== null, 'editar grava a semana');
+    $n->pdo->exec("UPDATE esteira SET semana = NULL, atualizado_em = '2026-12-10T05:00:00-03:00' WHERE id = $id");
+    eq(0, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00')), 'post desta semana: não arquiva');
+    $c = $n->esteira->cartoes($admin, 'social')[0];
+    eq(['https://drive.google.com/mao', '2026-12-07'], [$c['link'], $c['semana']]);
+    $n->pdo->exec("UPDATE esteira SET semana = NULL, entregue_em = '2026-12-03T09:00:00-03:00' WHERE id = $id");
+    eq(1, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00')), 'entregue na semana passada: arquiva');
+    eq('2026-11-30', $n->pdo->query('SELECT semana FROM esteira_historico')->fetchColumn());
+});
+
+const PNG_1X1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+t('esteira social: arte salva, substitui na mesma semana e vai para o histórico na virada', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Arte');
+    $a1 = $n->esteira->salvarArte($id, '2026-11-30', PNG_1X1);
+    eq($a1, $n->esteira->salvarArte($id, '2026-11-30', PNG_1X1), 'mesma semana mantém o id');
+    eq(1, (int) $n->pdo->query('SELECT COUNT(*) FROM esteira_artes')->fetchColumn());
+    lanca(fn () => $n->esteira->salvarArte($id, '2026-11-30', base64_encode('não é imagem')), 'Arte inválida');
+    lanca(fn () => $n->esteira->salvarArte($id, '2026-11-30', '@@@não-base64@@@'), 'Arte inválida');
+    lanca(fn () => $n->esteira->salvarArte($id, '2026-11-30', base64_encode(str_repeat('x', Esteira::ARTE_MAX + 1))), 'Arte inválida');
+    eq('image/png', $n->esteira->arte($admin, $a1)['mime']);
+    eq(base64_decode(PNG_1X1), $n->esteira->arte($admin, $a1)['dados']);
+    eq($a1, $n->esteira->cartoes($admin, 'social')[0]['arte_id'] ?? null, 'cartão da semana 2026-11-30 aponta a arte');
+    $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00'));
+    $h = $n->esteira->historico($admin, $id);
+    eq(1, count($h));
+    eq([$a1, '2026-11-30', 'aprovacao', 'https://drive.google.com/a', 'Legenda X'], [$h[0]['arte_id'], $h[0]['semana'], $h[0]['etapa'], $h[0]['link'], $h[0]['legenda']]);
+    ok($h[0]['etapa_nome'] !== '', 'nome da etapa');
+    eq(null, $n->esteira->cartoes($admin, 'social')[0]['arte_id'], 'cartão novo sem arte');
+});
+
+t('esteira social: artes com mais de 12 semanas são apagadas na virada', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Velha');
+    $velha = $n->esteira->salvarArte($id, '2026-08-31', PNG_1X1);
+    $recente = $n->esteira->salvarArte($id, '2026-09-21', PNG_1X1);
+    $n->pdo->prepare("INSERT INTO esteira_historico (esteira_id, semana, etapa, link, legenda, entregue_em, arquivado_em, arte_id) VALUES (?, '2026-08-31', 'entregue', '', '', NULL, '2026-09-03T06:00:00-03:00', ?)")->execute([$id, $velha]);
+    $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00'));
+    eq(null, $n->esteira->arte($admin, $velha), 'mais de 84 dias: apagada');
+    ok($n->esteira->arte($admin, $recente) !== null, 'dentro de 12 semanas: fica');
+    $h = array_column($n->esteira->historico($admin, $id), 'arte_id', 'semana');
+    eq(null, $h['2026-08-31'], 'histórico dela fica sem arte');
+});
+
+t('esteira social: arte e histórico só para quem vê o cartão', function (): void {
+    [$n, $admin, $ana, $beto] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Acesso');
+    $a = $n->esteira->salvarArte($id, '2026-11-30', PNG_1X1);
+    $n->pdo->exec('UPDATE usuarios SET abas = \'rotina\' WHERE id = ' . (int) $beto['id']);
+    $beto = $n->auth->buscar((int) $beto['id']);
+    lanca(fn () => $n->esteira->arte($beto, $a), 'outra pessoa');
+    lanca(fn () => $n->esteira->historico($beto, $id), 'outra pessoa');
+    $n->pdo->exec('UPDATE esteira SET responsavel_id = ' . (int) $beto['id'] . ' WHERE id = ' . $id);
+    ok($n->esteira->arte($beto, $a) !== null, 'responsável vê');
+    eq(null, $n->esteira->arte($admin, 999999));
+});
+
+function mcp_social(Nucleo $n, string $agente, string $f, array $a = []): array
+{
+    return (fn (array $r): array => $r['structuredContent'] ?? $r)($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => $f, 'arguments' => $a]], $agente)['result']);
+}
+
+t('esteira social MCP: post_etapa leva o post da semana para agendado e publicado', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Etapa');
+    $r = mcp_social($n, 'social_media', 'post_etapa', ['id' => $id, 'semana' => '2026-11-30', 'etapa' => 'agendado']);
+    eq([true, 'cartao', '2026-11-30'], [$r['ok'], $r['onde'], $r['semana']]);
+    eq('agendado', $n->esteira->cartoes($admin, 'social')[0]['coluna']);
+    $n->pdo->exec("UPDATE esteira SET rebranding = 1 WHERE id = $id");
+    mcp_social($n, 'social_media', 'post_etapa', ['id' => $id, 'semana' => '2026-11-30', 'etapa' => 'publicado']);
+    $c = $n->esteira->cartoes($admin, 'social')[0];
+    eq(['publicado', false], [$c['coluna'], $c['rebranding']]);
+    ok($c['aprovado_em'] !== null && $c['etapa_em'] !== null, 'grava aprovado_em e etapa_em');
+});
+
+t('esteira social MCP: post_etapa recusa post não entregue, etapa inválida e agente sem permissão', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Etapa 2', false);
+    $n->esteira->agente($id, 'comecar');
+    $r = mcp_social($n, 'social_media', 'post_etapa', ['id' => $id, 'semana' => '2026-12-07', 'etapa' => 'a_produzir']);
+    ok(!empty($r['isError']) && str_contains(json_encode($r, JSON_UNESCAPED_UNICODE), 'Etapa inválida'), 'etapa inválida');
+    $r = mcp_social($n, 'social_media', 'post_etapa', ['id' => $id, 'semana' => '2026-12-07', 'etapa' => 'agendado']);
+    ok(!empty($r['isError']) && str_contains(json_encode($r, JSON_UNESCAPED_UNICODE), 'ainda não foi entregue'), 'em produção');
+    eq('em_producao', $n->esteira->cartoes($admin, 'social')[0]['coluna']);
+    $r = mcp_social($n, 'criativos', 'post_etapa', ['id' => $id, 'semana' => '2026-12-07', 'etapa' => 'agendado']);
+    ok(!empty($r['isError']) && str_contains(json_encode($r, JSON_UNESCAPED_UNICODE), 'Ferramenta só do agente de Social Media'), 'permissão');
+});
+
+t('esteira social MCP: post_etapa de semana arquivada vai para o histórico', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Etapa 3');
+    $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00'));
+    $r = mcp_social($n, 'social_media', 'post_etapa', ['id' => $id, 'semana' => '2026-11-30', 'etapa' => 'publicado']);
+    eq('historico', $r['onde']);
+    eq('publicado', $n->esteira->historico($admin, $id)[0]['etapa']);
+    eq('a_produzir', $n->esteira->cartoes($admin, 'social')[0]['coluna'], 'cartão novo intacto');
+    $r = mcp_social($n, 'social_media', 'post_etapa', ['id' => $id, 'semana' => '2026-10-05', 'etapa' => 'publicado']);
+    ok(!empty($r['isError']) && str_contains(json_encode($r, JSON_UNESCAPED_UNICODE), 'Post dessa semana não encontrado'), 'semana sem post');
+});
+
+t('esteira social: post_etapa só anda para frente no cartão (com o cliente, ajuste, agendado, publicado; cancelado é final)', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Frente');
+    $vai = fn (string $etapa): array => $n->esteira->etapaDoEscritorio($id, '2026-11-30', $etapa);
+    $col = fn (): string => $n->esteira->obter($id)['coluna'];
+    $r = $vai('com_cliente');
+    eq([true, 'cartao', true, 'com_cliente'], [$r['ok'], $r['onde'], $r['mudou'], $col()]);
+    eq(false, $vai('com_cliente')['mudou'], 'mesma etapa: nada muda');
+    eq(true, $vai('ajuste')['mudou'], 'com o cliente -> ajuste');
+    eq('ajuste', $col());
+    eq(true, $vai('com_cliente')['mudou'], 'ajuste -> com o cliente (mesmo nível)');
+    eq(true, $vai('agendado')['mudou']);
+    $r = $vai('com_cliente');
+    eq([true, false, 'agendado'], [$r['ok'], $r['mudou'], $col()], 'voltar para com o cliente é ignorado');
+    eq(true, $vai('publicado')['mudou']);
+    eq([false, 'publicado'], [$vai('agendado')['mudou'], $col()], 'publicado é final');
+    eq([false, 'publicado'], [$vai('cancelado')['mudou'], $col()], 'publicado não vira cancelado');
+    lanca(fn () => $n->esteira->etapaDoEscritorio($id, '30/11/2026', 'agendado'), 'Semana inválida');
+    lanca(fn () => $n->esteira->etapaDoEscritorio($id, '', 'agendado'), 'Semana inválida');
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Cancela');
+    eq(true, $n->esteira->etapaDoEscritorio($id, '2026-11-30', 'cancelado')['mudou'], 'aprovação -> cancelado');
+    eq(false, $n->esteira->etapaDoEscritorio($id, '2026-11-30', 'publicado')['mudou'], 'cancelado é final');
+    eq('cancelado', $n->esteira->obter($id)['coluna']);
+});
+
+t('esteira social: post_etapa só anda para frente no histórico', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Frente Hist');
+    $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00'));
+    $vai = fn (string $etapa): array => $n->esteira->etapaDoEscritorio($id, '2026-11-30', $etapa);
+    $etapa = fn (): string => $n->esteira->historico($admin, $id)[0]['etapa'];
+    eq([true, 'historico', 'agendado'], [$vai('agendado')['mudou'], 'historico', $etapa()]);
+    $r = $vai('com_cliente');
+    eq([true, 'historico', false, 'agendado'], [$r['ok'], $r['onde'], $r['mudou'], $etapa()], 'voltar é ignorado');
+    eq([true, 'cancelado'], [$vai('cancelado')['mudou'], $etapa()]);
+    eq([false, 'cancelado'], [$vai('publicado')['mudou'], $etapa()], 'cancelado é final');
+    eq('a_produzir', $n->esteira->obter($id)['coluna'], 'cartão novo intacto');
+});
+
+t('esteira social: virada não grava nada quando não há o que virar', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Sem Escrita');
+    $mudancas = fn (): int => (int) $n->pdo->query('SELECT total_changes()')->fetchColumn();
+    $n->pdo->exec("UPDATE esteira SET dia = 'sexta' WHERE id = $id");
+    $antes = $mudancas();
+    eq(0, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00')), 'quinta: o dia dele é sexta');
+    eq($antes, $mudancas(), 'nada gravado (nem a limpeza de artes)');
+    eq(1, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-11 06:00')));
+    $antes = $mudancas();
+    eq(0, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-11 09:00')), 'segunda chamada no dia');
+    eq($antes, $mudancas(), 'segunda chamada não grava');
+    eq(1, (int) $n->pdo->query('SELECT COUNT(*) FROM esteira_historico')->fetchColumn());
+});
+
+t('esteira social: cartão parado em A produzir de semana antiga perde a observação; sem semana mantém', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Obs', false);
+    $n->pdo->exec("UPDATE esteira SET coluna = 'a_produzir', link = '', semana = '2026-11-30', observacao = 'nota da semana passada' WHERE id = $id");
+    eq(0, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00')));
+    eq(['2026-12-07', ''], [$n->esteira->obter($id)['semana'], $n->esteira->obter($id)['observacao']]);
+    $n->pdo->exec("UPDATE esteira SET semana = NULL, observacao = 'nota do cartão novo' WHERE id = $id");
+    eq(0, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 07:00')));
+    eq(['2026-12-07', 'nota do cartão novo'], [$n->esteira->obter($id)['semana'], $n->esteira->obter($id)['observacao']]);
+});
+
+t('esteira social: migração v41 preenche a semana dos cartões que já existiam e a virada respeita', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $ids = array_column($n->clientes->entregaveis(), 'id', 'nome');
+    $casos = [
+        'Loja V41 Nova' => ['aprovacao', 'https://drive.google.com/nova', '2026-12-07T09:00:00-03:00'],
+        'Loja V41 Velha' => ['aprovacao', 'https://drive.google.com/velha', '2026-12-03T09:00:00-03:00'],
+        'Loja V41 Vazia' => ['a_produzir', '', '2026-12-01T09:00:00-03:00'],
+    ];
+    $id = [];
+    foreach ($casos as $nome => [$coluna, $link, $quando]) {
+        $c = $n->clientes->criar($ana, ['nome' => $nome, 'status' => 'novo', 'entregaveis' => $ids['Tráfego e Social Media']]);
+        $n->onboarding->concluir($ana, $c, new DateTimeImmutable('2026-12-02 09:00'));
+        $id[$nome] = (int) $n->pdo->query("SELECT id FROM esteira WHERE tipo = 'social' AND cliente_id = $c")->fetchColumn();
+        // estado de antes da v41: sem semana, sem etapa_em, sem entregue_em
+        $n->pdo->prepare("UPDATE esteira SET dia = 'quinta', coluna = ?, link = ?, atualizado_em = ?, semana = NULL, etapa_em = NULL, entregue_em = NULL WHERE id = ?")
+            ->execute([$coluna, $link, $quando, $id[$nome]]);
+    }
+    (new ReflectionMethod('Db', 'v41'))->invoke(null, $n->pdo);
+    $e = fn (string $nome): array => $n->esteira->obter($id[$nome]);
+    eq(['2026-12-07', '2026-12-07T09:00:00-03:00', '2026-12-07T09:00:00-03:00'], [$e('Loja V41 Nova')['semana'], $e('Loja V41 Nova')['entregue_em'], $e('Loja V41 Nova')['etapa_em']], 'link de segunda 07/12');
+    eq(['2026-11-30', '2026-12-03T09:00:00-03:00', '2026-12-03T09:00:00-03:00'], [$e('Loja V41 Velha')['semana'], $e('Loja V41 Velha')['entregue_em'], $e('Loja V41 Velha')['etapa_em']], 'link de quinta 03/12');
+    eq([null, null, '2026-12-01T09:00:00-03:00'], [$e('Loja V41 Vazia')['semana'], $e('Loja V41 Vazia')['entregue_em'], $e('Loja V41 Vazia')['etapa_em']], 'sem post: sem semana');
+    eq(1, $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00')), 'quinta 10/12: só a de 03/12 arquiva');
+    eq([$id['Loja V41 Velha']], array_map('intval', $n->pdo->query('SELECT esteira_id FROM esteira_historico')->fetchAll(PDO::FETCH_COLUMN)));
+    eq(['aprovacao', 'https://drive.google.com/nova'], [$e('Loja V41 Nova')['coluna'], $e('Loja V41 Nova')['link']], 'a de 07/12 fica');
+    eq('a_produzir', $e('Loja V41 Velha')['coluna']);
+});
+
+t('esteira social MCP: entregar_post com arte_base64 salva a arte; arte inválida não muda a etapa; trocar a arte muda arte_v', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Entrega Arte', false);
+    $n->esteira->agente($id, 'comecar');
+    $r = mcp_social($n, 'social_media', 'entregar_post', ['id' => $id, 'link_arte' => 'https://drive.exemplo.com/a', 'legenda' => 'L', 'arte_base64' => '@@@']);
+    ok(!empty($r['isError']) && str_contains(json_encode($r, JSON_UNESCAPED_UNICODE), 'Arte inválida'), 'arte inválida falha');
+    $c = $n->esteira->cartoes($admin, 'social')[0];
+    eq(['em_producao', null], [$c['coluna'], $c['arte_id']], 'nada mudou');
+    $r = mcp_social($n, 'social_media', 'entregar_post', ['id' => $id, 'link_arte' => 'https://drive.exemplo.com/a', 'legenda' => 'L', 'arte_base64' => PNG_1X1]);
+    eq('2026-12-07', $r['semana'] ?? null);
+    $c = $n->esteira->cartoes($admin, 'social')[0];
+    eq('aprovacao', $c['coluna']);
+    ok($c['arte_id'] !== null && $c['arte_v'] !== null, 'arte_id e arte_v');
+    $n->pdo->exec("UPDATE esteira_artes SET criado_em = '2020-01-01T00:00:00-03:00'");
+    $v = $n->esteira->cartoes($admin, 'social')[0]['arte_v'];
+    eq('2020-01-01T00:00:00-03:00', $v);
+    mcp_social($n, 'social_media', 'entregar_post', ['id' => $id, 'link_arte' => 'https://drive.exemplo.com/a', 'legenda' => 'L']);
+    $n->pdo->exec("UPDATE esteira SET coluna = 'em_producao' WHERE id = $id");
+    mcp_social($n, 'social_media', 'entregar_post', ['id' => $id, 'link_arte' => 'https://drive.exemplo.com/a', 'legenda' => 'L', 'arte_base64' => PNG_1X1]);
+    ok($n->esteira->cartoes($admin, 'social')[0]['arte_v'] !== $v, 'arte trocada muda arte_v');
+    eq($c['arte_id'], $n->esteira->cartoes($admin, 'social')[0]['arte_id'], 'mesmo id');
+});
+
+t('esteira social: quem tem a aba Esteira · Social Media vê todos os cartões, arte, histórico e o aviso; só mexe no que é dele', function (): void {
+    [$n, $admin, $ana, $beto] = nucleo_teste();
+    $id = cartao_social_quinta(compact('n', 'admin'), $ana, 'Loja Pablo');
+    $a = $n->esteira->salvarArte($id, '2026-11-30', PNG_1X1);
+    $n->pdo->exec('UPDATE usuarios SET abas = \'designer\' WHERE id = ' . (int) $beto['id']);
+    $pablo = $n->auth->buscar((int) $beto['id']);
+    ok(in_array('designer', Auth::abasDe($pablo), true), 'aba Designer ligada');
+    $lista = $n->esteira->cartoes($pablo, 'social');
+    eq(['Loja Pablo'], array_column($lista, 'cliente_nome'), 'vê o cartão de outra pessoa');
+    eq(false, $lista[0]['pode_editar']);
+    eq(true, $n->esteira->cartoes($admin, 'social')[0]['pode_editar']);
+    ok($n->esteira->arte($pablo, $a) !== null, 'vê a arte');
+    $n->esteira->novoCiclo(new DateTimeImmutable('2026-12-10 06:00'));
+    eq(1, count($n->esteira->historico($pablo, $id)), 'vê o histórico');
+    eq(['Loja Pablo'], array_column($n->esteira->pendentesDaSemanaPassada($pablo, new DateTimeImmutable('2026-12-10 08:00')), 'cliente_nome'), 'vê o aviso da semana passada');
+    lanca(fn () => $n->esteira->mover($pablo, $id, 'em_producao'), 'outra pessoa');
+    // Video Maker continua: só os dele
+    $n->pdo->exec('UPDATE usuarios SET abas = \'video_maker\' WHERE id = ' . (int) $beto['id']);
+    $vm = $n->auth->buscar((int) $beto['id']);
+    $cv = $n->clientes->criar($ana, ['nome' => 'Loja Video', 'status' => 'ativo']);
+    $n->pdo->exec('UPDATE esteira SET responsavel_id = ' . (int) $admin['id'] . ' WHERE id = ' . $n->esteira->adicionar('video', $cv));
+    eq([], $n->esteira->cartoes($vm, 'video'), 'video maker não vê cartão de outra pessoa');
 });

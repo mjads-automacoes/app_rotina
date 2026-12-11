@@ -14,7 +14,7 @@ t('v35: Guilherme (admin) passa a ver todas as abas; outros usuarios nao mudam',
     $gu = $n->auth->buscar($g);
     eq(null, $gu['abas'], 'lista salva apagada');
     ok(in_array('analise', Auth::abasDe($gu), true), 've a aba Analise do dia');
-    eq('rotina', $n->auth->buscar($ana['id'])['abas'], 'gestora nao muda');
+    eq('rotina,sites', $n->auth->buscar($ana['id'])['abas'], 'gestora nao muda (a v39 so acrescenta a aba Sites)');
 });
 
 t('v36: Brender Kennidy (admin) passa a ver todas as abas; outros usuarios nao mudam', function (): void {
@@ -27,7 +27,7 @@ t('v36: Brender Kennidy (admin) passa a ver todas as abas; outros usuarios nao m
     $bu = $n->auth->buscar($b);
     eq(null, $bu['abas'], 'lista salva apagada');
     ok(in_array('analise', Auth::abasDe($bu), true), 've a aba Analise do dia');
-    eq('rotina', $n->auth->buscar($ana['id'])['abas'], 'gestora nao muda');
+    eq('rotina,sites', $n->auth->buscar($ana['id'])['abas'], 'gestora nao muda (a v39 so acrescenta a aba Sites)');
 });
 
 t('v37: Gabrielly (gestora) ganha a aba Analise do dia e mantem as padrao; outros gestores nao mudam', function (): void {
@@ -40,4 +40,33 @@ t('v37: Gabrielly (gestora) ganha a aba Analise do dia e mantem as padrao; outro
     ok(in_array('analise', Auth::abasDe($gu), true), 'Gabrielly ve a Analise do dia');
     eq([], array_values(array_diff($padrao, Auth::abasDe($gu))), 'mantem todas as abas padrao');
     ok(!in_array('analise', Auth::abasDe($n->auth->buscar($ana['id'])), true), 'outra gestora nao ve');
+});
+
+t('v42: Victória (gestora) entra no piloto da Analise do dia, com ou sem lista propria de abas; outros nao mudam', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $v = $n->auth->criar('Victória', 'victoria@exemplo.com', 'senhaforte1', 'gestor');
+    $n->pdo->exec('PRAGMA user_version = 41');
+    Db::migrate($n->pdo);
+    $vu = $n->auth->buscar($v);
+    $padrao = Auth::abasDe(['papel' => 'gestor', 'abas' => null]);
+    ok(in_array('analise', Auth::abasDe($vu), true), 'Victória ve a Analise do dia');
+    eq([], array_values(array_diff($padrao, Auth::abasDe($vu))), 'mantem todas as abas padrao');
+    ok(!in_array('analise', Auth::abasDe($n->auth->buscar($ana['id'])), true), 'outra gestora nao ve');
+
+    $n->auth->definirAbas($v, ['rotina', 'clientes']);
+    $n->pdo->exec('PRAGMA user_version = 41');
+    Db::migrate($n->pdo);
+    $abas = Auth::abasDe($n->auth->buscar($v));
+    ok(in_array('analise', $abas, true) && in_array('clientes', $abas, true) && !in_array('sites', $abas, true), 'lista propria: so ganha a Analise do dia');
+});
+
+t('v39: quem tem a aba Rotina ganha a aba Sites; quem nao tem, nao', function (): void {
+    [$n, $admin, $ana, $beto] = nucleo_teste();
+    $n->auth->definirAbas($ana['id'], ['rotina', 'clientes']);
+    $n->auth->definirAbas($beto['id'], ['designer']);
+    $n->pdo->exec('PRAGMA user_version = 38');
+    Db::migrate($n->pdo);
+    eq('rotina,clientes,sites', $n->auth->buscar($ana['id'])['abas']);
+    eq('designer', $n->auth->buscar($beto['id'])['abas']);
+    ok(in_array('sites', Auth::abasDe($n->auth->buscar($ana['id'])), true), 'a aba Sites existe para a gestora');
 });

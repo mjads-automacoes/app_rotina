@@ -37,6 +37,14 @@ $cartao = static function (array $p, string $coluna) use ($csrf, $aqui, $tituloP
           <span><?= e((string) ($p['solicitante_nome'] ?? '')) ?></span>
         </span>
       </a>
+      <?php $vis = array_values(array_filter($p['midias'] ?? [], static fn (array $m): bool => $m['tipo'] !== 'arquivo')); if ($vis !== []): ?>
+        <div class="org-midias" aria-label="<?= count($vis) ?> arquivo<?= count($vis) === 1 ? '' : 's' ?> da entrega">
+          <?php foreach (array_slice($vis, 0, 3) as $m): ?>
+            <button type="button" class="org-midia<?= $m['tipo'] === 'video' ? ' is-video' : '' ?>" <?= Pedidos::midiaAtributos($m) ?> title="Ver <?= e($m['nome']) ?>"><img class="midia-mini" src="<?= e($m['miniatura']) ?>" alt="<?= e($m['nome']) ?>" loading="lazy" referrerpolicy="no-referrer"></button>
+          <?php endforeach; ?>
+          <?php if (count($vis) > 3): ?><a class="org-midia-mais" href="/agentes/<?= (int) $p['id'] ?>">+<?= count($vis) - 3 ?></a><?php endif; ?>
+        </div>
+      <?php endif; ?>
       <?php if ($coluna === 'aprovar' && $podeDecidir($p)): ?>
         <div class="org-acoes">
           <form method="post" action="/agentes/<?= (int) $p['id'] ?>/aprovar">

@@ -590,3 +590,122 @@ t('agentes: organizador por setor (tabela em Todos, quadro no setor) e aprovar/p
     $c = $n->pedidos->organizador($adm, ['setor' => 'criativos'], $hoje);
     eq([1, 1], [count($c['colunas']['entregues']), count($c['colunas']['agente'])], 'aprovado vai para entregues; ajuste volta para o agente');
 });
+
+// Pesquisa de satisfacao do social (09/12/2026): pagina publica por link, sem login e sem CSRF de sessao.
+function pesquisa_publica_cenario(): array
+{
+    [$app, $pdo] = novo_app();
+    $n = Nucleo::montar($pdo);
+    $admin = $n->auth->buscar($n->auth->criar('Admin', 'admin@exemplo.com', 'senhaforte1', 'admin'));
+    $n->clientes->criar($admin, ['nome' => 'Studio Aurora', 'entregaveis' => 'trafego_social', 'status' => 'ativo']);
+    $token = $n->pesquisas->gerarDoMes('2026-12')[0]['token'];
+
+    return [$app, $n, $token];
+}
+
+t('pesquisa página: GET com token válido mostra nome do cliente e os 11 botões', function (): void {
+    [$app, , $token] = pesquisa_publica_cenario();
+    $r = req($app, new Sessao(), 'GET', "/pesquisa/{$token}");
+    eq(200, $r->status);
+    ok(str_contains($r->body, 'Como está o seu Instagram com a MJ ADS?'));
+    ok(str_contains($r->body, 'Studio Aurora · pesquisa de dezembro de 2026'));
+    eq(11, preg_match_all('/<input type="radio" name="nota" value="\d+"/', $r->body));
+    ok(str_contains($r->body, 'maxlength="1000"') && str_contains($r->body, 'O que falta para ser 10?') && str_contains($r->body, 'Obrigatório se a nota for menor que 10.'));
+    eq('noindex', $r->headers['X-Robots-Tag']);
+    eq('no-referrer', $r->headers['Referrer-Policy']);
+});
+
+t('pesquisa página: POST válido grava e mostra o agradecimento; GET depois mostra o agradecimento', function (): void {
+    [$app, $n, $token] = pesquisa_publica_cenario();
+    $r = req($app, new Sessao(), 'POST', "/pesquisa/{$token}", ['nota' => '8', 'falta' => 'Mais fotos reais']);
+    eq(200, $r->status);
+    ok(str_contains($r->body, 'Obrigado! Sua resposta já chegou para a equipe.'));
+    eq(true, $n->pesquisas->porToken($token)['respondida']);
+    $g = req($app, new Sessao(), 'GET', "/pesquisa/{$token}");
+    ok(str_contains($g->body, 'Obrigado! Sua resposta já chegou para a equipe.') && !str_contains($g->body, 'type="radio"'));
+    $de_novo = req($app, new Sessao(), 'POST', "/pesquisa/{$token}", ['nota' => '2', 'falta' => 'x']);
+    ok(str_contains($de_novo->body, 'Obrigado!'), 'segundo envio não regrava');
+});
+
+t('pesquisa página: POST com nota 6 sem texto volta com erro e mantém a nota marcada', function (): void {
+    [$app, $n, $token] = pesquisa_publica_cenario();
+    $r = req($app, new Sessao(), 'POST', "/pesquisa/{$token}", ['nota' => '6', 'falta' => '  ']);
+    eq(422, $r->status);
+    ok(str_contains($r->body, 'Conte o que falta para chegar ao 10.'));
+    ok(str_contains($r->body, 'value="6" checked'));
+    eq(false, $n->pesquisas->porToken($token)['respondida']);
+    $r = req($app, new Sessao(), 'POST', "/pesquisa/{$token}", ['nota' => '', 'falta' => 'texto <b>x</b>']);
+    ok(str_contains($r->body, 'Escolha uma nota de 0 a 10.') && str_contains($r->body, 'texto &lt;b&gt;x&lt;/b&gt;'), 'sem nota: erro e texto escapado de volta');
+});
+
+t('pesquisa página: token inválido e token de outro formato → 404 sem nome de cliente no corpo', function (): void {
+    [$app, , $token] = pesquisa_publica_cenario();
+
+    foreach ([str_repeat('a', 32), 'abc', strtoupper($token), $token . 'a', "{$token}/x"] as $ruim) {
+        $r = req($app, new Sessao(), 'GET', "/pesquisa/{$ruim}");
+        eq(404, $r->status, $ruim);
+        ok(str_contains($r->body, 'Este link não é válido. Peça um novo para a equipe da MJ ADS.') && !str_contains($r->body, 'Studio Aurora'));
+        eq('noindex', $r->headers['X-Robots-Tag']);
+    }
+
+    eq(404, req($app, new Sessao(), 'POST', '/pesquisa/' . str_repeat('b', 32), ['nota' => '10'])->status);
+});
+
+t('pesquisa página: funciona sem sessão e sem cookie de CSRF', function (): void {
+    [$app, $n, $token] = pesquisa_publica_cenario();
+    $s = new Sessao();
+    $s->d = [];
+    $r = req($app, $s, 'POST', "/pesquisa/{$token}", ['nota' => '10', 'falta' => '']);
+    eq(200, $r->status);
+    eq(true, $n->pesquisas->porToken($token)['respondida']);
+});
+
+t('pesquisa página: nenhuma tela mostra "Rotina" nem link para /login (o cliente não vê a ferramenta interna)', function (): void {
+    [$app, , $token] = pesquisa_publica_cenario();
+    $telas = [
+        'formulário' => req($app, new Sessao(), 'GET', "/pesquisa/{$token}"),
+        'erro de validação' => req($app, new Sessao(), 'POST', "/pesquisa/{$token}", ['nota' => '3', 'falta' => '']),
+        'agradecimento' => req($app, new Sessao(), 'POST', "/pesquisa/{$token}", ['nota' => '10']),
+        'link inválido' => req($app, new Sessao(), 'GET', '/pesquisa/' . str_repeat('c', 32)),
+    ];
+
+    foreach ($telas as $nome => $r) {
+        ok(!str_contains($r->body, '/login') && stripos($r->body, 'Rotina') === false, "{$nome}: sem Rotina nem /login");
+        ok(str_contains($r->body, '<title>MJ ADS</title>') && !str_contains($r->body, 'data-theme-toggle'), "{$nome}: título MJ ADS e sem botão de tema");
+    }
+});
+
+t('esteira social: rota da arte devolve a imagem com o mime certo e 403/404', function (): void {
+    [$app, $pdo, $admin, $ana] = cenario_http();
+    $n = Nucleo::montar($pdo);
+    $adm = $n->auth->buscar((int) $pdo->query("SELECT id FROM usuarios WHERE email = 'admin@exemplo.com'")->fetchColumn());
+    $c = $n->clientes->criar($adm, ['nome' => 'Loja Rota Arte']);
+    $e = $n->esteira->adicionar('social', $c);
+    $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+    $a = $n->esteira->salvarArte($e, '2026-11-02', base64_encode($png));
+    $r = req($app, $admin, 'GET', '/api/esteira/social/arte/' . $a);
+    eq(200, $r->status);
+    eq('image/png', $r->headers['Content-Type'] ?? '');
+    eq('private, max-age=86400', $r->headers['Cache-Control'] ?? '');
+    eq('nosniff', $r->headers['X-Content-Type-Options'] ?? '');
+    eq($png, $r->body);
+    eq(404, req($app, $admin, 'GET', '/api/esteira/social/arte/999999')->status, 'inexistente');
+    eq(403, req($app, $ana, 'GET', '/api/esteira/social/arte/' . $a)->status, 'gestor sem a aba');
+    $h = json_decode(req($app, $admin, 'GET', '/api/esteira/social/' . $e . '/historico')->body, true);
+    eq([], $h['historico'] ?? null);
+});
+
+t('esteira social: GET devolve a semana e os posts da semana passada que nao foram publicados', function (): void {
+    [$app, $pdo, $admin] = cenario_http();
+    $n = Nucleo::montar($pdo);
+    $adm = $n->auth->buscar((int) $pdo->query("SELECT id FROM usuarios WHERE email = 'admin@exemplo.com'")->fetchColumn());
+    $parado = $n->esteira->adicionar('social', $n->clientes->criar($adm, ['nome' => 'Loja Parada']));
+    $feito = $n->esteira->adicionar('social', $n->clientes->criar($adm, ['nome' => 'Loja Publicada']));
+    $up = $pdo->prepare("UPDATE esteira SET dia = 'segunda', coluna = ?, link = 'https://drive/x', semana = '2026-11-02' WHERE id = ?");
+    $up->execute(['em_producao', $parado]);
+    $up->execute(['publicado', $feito]);
+    $r = apiget($app, $admin, '/api/esteira/social');
+    eq(200, $r['status']);
+    eq('2026-11-09', $r['semana'] ?? null, 'segunda desta semana');
+    eq([['cliente_nome' => 'Loja Parada', 'dia' => 'segunda', 'etapa_nome' => 'Em produção', 'esteira_id' => $parado]], $r['passada'] ?? null, 'só o post parado');
+});

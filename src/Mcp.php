@@ -15,9 +15,10 @@ final class Mcp
 {
     public const VERSOES = ['2025-06-18', '2025-03-26', '2024-11-05'];
     public const ESCRITORIO = 'escritorio';
+    private const URL_PESQUISA = 'https://rotina.whatsredirect.pro/pesquisa/'; // mesma base fixa de Gravacoes
     public const GESTOR_TRAFEGO = 'gestor_trafego'; // Análise do dia
 
-    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre, private ?Esteira $esteira = null, private ?Analise $analise = null)
+    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre, private ?Esteira $esteira = null, private ?Analise $analise = null, private ?Gravacoes $gravacoes = null, private ?Sites $sites = null, private ?PesquisasSocial $pesquisas = null)
     {
     }
 
@@ -208,7 +209,31 @@ final class Mcp
             ['name' => 'post_falta_dado', 'title' => 'Falta dado', 'description' => 'Move o post para "Falta dado" e anota o que falta para a equipe ver.',
                 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'o_que_falta' => ['type' => 'string']], 'required' => ['id', 'o_que_falta']]],
             ['name' => 'entregar_post', 'title' => 'Entregar post para aprovação', 'description' => 'Manda o post para "Aprovação do designer" com o link da arte (Google Drive) e a legenda. Nada é publicado: a equipe aprova, manda ao cliente, agenda e publica.',
-                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'link_arte' => ['type' => 'string'], 'legenda' => ['type' => 'string', 'description' => 'Legenda pronta, com data e horário sugeridos no topo.']], 'required' => ['id', 'link_arte', 'legenda']]],
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'link_arte' => ['type' => 'string'], 'legenda' => ['type' => 'string', 'description' => 'Legenda pronta, com data e horário sugeridos no topo.'], 'arte_base64' => ['type' => 'string', 'description' => 'Opcional: a arte em JPG, PNG ou WebP (até 600 KB) em base64, para aparecer no cartão da Rotina.']], 'required' => ['id', 'link_arte', 'legenda']]],
+            ['name' => 'post_etapa', 'title' => 'Espelhar etapa do post', 'description' => 'Espelha no cartão o que aconteceu fora da Rotina (ClickUp/VPS): com o cliente, ajuste, agendado, publicado ou cancelado. Use a semana que veio em listar_posts_do_dia/entregar_post.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'semana' => ['type' => 'string', 'description' => 'AAAA-MM-DD (segunda-feira da semana do post)'], 'etapa' => ['type' => 'string', 'enum' => Esteira::ETAPAS_DO_ESCRITORIO]], 'required' => ['id', 'semana', 'etapa']]],
+            ['name' => 'gerar_pesquisas_social', 'title' => 'Gerar pesquisas de satisfação do mês', 'description' => 'Cria (ou devolve, sem duplicar) a pesquisa de satisfação do mês de cada cliente de social e devolve o link de cada uma para a equipe mandar no grupo do cliente.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['mes' => ['type' => 'string', 'description' => 'AAAA-MM']], 'required' => ['mes']]],
+            ['name' => 'listar_respostas_pesquisa', 'title' => 'Respostas da pesquisa ainda não tratadas', 'description' => 'Respostas da pesquisa de satisfação que ainda não foram tratadas, com a nota e o que faltou para o 10.',
+                'inputSchema' => ['type' => 'object', 'properties' => new stdClass()], 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'marcar_pesquisa_tratada', 'title' => 'Marcar resposta da pesquisa como tratada', 'description' => 'Registra o que foi feito com a resposta (até 500 caracteres) e tira da lista de pendentes.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'resumo' => ['type' => 'string']], 'required' => ['id', 'resumo']]],
+        ] : [];
+
+        // Esteira de Sites (09/12/2026): o Escritório e o agente dev_sites produzem e movem; o gestor decide pelos botões na tela
+        $sites = in_array($agente, [self::ESCRITORIO, 'dev_sites'], true) && $this->sites !== null ? [
+            ['name' => 'listar_sites', 'title' => 'Sites para fazer (Esteira de Sites)', 'description' => 'Cartões da Esteira de Sites que o escritório trabalha (sem Confirmar, Entregue e Não fazer), do prazo mais curto ao mais longo, com pendências, ações do gestor, links e a ficha do cliente.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['coluna' => ['type' => 'string', 'enum' => array_column(Sites::COLUNAS, 'id')]]], 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'site_mover', 'title' => 'Mover site', 'description' => 'Move o site para uma coluna do escritório (' . implode(', ', Sites::DO_ESCRITORIO) . '). Mandei ao cliente, Aprovado e Publiquei são botões do gestor. De "Confirmar" o escritório só põe "na_fila", e só para cliente novo (ficha em Novos com LP). "Falta dado" e "Com o cliente" pausam o prazo.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'coluna' => ['type' => 'string', 'enum' => Sites::DO_ESCRITORIO], 'nota' => ['type' => 'string', 'description' => 'O que foi feito (aparece na linha do tempo).']], 'required' => ['id', 'coluna']]],
+            ['name' => 'site_dados', 'title' => 'Gravar links e rastreamento', 'description' => 'Grava o link da prévia, o link do ZIP, o domínio, o GTM (GTM-XXXX) e a situação do rastreamento (verde, amarelo, vermelho). Só os campos enviados mudam.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'previa' => ['type' => 'string'], 'zip' => ['type' => 'string'], 'dominio' => ['type' => 'string'], 'gtm' => ['type' => 'string'], 'rastreamento' => ['type' => 'string', 'enum' => ['verde', 'amarelo', 'vermelho', '']]], 'required' => ['id']]],
+            ['name' => 'site_pendencias', 'title' => 'Pendências do site', 'description' => 'Troca a lista do que falta (o gestor vê no cartão e responde ali). Item com o mesmo texto mantém a resposta já dada (use reabrir: true quando a resposta não resolveu); lista vazia = nada falta.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'pendencias' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['texto' => ['type' => 'string'], 'quem' => ['type' => 'string', 'enum' => ['gestor', 'guilherme']], 'reabrir' => ['type' => 'boolean', 'description' => 'true = a resposta do gestor não resolveu: apaga a resposta e ele responde de novo']], 'required' => ['texto']]]], 'required' => ['id', 'pendencias']]],
+            ['name' => 'site_respostas', 'title' => 'O que o gestor fez', 'description' => 'Botões que o gestor apertou (fazer, já tem site, mandei ao cliente, aprovado, pedir ajuste com o texto, publiquei) e respostas de pendência ainda não tratadas. Trate cada uma e chame site_marcar_tratado.',
+                'inputSchema' => ['type' => 'object', 'properties' => (object) []], 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'site_marcar_tratado', 'title' => 'Marcar como tratado', 'description' => 'Depois de tratar uma ação ou resposta do gestor (id que veio em site_respostas).',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer', 'description' => 'id do site'], 'item' => ['type' => 'string', 'description' => 'id da ação']], 'required' => ['id', 'item']]],
         ] : [];
 
         $whats = ['name' => 'registrar_pedido_whatsapp', 'title' => 'Registrar pedido do WhatsApp', 'description' => 'Lança na Rotina um pedido que chegou pelo WhatsApp, para aparecer na aba Agentes (fila, aprovação, entregues). Serve também para pedidos antigos: informe o status e a data. Cliente só é vinculado se o nome bater com um cadastrado.',
@@ -223,7 +248,7 @@ final class Mcp
                 'status' => ['type' => 'string', 'enum' => ['a_fazer', 'fazendo', 'para_aprovacao', 'concluido'], 'description' => 'Situação atual (padrão: a_fazer).'],
             ], 'required' => $geral ? ['agente', 'pedido'] : ['pedido']]];
 
-        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$esteira, ...$extras, ...$this->ferramentasAnalise($agente)];
+        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$esteira, ...$sites, ...$extras, ...$this->ferramentasAnalise($agente), ...$this->ferramentasGravacoes($agente)];
     }
 
     private function ferramentasPedidos(array $idPedido, bool $geral, array $agentes): array
@@ -250,6 +275,10 @@ final class Mcp
                     'textos' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Textos prontos (legendas, copies).'],
                     'checklist' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'O que a equipe deve conferir antes de aprovar.'],
                 ], 'required' => ['pedido', 'resumo']]],
+            ['name' => 'anexar_arquivos', 'title' => 'Anexar arquivos à entrega', 'description' => 'Anexa arquivos (links do Google Drive) à entrega atual, sem nova versão e sem mudar o status. Imagem e vídeo aparecem em miniatura no cartão da aba Agentes, com player e botão Baixar no pedido. O nome precisa ter a extensão (ex.: arte-01.png, reels.mp4).',
+                'inputSchema' => ['type' => 'object', 'properties' => $idPedido + [
+                    'arquivos' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['nome' => ['type' => 'string'], 'url' => ['type' => 'string']], 'required' => ['url']], 'description' => 'Links dos arquivos no Google Drive.'],
+                ], 'required' => ['pedido', 'arquivos']]],
         ];
     }
 
@@ -289,6 +318,125 @@ final class Mcp
         ];
     }
 
+    // ---------- Gravações com o videomaker (09/12/2026) ----------
+
+    /** Só a chave geral (Diretor) vê estas ferramentas. O pedido fica aguardando o videomaker; nada vai para o cliente. */
+    private function ferramentasGravacoes(string $agente): array
+    {
+        if ($agente !== self::ESCRITORIO) {
+            return [];
+        }
+
+        $nada = ['type' => 'object', 'properties' => new stdClass()];
+        $id = ['type' => 'integer', 'description' => 'Id da gravação.'];
+        $txt = static fn (string $d): array => ['type' => 'string', 'description' => $d];
+        $aviso = ' O pedido fica aguardando o videomaker (Saulo) confirmar; nada vai para o cliente.';
+
+        return [
+            ['name' => 'turnos_livres_video', 'title' => 'Turnos livres do videomaker', 'description' => 'Turnos (manhã/tarde) de amanhã até 21 dias, segunda a sexta, livres ou ocupados (gravação ou agenda do Google), e se a agenda está desatualizada.',
+                'inputSchema' => $nada, 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'pedir_gravacao', 'title' => 'Pedir gravação', 'description' => 'Cria o pedido de gravação com o videomaker em nome de um gestor (pedido_por_nome).' . $aviso,
+                'inputSchema' => ['type' => 'object', 'properties' => [
+                    'cliente_id' => ['type' => 'integer', 'description' => 'Use buscar_cliente para achar o id.'], 'data' => $txt('AAAA-MM-DD'), 'turno' => ['type' => 'string', 'enum' => ['manha', 'tarde']],
+                    'roteiro_link' => $txt('Link do roteiro (Google Drive).'), 'roteiro_escritorio' => ['type' => 'boolean', 'description' => 'true = o escritório escreve o roteiro.'],
+                    'referencia_link' => $txt('Link de referência.'), 'local' => $txt('Local da gravação.'), 'observacao' => $txt('Observação.'),
+                    'pedido_por_nome' => $txt('Nome de quem pediu, como cadastrado na Rotina (gestor do cliente).'),
+                ], 'required' => ['cliente_id', 'data', 'turno', 'pedido_por_nome']]],
+            ['name' => 'listar_gravacoes', 'title' => 'Listar gravações', 'description' => 'Lista todas as gravações, com links e detalhes.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['estado' => $txt('aguardando, confirmada, recusada ou cancelada.'), 'de' => $txt('AAAA-MM-DD'), 'ate' => $txt('AAAA-MM-DD')]], 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'responder_gravacao', 'title' => 'Responder gravação', 'description' => 'Confirma ou recusa em nome do videomaker. Só o videomaker pode responder.' . $aviso,
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => $id, 'acao' => ['type' => 'string', 'enum' => ['confirmar', 'recusar']], 'motivo' => $txt('Motivo (obrigatório ao recusar).'), 'quem_nome' => $txt('Nome de quem responde.')], 'required' => ['id', 'acao', 'quem_nome']]],
+            ['name' => 'cancelar_gravacao', 'title' => 'Cancelar gravação', 'description' => 'Cancela a gravação (avisa o videomaker no privado). Nada vai para o cliente.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => $id, 'motivo' => $txt('Motivo.'), 'quem_nome' => $txt('Nome de quem cancela.')], 'required' => ['id', 'motivo', 'quem_nome']], 'annotations' => ['destructiveHint' => true]],
+            ['name' => 'publicar_agenda_video', 'title' => 'Publicar agenda do Google do videomaker', 'description' => 'O computador publica os horários ocupados lidos do Google Agenda (substitui a leitura anterior). Lote com erro não grava nada.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['ocupados' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['inicio' => $txt('ISO-8601 com fuso.'), 'fim' => $txt('ISO-8601 com fuso.')], 'required' => ['inicio', 'fim']]], 'lido_em' => $txt('ISO-8601: quando a agenda foi lida.')], 'required' => ['ocupados', 'lido_em']]],
+            ['name' => 'pendencias_gravacao', 'title' => 'Pendências de gravação do escritório', 'description' => 'Eventos do Google a criar/apagar e roteiros que o escritório precisa escrever.',
+                'inputSchema' => $nada, 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'marcar_evento_gravacao', 'title' => 'Marcar evento do Google', 'description' => 'Depois de criar (estado criado, com evento_id) ou apagar (estado apagado) o evento no Google Agenda.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => $id, 'estado' => ['type' => 'string', 'enum' => ['criado', 'apagado']], 'evento_id' => $txt('Id do evento criado.')], 'required' => ['id', 'estado']]],
+            ['name' => 'anexar_roteiro_gravacao', 'title' => 'Anexar roteiro', 'description' => 'O escritório entrega o roteiro (link do Drive) de uma gravação que estava esperando por ele.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => $id, 'link' => $txt('Link do roteiro.')], 'required' => ['id', 'link']]],
+            ['name' => 'buscar_cliente', 'title' => 'Buscar cliente', 'description' => 'Acha clientes ativos pelo nome (trecho, sem acento e sem caixa): até 5, com id e gestor.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['nome' => $txt('Trecho do nome.')], 'required' => ['nome']], 'annotations' => ['readOnlyHint' => true]],
+        ];
+    }
+
+    /** Gravações: só a chave geral. */
+    private function soGravacoes(string $agente, callable $fn): array
+    {
+        if ($agente !== self::ESCRITORIO || $this->gravacoes === null) {
+            throw new InvalidArgumentException('Ferramenta só da chave geral do Escritório.');
+        }
+
+        return $fn($this->gravacoes);
+    }
+
+    /** Minúsculas, sem acento (composto ou decomposto), sem espaços sobrando. */
+    private static function semAcentoGravacoes(string $s): string
+    {
+        $s = (string) preg_replace('/\p{Mn}/u', '', strtr($s, ['á' => 'a', 'à' => 'a', 'ã' => 'a', 'â' => 'a', 'ä' => 'a', 'é' => 'e', 'è' => 'e', 'ê' => 'e', 'í' => 'i', 'ì' => 'i', 'ó' => 'o', 'ò' => 'o', 'õ' => 'o', 'ô' => 'o', 'ö' => 'o', 'ú' => 'u', 'ù' => 'u', 'ü' => 'u', 'ç' => 'c', 'ñ' => 'n',
+            'Á' => 'a', 'À' => 'a', 'Ã' => 'a', 'Â' => 'a', 'É' => 'e', 'Ê' => 'e', 'Í' => 'i', 'Ó' => 'o', 'Õ' => 'o', 'Ô' => 'o', 'Ú' => 'u', 'Ç' => 'c']));
+
+        return trim((string) preg_replace('/\s+/', ' ', mb_strtolower($s)));
+    }
+
+    /** Usuário ativo da Rotina pelo nome. Nome inteiro único vence; senão o primeiro nome precisa ser único. */
+    private function pessoaPorNome(string $nome): array
+    {
+        $alvo = self::semAcentoGravacoes($nome);
+        $inteiros = [];
+        $primeiros = [];
+
+        if ($alvo !== '') {
+            foreach ($this->pdo->query('SELECT id, nome, papel FROM usuarios WHERE ativo = 1')->fetchAll() as $u) {
+                $completo = self::semAcentoGravacoes((string) $u['nome']);
+
+                if ($completo === $alvo) {
+                    $inteiros[] = $u;
+                } elseif (explode(' ', $completo)[0] === $alvo) {
+                    $primeiros[] = $u;
+                }
+            }
+        }
+
+        $achados = count($inteiros) === 1 ? $inteiros : [...$inteiros, ...$primeiros];
+
+        if ($achados === []) {
+            throw new InvalidArgumentException('pessoa não encontrada na Rotina: ' . trim($nome));
+        }
+
+        if (count($achados) > 1) {
+            throw new InvalidArgumentException('nome ambíguo na Rotina: ' . trim($nome) . ' (' . implode(', ', array_column($achados, 'nome')) . ')');
+        }
+
+        return ['id' => (int) $achados[0]['id'], 'nome' => (string) $achados[0]['nome'], 'papel' => (string) $achados[0]['papel']];
+    }
+
+    /** Clientes que não estão desligados, por trecho do nome (sem acento e sem caixa): até 5. */
+    private function buscarCliente(string $nome): array
+    {
+        $alvo = self::semAcentoGravacoes($nome);
+
+        if ($alvo === '') {
+            throw new InvalidArgumentException('informe o nome do cliente');
+        }
+
+        $r = [];
+        $st = $this->pdo->query("SELECT c.id, c.nome, u.nome AS gestor_nome FROM clientes c LEFT JOIN usuarios u ON u.id = c.gestor_id WHERE c.status != 'desligado' ORDER BY c.nome");
+
+        foreach ($st->fetchAll() as $c) {
+            if (str_contains(self::semAcentoGravacoes((string) $c['nome']), $alvo)) {
+                $r[] = ['id' => (int) $c['id'], 'nome' => (string) $c['nome'], 'gestor_nome' => $c['gestor_nome'] === null ? null : (string) $c['gestor_nome']];
+            }
+
+            if (count($r) === 5) {
+                break;
+            }
+        }
+
+        return $r;
+    }
+
     /** Ferramentas da Análise do dia: só a chave gestor_trafego. */
     private function soAnalise(string $agente, callable $fn): array
     {
@@ -297,6 +445,16 @@ final class Mcp
         }
 
         return $fn($this->analise);
+    }
+
+    /** Ferramentas da Esteira de Sites: so o Escritorio e o agente dev_sites. */
+    private function soSites(string $agente, callable $fn): array
+    {
+        if (!in_array($agente, [self::ESCRITORIO, 'dev_sites'], true) || $this->sites === null) {
+            throw new InvalidArgumentException('Ferramenta só do Escritório e do agente Dev Sites.');
+        }
+
+        return $fn($this->sites);
     }
 
     /** Ferramentas da Esteira de Social Media: so o agente de Social Media e o Escritorio. */
@@ -333,6 +491,7 @@ final class Mcp
                 'comecar_pedido' => $this->acao($agente, $args, fn (int $id, string $nome) => $this->pedidos->agenteStatus($id, 'fazendo', $nome, (string) ($args['mensagem'] ?? ''))),
                 'perguntar' => $this->acao($agente, $args, fn (int $id, string $nome) => $this->pedidos->agentePerguntar($id, (string) ($args['pergunta'] ?? ''), $nome)),
                 'entregar' => $this->acao($agente, $args, fn (int $id, string $nome) => ['versao' => $this->pedidos->agenteEntregar($id, $args, $nome)]),
+                'anexar_arquivos' => $this->acao($agente, $args, fn (int $id, string $nome) => ['anexados' => $this->pedidos->agenteAnexar($id, (array) ($args['arquivos'] ?? []), $nome)]),
                 'registrar_pedido_whatsapp' => (function () use ($args, $agente, $geral): array {
                     $args['agente'] = $geral ? (string) ($args['agente'] ?? '') : $agente;
                     $id = $this->pedidos->registrarWhatsapp($args, ($this->donos()[$args['agente']] ?? $args['agente']) . ($geral ? ' (pelo Escritório)' : ''));
@@ -340,10 +499,33 @@ final class Mcp
 
                     return ['ok' => true, 'pedido' => $p['codigo'], 'status' => $p['status'], 'cliente' => $p['cliente_nome'], 'cliente_vinculado' => $p['cliente_id'] !== null];
                 })(),
-                'listar_posts_do_dia' => $this->soSocial($agente, fn (): array => ['dia' => (string) ($args['dia'] ?? $this->diaDeHoje()), 'posts' => $this->esteira?->paraAgente((string) ($args['dia'] ?? $this->diaDeHoje())) ?? []]),
+                'listar_posts_do_dia' => $this->soSocial($agente, function () use ($args): array {
+                    try {
+                        $this->esteira?->novoCiclo(new DateTimeImmutable('now', new DateTimeZone('America/Sao_Paulo')));
+                    } catch (Throwable $e) {
+                        error_log('[rotina] mcp: virada da esteira falhou: ' . $e->getMessage()); // a lista sai mesmo assim
+                    }
+
+                    return ['dia' => (string) ($args['dia'] ?? $this->diaDeHoje()), 'posts' => $this->esteira?->paraAgente((string) ($args['dia'] ?? $this->diaDeHoje())) ?? []];
+                }),
                 'comecar_post' => $this->soSocial($agente, fn (): array => $this->esteira->agente((int) ($args['id'] ?? 0), 'comecar')),
                 'post_falta_dado' => $this->soSocial($agente, fn (): array => $this->esteira->agente((int) ($args['id'] ?? 0), 'falta_dado', (string) ($args['o_que_falta'] ?? ''))),
-                'entregar_post' => $this->soSocial($agente, fn (): array => $this->esteira->agente((int) ($args['id'] ?? 0), 'entregar', (string) ($args['legenda'] ?? ''), (string) ($args['link_arte'] ?? ''))),
+                'entregar_post' => $this->soSocial($agente, fn (): array => $this->esteira->agente((int) ($args['id'] ?? 0), 'entregar', (string) ($args['legenda'] ?? ''), (string) ($args['link_arte'] ?? ''), (string) ($args['arte_base64'] ?? ''))),
+                'post_etapa' => $this->soSocial($agente, fn (): array => $this->esteira->etapaDoEscritorio((int) ($args['id'] ?? 0), (string) ($args['semana'] ?? ''), (string) ($args['etapa'] ?? ''))),
+                'gerar_pesquisas_social' => $this->soSocial($agente, fn (): array => ['pesquisas' => array_map(static fn (array $p): array => ['id' => $p['id'], 'cliente_id' => $p['cliente_id'], 'nome' => $p['nome'], 'link' => self::URL_PESQUISA . $p['token'], 'nova' => $p['nova']], $this->pesquisas->gerarDoMes((string) ($args['mes'] ?? '')))]),
+                'listar_respostas_pesquisa' => $this->soSocial($agente, fn (): array => ['respostas' => $this->pesquisas->pendentes()]),
+                'marcar_pesquisa_tratada' => $this->soSocial($agente, function () use ($args): array {
+                    $this->pesquisas->marcarTratada((int) ($args['id'] ?? 0), (string) ($args['resumo'] ?? ''));
+
+                    return ['ok' => true];
+                }),
+                // Esteira de Sites
+                'listar_sites' => $this->soSites($agente, fn (Sites $s): array => ['sites' => $s->paraEscritorio(isset($args['coluna']) ? (string) $args['coluna'] : null)]),
+                'site_mover' => $this->soSites($agente, fn (Sites $s): array => $s->moverEscritorio((int) ($args['id'] ?? 0), (string) ($args['coluna'] ?? ''), (string) ($args['nota'] ?? ''))),
+                'site_dados' => $this->soSites($agente, fn (Sites $s): array => $s->dados((int) ($args['id'] ?? 0), array_intersect_key($args, array_flip(['previa', 'zip', 'dominio', 'gtm', 'rastreamento'])))),
+                'site_pendencias' => $this->soSites($agente, fn (Sites $s): array => $s->pendencias((int) ($args['id'] ?? 0), is_array($args['pendencias'] ?? null) ? $args['pendencias'] : [])),
+                'site_respostas' => $this->soSites($agente, fn (Sites $s): array => ['respostas' => $s->respostas()]),
+                'site_marcar_tratado' => $this->soSites($agente, fn (Sites $s): array => $s->marcarTratado((int) ($args['id'] ?? 0), (string) ($args['item'] ?? ''))),
                 // Análise do dia
                 'listar_clientes' => $this->soAnalise($agente, fn (Analise $a): array => ['clientes' => $a->clientes()]),
                 'listar_clientes_do_dia' => $this->soAnalise($agente, function (Analise $a) use ($args): array {
@@ -369,6 +551,29 @@ final class Mcp
 
                     return ['ok' => true];
                 }),
+                // Gravações com o videomaker
+                'turnos_livres_video' => $this->soGravacoes($agente, fn (Gravacoes $g): array => $g->turnosLivres(new DateTimeImmutable('now', new DateTimeZone('America/Sao_Paulo')))),
+                'pedir_gravacao' => $this->soGravacoes($agente, fn (Gravacoes $g): array => $g->pedir($this->pessoaPorNome((string) ($args['pedido_por_nome'] ?? '')), $args, 'whatsapp')),
+                'listar_gravacoes' => $this->soGravacoes($agente, fn (Gravacoes $g): array => ['gravacoes' => $g->listar(['id' => 0, 'nome' => 'Escritório', 'papel' => 'admin'], array_intersect_key($args, array_flip(['estado', 'de', 'ate'])))]),
+                'responder_gravacao' => $this->soGravacoes($agente, fn (Gravacoes $g): array => $g->responder($this->pessoaPorNome((string) ($args['quem_nome'] ?? '')), (int) ($args['id'] ?? 0), (string) ($args['acao'] ?? ''), (string) ($args['motivo'] ?? ''))),
+                'cancelar_gravacao' => $this->soGravacoes($agente, fn (Gravacoes $g): array => $g->cancelar($this->pessoaPorNome((string) ($args['quem_nome'] ?? '')), (int) ($args['id'] ?? 0), (string) ($args['motivo'] ?? ''))),
+                'publicar_agenda_video' => $this->soGravacoes($agente, function (Gravacoes $g) use ($args): array {
+                    if (!is_array($args['ocupados'] ?? null)) {
+                        throw new InvalidArgumentException('Informe os horários ocupados.');
+                    }
+
+                    $lido = Gravacoes::dataIso($args['lido_em'] ?? null, 'lido_em');
+
+                    return ['ok' => true, 'total' => $g->publicarAgenda($args['ocupados'], $lido)];
+                }),
+                'pendencias_gravacao' => $this->soGravacoes($agente, fn (Gravacoes $g): array => $g->pendenciasEscritorio()),
+                'marcar_evento_gravacao' => $this->soGravacoes($agente, function (Gravacoes $g) use ($args): array {
+                    $g->marcarEvento((int) ($args['id'] ?? 0), (string) ($args['estado'] ?? ''), (string) ($args['evento_id'] ?? ''));
+
+                    return ['ok' => true];
+                }),
+                'anexar_roteiro_gravacao' => $this->soGravacoes($agente, fn (Gravacoes $g): array => $g->anexarRoteiro((int) ($args['id'] ?? 0), (string) ($args['link'] ?? ''))),
+                'buscar_cliente' => $this->soGravacoes($agente, fn (Gravacoes $g): array => ['clientes' => $this->buscarCliente((string) ($args['nome'] ?? ''))]),
                 'listar_avisos' => ['avisos' => $this->esteira?->avisos(empty($args['todos'])) ?? []],
                 'marcar_aviso_enviado' => ['ok' => (bool) $this->esteira?->marcarAvisoEnviado((int) ($args['id'] ?? 0)), 'id' => (int) ($args['id'] ?? 0)],
                 'listar_chaves' => ['chaves' => array_map(fn (array $c): array => $c + ['chave' => $c['ativa'] ? $this->lerChave($c['agente']) : null],

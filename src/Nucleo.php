@@ -17,7 +17,10 @@ final class Nucleo
     public Plataformas $plataformas;
     public Onboarding $onboarding;
     public Esteira $esteira;
+    public Sites $sites; // Esteira de Sites
     public Analise $analise; // Análise do dia
+    public Gravacoes $gravacoes; // Gravações com o videomaker
+    public PesquisasSocial $pesquisas; // Pesquisa de satisfação do social media
 
     private function __construct(public PDO $pdo)
     {
@@ -32,9 +35,12 @@ final class Nucleo
         $this->pedidos = new Pedidos($pdo, $this->clientes);
         $this->plataformas = new Plataformas($pdo, $this->importacao);
         $this->esteira = new Esteira($pdo, $this->clientes);
-        $this->onboarding = new Onboarding($pdo, $this->tarefas, $this->clientes, $this->esteira);
+        $this->sites = new Sites($pdo, $this->clientes);
+        $this->onboarding = new Onboarding($pdo, $this->tarefas, $this->clientes, $this->esteira, $this->sites);
         $this->analise = new Analise($pdo); // Análise do dia
-        $this->mcp = new Mcp($pdo, $this->pedidos, $this->clientes, $this->importacao, $this->esteira, $this->analise);
+        $this->gravacoes = new Gravacoes($pdo, $this->esteira); // Gravações com o videomaker
+        $this->pesquisas = new PesquisasSocial($pdo); // Pesquisa de satisfação do social media
+        $this->mcp = new Mcp($pdo, $this->pedidos, $this->clientes, $this->importacao, $this->esteira, $this->analise, $this->gravacoes, $this->sites, $this->pesquisas); // Gravações e Sites: o Mcp recebe as classes
     }
 
     public static function montar(PDO $pdo): self

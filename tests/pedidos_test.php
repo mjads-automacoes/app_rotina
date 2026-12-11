@@ -57,7 +57,10 @@ t('pedidos: agente pergunta, solicitante responde, agente entrega (v1), ajuste, 
     eq(1, $n->pedidos->agenteEntregar($id, ['resumo' => 'Arte pronta', 'arquivos' => [['nome' => 'arte.png', 'url' => 'https://x.com/a.png'], 'javascript:alert(1)'], 'checklist' => ['Preço na arte']], 'Agente Social'));
     lanca(fn () => $n->pedidos->decidir($beto, $id, 'aprovar'), 'não encontrado');
     lanca(fn () => $n->pedidos->decidir($ana, $id, 'ajuste'), 'ajuste');
-    $n->pedidos->decidir($ana, $id, 'ajuste', 'Aumentar a logo');
+    lanca(fn () => $n->pedidos->decidir($ana, $id, 'ajuste', str_repeat('a', 20001)), 'longo demais');
+    $n->pedidos->decidir($ana, $id, 'ajuste', 'Aumentar a logo. ' . str_repeat('detalhe ', 1000)); // ~8 mil caracteres: briefing longo passa (antes o limite era 5 mil)
+    $ev = $n->pedidos->obter($ana, $id)['eventos'];
+    eq(true, mb_strlen($ev[count($ev) - 1]['texto']) > 7000, 'ajuste longo guardado inteiro');
     eq('ajuste', $n->pedidos->obter($ana, $id)['status']);
     eq(2, $n->pedidos->agenteEntregar($id, ['resumo' => 'Logo maior'], 'Agente Social'));
     $n->pedidos->decidir($ana, $id, 'aprovar');

@@ -44,7 +44,7 @@ $valorTexto = static function (string $campo, mixed $v) use (&$valorTexto, $nome
 $souAprovador = (int) $p['aprovador_id'] === (int) $usuario['id'] || $usuario['papel'] === 'admin';
 $souSolicitante = (int) $p['solicitante_id'] === (int) $usuario['id'];
 $aberto = !in_array($p['status'], ['concluido', 'cancelado'], true);
-$rotuloEvento = ['criado' => 'Pedido enviado', 'status' => 'Status', 'pergunta' => 'Pergunta do agente', 'resposta' => 'Resposta', 'entrega' => 'Entrega', 'ajuste' => 'Ajuste pedido', 'aprovado' => 'Aprovado', 'cancelado' => 'Cancelado', 'comentario' => 'Comentário'];
+$rotuloEvento = ['criado' => 'Pedido enviado', 'status' => 'Status', 'pergunta' => 'Pergunta do agente', 'resposta' => 'Resposta', 'entrega' => 'Entrega', 'ajuste' => 'Ajuste pedido', 'aprovado' => 'Aprovado', 'cancelado' => 'Cancelado', 'comentario' => 'Comentário', 'anexo' => 'Arquivos anexados'];
 ?>
 <header class="pagina-topo">
   <div>
@@ -73,10 +73,33 @@ $rotuloEvento = ['criado' => 'Pedido enviado', 'status' => 'Status', 'pergunta' 
         <li class="evento evento-<?= e((string) $ev['tipo']) ?>">
           <header><strong><?= e($rotuloEvento[$ev['tipo']] ?? $ev['tipo']) ?><?= $ev['tipo'] === 'entrega' && isset($ev['dados']['versao']) ? ' v' . (int) $ev['dados']['versao'] : '' ?></strong> <span class="muted"><?= e((string) $ev['autor']) ?> · <?= e(date('d/m H:i', (int) strtotime((string) $ev['criado_em']))) ?></span></header>
           <div class="texto-rico"><?= texto_rico((string) $ev['texto']) ?></div>
-          <?php if ($ev['tipo'] === 'entrega'): $d = $ev['dados']; ?>
-            <?php foreach (['arquivos' => 'Arquivos', 'links' => 'Links'] as $k => $titulo): if (!empty($d[$k])): ?>
+          <?php if ($ev['tipo'] === 'entrega' || $ev['tipo'] === 'anexo'): $d = $ev['dados']; ?>
+            <?php foreach (['arquivos' => 'Arquivos', 'links' => 'Links'] as $k => $titulo): if (!empty($d[$k])):
+              $ms = $k === 'arquivos' ? array_map(static fn (array $l): ?array => Pedidos::midia($l), $d[$k]) : []; ?>
               <p class="evento-sub"><?= e($titulo) ?></p>
-              <ul class="evento-links"><?php foreach ($d[$k] as $l): ?><li><a href="<?= e((string) $l['url']) ?>" target="_blank" rel="noopener noreferrer"><?= e((string) $l['nome']) ?></a></li><?php endforeach; ?></ul>
+              <?php if (array_filter($ms) !== []): ?>
+                <div class="midia-galeria">
+                  <?php foreach ($ms as $m): if ($m === null) continue; ?>
+                    <figure class="midia-item is-<?= e($m['tipo']) ?>">
+                      <?php if ($m['tipo'] === 'video'): ?>
+                        <iframe class="midia-player" src="<?= e($m['player']) ?>" title="<?= e($m['nome']) ?>" loading="lazy" allow="autoplay; fullscreen" allowfullscreen referrerpolicy="no-referrer"></iframe>
+                      <?php elseif ($m['tipo'] === 'imagem'): ?>
+                        <button type="button" class="midia-abrir" <?= Pedidos::midiaAtributos($m) ?> title="Ver <?= e($m['nome']) ?>"><img class="midia-mini" src="<?= e($m['miniatura']) ?>" alt="<?= e($m['nome']) ?>" loading="lazy" referrerpolicy="no-referrer"></a>
+                      <?php else: ?>
+                        <a class="midia-arquivo" href="<?= e($m['url']) ?>" target="_blank" rel="noopener noreferrer">📄</a>
+                      <?php endif; ?>
+                      <figcaption>
+                        <span class="midia-nome"><?= e($m['nome']) ?></span>
+                        <a class="btn btn-mini" href="<?= e($m['url']) ?>" target="_blank" rel="noopener noreferrer">Abrir</a>
+                        <a class="btn btn-mini btn-primario" href="<?= e($m['baixar']) ?>" target="_blank" rel="noopener noreferrer">Baixar</a>
+                      </figcaption>
+                    </figure>
+                  <?php endforeach; ?>
+                </div>
+              <?php endif; ?>
+              <?php $outros = array_values(array_filter($d[$k], static fn (array $l, int $i): bool => ($ms[$i] ?? null) === null, ARRAY_FILTER_USE_BOTH)); if ($outros !== []): ?>
+                <ul class="evento-links"><?php foreach ($outros as $l): ?><li><a href="<?= e((string) $l['url']) ?>" target="_blank" rel="noopener noreferrer"><?= e((string) $l['nome']) ?></a></li><?php endforeach; ?></ul>
+              <?php endif; ?>
             <?php endif; endforeach; ?>
             <?php if (!empty($d['textos'])): ?><p class="evento-sub">Textos para conferir</p><?php foreach ($d['textos'] as $t): ?><div class="evento-texto texto-rico"><?= texto_rico((string) $t) ?></div><?php endforeach; ?><?php endif; ?>
             <?php if (!empty($d['checklist'])): ?><p class="evento-sub">Confira antes de aprovar</p><ul class="evento-check"><?php foreach ($d['checklist'] as $t): ?><li><?= e((string) $t) ?></li><?php endforeach; ?></ul><?php endif; ?>

@@ -8,7 +8,7 @@ $titulo = 'Esteira';
 $tipos ??= [$tipo];
 $diaHoje = (int) $hoje->format('N') <= 5 ? Rotina::DIAS[(int) $hoje->format('N') - 1] : '';
 ?>
-<section id="esteira" data-tipo="<?= e($tipo) ?>" data-papel="<?= e((string) $usuario['papel']) ?>" data-eu="<?= (int) $usuario['id'] ?>" data-hoje="<?= e($diaHoje) ?>">
+<section id="esteira" data-tipo="<?= e($tipo) ?>" data-papel="<?= e((string) $usuario['papel']) ?>" data-eu="<?= (int) $usuario['id'] ?>" data-hoje="<?= e($diaHoje) ?>" data-gravacoes="<?= in_array('gravacoes', Auth::abasDe($usuario), true) ? '1' : '0' ?>">
   <header class="pagina-topo">
     <div>
       <div class="titulo-abas">
@@ -19,7 +19,7 @@ $diaHoje = (int) $hoje->format('N') <= 5 ? Rotina::DIAS[(int) $hoje->format('N')
           </nav>
         <?php endif; ?>
       </div>
-      <p class="muted"><?= e(Esteira::TIPOS[$tipo]) ?><?= $tipo === 'social' ? ' · o post da semana de cada cliente, só os clientes do dia; cliente novo leva o selo Re-Branding até o 1º "Publicado"; no dia do cliente, o publicado da semana passada volta para "A produzir"' : ' · ao mover para "Gravado" com o link do material, a próxima gravação fica marcada para 30 dias depois, com lembretes no grupo faltando 15, 10 e 5 dias' ?></p>
+      <p class="muted"><?= e(Esteira::TIPOS[$tipo]) ?><?= $tipo === 'social' ? ' · o post da semana de cada cliente; cliente novo leva o selo Re-Branding até o 1º "Publicado"; no dia do cliente, o post da semana passada vai para o histórico e o cartão recomeça em "A produzir"' : ' · ao mover para "Gravado" com o link do material, a próxima gravação fica marcada para 30 dias depois, com lembretes no grupo faltando 15, 10 e 5 dias' ?></p>
     </div>
     <div class="topo-acoes">
       <?php if ($admin || count($pessoas) > 1): ?>

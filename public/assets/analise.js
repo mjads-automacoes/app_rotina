@@ -21,6 +21,7 @@
   };
   const ESTADO = { aprovada: "Aprovada", pedida: "Criativo pedido", feita: "Feita", ignorada: "Ignorada", executada: "Aprovada", falhou: "Aprovada" };
   const ORIGEM = { ficha: "valor da ficha, a confirmar", rotina: "orçamento cadastrado na Rotina", gasto30: "gasto de 30 dias" };
+  const CHURN = { cancelar: ["🚨", "Falou em cancelar"], risco: ["⚠️", "Potencial churn"], satisfeito: ["🙂", "Cliente satisfeito"], neutro: ["😐", "Cliente neutro"] };
   const TERMOMETRO = { satisfeito: ["🙂", "Cliente satisfeito"], neutro: ["😐", "Cliente neutro"], risco: ["⚠️", "Cliente em risco"] };
   const QUER = { volume: "quer mais contatos", qualidade: "quer contatos que fecham", custo: "quer pagar menos por contato", outro: "outro pedido" };
   const SEMANA = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
@@ -151,6 +152,39 @@
     return form;
   }
 
+  // ---------- relação com o cliente (dados.relacao) ----------
+  function copiar(botao, texto, area) {
+    const voltar = () => setTimeout(() => { botao.textContent = "Copiar"; }, 2000);
+    const falhou = () => {
+      const sel = window.getSelection();
+      if (sel) { const r = document.createRange(); r.selectNodeContents(area); sel.removeAllRanges(); sel.addRange(r); }
+      botao.textContent = "Selecione e copie";
+      voltar();
+    };
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) return falhou();
+      Promise.resolve(navigator.clipboard.writeText(texto)).then(() => { botao.textContent = "Copiado ✓"; voltar(); }, falhou);
+    } catch (e) { falhou(); }
+  }
+
+  function relacaoBloco(r) {
+    const strs = (x) => (Array.isArray(x) ? x.map(txt).filter(Boolean) : []);
+    const lista = (titulo, itens) => (itens.length ? el("div", { class: "analise-relacao-secao" }, [el("h4", { text: titulo }), el("ul", {}, itens.map((i) => el("li", { text: i })))]) : null);
+    const mensagem = txt(r.mensagem);
+    const area = el("div", { class: "analise-mensagem", text: mensagem });
+    const botao = el("button", { type: "button", class: "btn", text: "Copiar" });
+    botao.addEventListener("click", () => copiar(botao, mensagem, area));
+    return el("section", { class: "analise-relacao" }, [
+      el("h3", { text: "💬 Relação com o cliente" }),
+      linha("analise-como", txt(r.como)),
+      lista("Em aberto no grupo", strs(r.emAberto)),
+      lista("Tratar hoje", strs(r.tratar)),
+      mensagem ? el("div", { class: "analise-relacao-secao" }, [el("h4", { text: "Mensagem sugerida (você revisa e manda no grupo)" }), area, botao]) : null,
+      lista("Plano de retenção", strs(r.plano)),
+      txt(r.oportunidade) ? el("p", { class: "analise-oportunidade", text: "🚀 Oportunidade: " + txt(r.oportunidade) }) : null,
+    ]);
+  }
+
   // ---------- cartão do cliente ----------
   function cartao(a) {
     const d = obj(a.dados);
@@ -162,7 +196,9 @@
     const [bola, nomeNivel] = NIVEL[a.nivel] || NIVEL.cinza;
     // o que o cliente sinalizou no grupo (dados.cliente, opcional): termômetro ao lado do nível + a 1ª evidência
     const c = obj(d.cliente);
-    const termo = TERMOMETRO[c.termometro];
+    const rel = d.relacao && typeof d.relacao === "object" && !Array.isArray(d.relacao) && CHURN[d.relacao.churn] ? d.relacao : null;
+    const churn = rel ? CHURN[rel.churn] : null;
+    const termo = rel ? null : TERMOMETRO[c.termometro];
     const ev1 = obj(Array.isArray(c.evidencias) ? c.evidencias[0] : null);
     const dia = /^[0-9]{4}-([0-9]{2})-([0-9]{2})$/.exec(txt(ev1.data));
     const sinal = txt(ev1.frase)
@@ -190,6 +226,7 @@
     const topo = el("header", { class: "analise-cartao-topo" }, [
       el("h2", { text: a.cliente_nome }),
       o.estado === "pendente" ? el("span", { class: "analise-selo is-pendente", text: "💰 orçamento pendente" }) : null,
+      churn ? el("span", { class: "analise-churn", title: churn[1], text: churn[0] }) : null,
       termo ? el("span", { class: "analise-termometro", title: termo[1], text: termo[0] }) : null,
       el("span", { class: "analise-nivel", title: nomeNivel, text: bola }),
     ]);
@@ -204,11 +241,12 @@
       linha("analise-sinal muted", sinal),
     ];
     const sugs = a.sugestoes.length ? el("div", { class: "analise-sugs" }, [el("h3", { text: "Sugestões" }), ...a.sugestoes.map((s) => sugestao(a, s))]) : null;
-    return el("article", { class: "cartao analise-cartao nivel-" + (NIVEL[a.nivel] ? a.nivel : "cinza"), id: "cliente-" + a.cliente_id }, [topo, ...corpo, sugs, semConfirmar ? orcamento(a, o) : null]);
+    return el("article", { class: "cartao analise-cartao nivel-" + (NIVEL[a.nivel] ? a.nivel : "cinza"), id: "cliente-" + a.cliente_id }, [topo, ...corpo, sugs, rel ? relacaoBloco(rel) : null, semConfirmar ? orcamento(a, o) : null]);
   }
 
   // ordem: 🔴, 🟡, outros com sugestão, resto (dentro de cada grupo, a ordem do servidor: por nome)
-  const peso = (a) => (a.nivel === "vermelho" ? 0 : a.nivel === "amarelo" ? 1 : a.sugestoes.length ? 2 : 3);
+  const churnDe = (a) => obj(obj(a.dados).relacao).churn;
+  const peso = (a) => (churnDe(a) === "cancelar" ? -2 : churnDe(a) === "risco" ? -1 : a.nivel === "vermelho" ? 0 : a.nivel === "amarelo" ? 1 : a.sugestoes.length ? 2 : 3);
 
   function renderizar() {
     const dd = state.dados;
@@ -223,11 +261,13 @@
       return;
     }
     const conta = (n) => analises.filter((a) => a.nivel === n).length;
-    ui.resumo.textContent = (hoje ? "Hoje: " : "Neste dia: ") + analises.length + (analises.length === 1 ? " cliente" : " clientes") + " · " + conta("vermelho") + " 🔴 · " + conta("amarelo") + " 🟡 · " + conta("verde") + " 🟢";
+    const emChurn = analises.filter((a) => churnDe(a) === "cancelar" || churnDe(a) === "risco").length;
+    ui.resumo.textContent = (hoje ? "Hoje: " : "Neste dia: ") + analises.length + (analises.length === 1 ? " cliente" : " clientes") + " · " + conta("vermelho") + " 🔴 · " + conta("amarelo") + " 🟡 · " + conta("verde") + " 🟢" + (emChurn ? " · " + emChurn + " em potencial churn" : "");
     const ultima = analises.map((a) => a.criado_em).sort().pop();
     ui.atualizado.textContent = ultima ? "Atualizado " + hora(ultima) : "";
     // cliente sem campanha ativa fica só na linha final, a não ser que tenha sugestão (senão a sugestão some da tela)
-    const comCartao = (a) => a.campanha_ativa || a.sugestoes.length > 0;
+    // ou esteja em potencial churn (risco ou cancelar): o bloco da relação precisa aparecer
+    const comCartao = (a) => a.campanha_ativa || a.sugestoes.length > 0 || churnDe(a) === "cancelar" || churnDe(a) === "risco";
     const ativos = analises.filter(comCartao).sort((x, y) => peso(x) - peso(y));
     const parados = analises.filter((a) => !comCartao(a)).map((a) => a.cliente_nome);
     ui.lista.replaceChildren(

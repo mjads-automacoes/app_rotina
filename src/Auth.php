@@ -69,10 +69,12 @@ final class Auth
         'analise' => ['Análise do dia', '/analise'], // Análise do dia (escritório, 04/12/2026)
         'onboarding' => ['Onboarding', '/onboarding'], 'clientes' => ['Clientes', '/clientes'], 'agentes' => ['Agentes', '/agentes'],
         'automacoes' => ['Automações', '/automacoes'], 'designer' => ['Esteira · Social Media', '/esteira?tipo=social'], 'video_maker' => ['Esteira · Video Maker', '/esteira?tipo=video'],
+        'sites' => ['Sites', '/sites'], // Esteira de Sites (site automático, 09/12/2026)
+        'gravacoes' => ['Gravações', '/gravacoes'], // Gravações com o videomaker (09/12/2026)
         'integracoes' => ['Integrações', '/integracoes'], 'equipe' => ['Equipe', '/equipe']];
     /** Abas que o gestor so ve se o admin liberar (fora do padrao dele). */
-    // Análise do dia: fora do padrão do gestor até o Guilherme liberar (Tarefa 8)
-    private const ABAS_FORA_DO_PADRAO_GESTOR = ['visao_geral', 'integracoes', 'equipe', 'designer', 'video_maker', 'analise'];
+    // Análise do dia e Gravações: fora do padrão do gestor até o Guilherme liberar (Tarefa 8)
+    private const ABAS_FORA_DO_PADRAO_GESTOR = ['visao_geral', 'integracoes', 'equipe', 'designer', 'video_maker', 'analise', 'gravacoes'];
 
     /** Abas que podem ser marcadas para essa pessoa: todas, para qualquer nivel (pedido do dono 01/12/2026). */
     public static function abasPossiveis(array $u): array

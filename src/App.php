@@ -34,7 +34,7 @@ final class App
             'X-Frame-Options' => 'SAMEORIGIN',
             'Referrer-Policy' => 'same-origin',
             'Cache-Control' => 'no-store',
-            'Content-Security-Policy' => "default-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'self'; base-uri 'self'",
+            'Content-Security-Policy' => "default-src 'self'; img-src 'self' data: https://drive.google.com https://*.googleusercontent.com; frame-src 'self' https://drive.google.com; form-action 'self'; frame-ancestors 'self'; base-uri 'self'",
         ];
 
         return $resp;
@@ -53,6 +53,11 @@ final class App
         // MCP dos agentes do OpenClaw: entra pela chave do agente (Bearer), sem sessao nem CSRF
         if ($caminho === '/mcp') {
             return $this->mcp($r);
+        }
+
+        // Pesquisa de satisfacao do social: o token de 32 hex no link e a credencial; sem login e sem CSRF de sessao
+        if (str_starts_with($caminho, '/pesquisa/')) {
+            return $this->pesquisaPublica($r, substr($caminho, strlen('/pesquisa/')));
         }
 
         if ($r->metodo === 'POST' && !$this->csrfOk($r)) {
@@ -90,6 +95,7 @@ final class App
             $this->n->automacoes->tickSeNecessario($this->agora());
             $this->n->esteira->novoCiclo($this->agora());
             $this->n->esteira->lembretes($this->agora());
+            $this->n->sites->sincronizar($this->agora()); // Esteira de Sites: clientes com LP entram em "Confirmar"; fora do plano vão para "Não fazer"
             Clientes::resetAcompanhamento($this->n->pdo, $this->agora());
         } catch (Throwable $e) {
             error_log('[rotina] tick falhou: ' . $e->getMessage());
@@ -128,6 +134,46 @@ final class App
         } catch (RuntimeException $e) {
             return $api ? Response::json(['ok' => false, 'message' => $e->getMessage()], 404) : $this->erro($r, 404, 'Não encontrado', $e->getMessage(), $u);
         }
+    }
+
+    /** Formulario publico da pesquisa de satisfacao (GET mostra, POST grava). Token invalido = 404 neutro, sem nome de cliente. */
+    private function pesquisaPublica(Request $r, string $token): Response
+    {
+        $naoValido = fn (): Response => $this->tela($r, null, 'pesquisa-erro', ['titulo' => 'Link inválido', 'msg' => 'Este link não é válido. Peça um novo para a equipe da MJ ADS.'], 404);
+        $cabecalhos = ['X-Robots-Tag' => 'noindex', 'Referrer-Policy' => 'no-referrer'];
+        $pesquisa = preg_match('/^[a-f0-9]{32}$/', $token) === 1 ? $this->n->pesquisas->porToken($token) : null;
+
+        if ($pesquisa === null || !in_array($r->metodo, ['GET', 'POST'], true)) {
+            $resp = $naoValido();
+            $resp->headers += $cabecalhos;
+
+            return $resp;
+        }
+
+        $erro = '';
+        $nota = '';
+        $falta = '';
+
+        if ($r->metodo === 'POST' && !$pesquisa['respondida']) {
+            $nota = (string) ($r->post['nota'] ?? '');
+            $falta = (string) ($r->post['falta'] ?? '');
+
+            try {
+                if (preg_match('/^(10|[0-9])$/', $nota) !== 1) {
+                    throw new InvalidArgumentException('Escolha uma nota de 0 a 10.');
+                }
+
+                $this->n->pesquisas->responder($token, (int) $nota, $falta);
+                $pesquisa['respondida'] = true;
+            } catch (InvalidArgumentException $e) {
+                $erro = $e->getMessage();
+            }
+        }
+
+        $resp = $this->tela($r, null, 'pesquisa', ['pesquisa' => $pesquisa, 'erro' => $erro, 'nota' => $nota, 'falta' => $falta], $erro !== '' ? 422 : 200);
+        $resp->headers += $cabecalhos;
+
+        return $resp;
     }
 
     /** Endereco MCP (JSON-RPC por HTTP). Resposta em JSON; GET nao abre fluxo (405). */
@@ -282,6 +328,16 @@ final class App
             $this->analiseGestor($r, $u);
 
             return $this->tela($r, $u, 'analise', ['hoje' => $this->agora()->format('Y-m-d')]);
+        }
+
+        // Esteira de Sites (site automático, 09/12/2026): a tela é montada pelo sites.js a partir de /api/sites
+        if ($caminho === '/sites' && $r->metodo === 'GET') {
+            return $this->tela($r, $u, 'sites', ['hoje' => $this->agora()->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('Y-m-d')]);
+        }
+
+        // Gravações com o videomaker (09/12/2026): a tela é montada pelo gravacoes.js a partir de /api/gravacoes
+        if ($caminho === '/gravacoes' && $r->metodo === 'GET') {
+            return $this->tela($r, $u, 'gravacoes', ['hoje' => $this->agora()->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('Y-m-d')]);
         }
         // Visao geral (pedido do dono 01/12/2026): quem ve e decidido pelas abas da Equipe
         if ($caminho === '/visao-geral' && $r->metodo === 'GET') {
@@ -494,6 +550,8 @@ final class App
             str_starts_with($c, '/integracoes') || str_starts_with($c, '/importar') => 'integracoes',
             $c === '/equipe' || str_starts_with($c, '/equipe/') => 'equipe',
             $c === '/analise' || str_starts_with($c, '/api/analise') => 'analise', // Análise do dia
+            $c === '/gravacoes' || str_starts_with($c, '/api/gravacoes') => 'gravacoes', // Gravações com o videomaker
+            $c === '/sites' || str_starts_with($c, '/api/sites') => 'sites', // Esteira de Sites
             default => null,
         };
     }
@@ -884,6 +942,34 @@ final class App
         if ($post && preg_match('#^/api/analise/orcamento/(\d+)$#', $caminho, $m)) {
             return $ok(['id' => $n->analise->confirmarOrcamento($u, (int) $m[1], array_intersect_key($p, array_flip(['valor', 'unidade', 'meta', 'google', 'meta_custo'])))]);
         }
+
+        // ---- Esteira de Sites (09/12/2026): cartões do gestor (ou todos, para o admin) e os botões
+        if ($caminho === '/api/sites' && $get) {
+            return $ok(['cartoes' => $n->sites->cartoes($u, !empty($r->query['todos']), $this->agora()), 'colunas' => Sites::COLUNAS]);
+        }
+
+        if ($post && preg_match('#^/api/sites/(\d+)/([a-z_]+)$#', $caminho, $m)) {
+            return $ok(['site' => $n->sites->acaoGestor($u, (int) $m[1], $m[2], (string) ($p['texto'] ?? ''), isset($p['pendencia']) ? (string) $p['pendencia'] : null, $this->agora())]);
+        }
+
+        // ---- Gravações com o videomaker (09/12/2026): turnos, pedidos, confirmar/recusar e cancelar
+        if ($caminho === '/api/gravacoes/turnos' && $get) {
+            return $ok($n->gravacoes->turnosLivres($this->agora()) + ['clientes' => $n->gravacoes->clientesDoUsuario($u), 'sou_videomaker' => $n->gravacoes->ehVideomaker($u), 'videomaker' => $n->gravacoes->nomeDoVideomaker(), 'hoje' => $this->agora()->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('Y-m-d')]);
+        }
+
+        if ($caminho === '/api/gravacoes' && $get) {
+            return $ok(['gravacoes' => $n->gravacoes->listar($u, array_intersect_key($r->query, array_flip(['estado', 'cliente_id', 'de', 'ate'])))]);
+        }
+
+        if ($caminho === '/api/gravacoes' && $post) {
+            return $ok(['gravacao' => $n->gravacoes->pedir($u, $p, 'rotina', $this->agora())]);
+        }
+
+        if ($post && preg_match('#^/api/gravacoes/(\d+)/(confirmar|recusar|cancelar)$#', $caminho, $m)) {
+            $motivo = (string) ($p['motivo'] ?? '');
+
+            return $ok(['gravacao' => $m[2] === 'cancelar' ? $n->gravacoes->cancelar($u, (int) $m[1], $motivo, $this->agora()) : $n->gravacoes->responder($u, (int) $m[1], $m[2], $motivo, $this->agora())]);
+        }
         if ($caminho === '/api/meta' && $get) {
             return $ok([
                 'listas' => $n->listas->listar(),
@@ -1059,6 +1145,17 @@ final class App
             return $ok(['colunas' => $n->esteira->salvarColunas($u, 'video', (array) ($p['colunas'] ?? []))]);
         }
 
+        if ($get && preg_match('#^/api/esteira/social/arte/(\d+)$#', $caminho, $m)) {
+            $arte = $n->esteira->arte($u, (int) $m[1]);
+
+            return $arte === null ? Response::json(['ok' => false, 'message' => 'Arte não encontrada.'], 404)
+                : new Response(200, ['Content-Type' => $arte['mime'], 'Cache-Control' => 'private, max-age=86400', 'X-Content-Type-Options' => 'nosniff'], $arte['dados']);
+        }
+
+        if ($get && preg_match('#^/api/esteira/social/(\d+)/historico$#', $caminho, $m)) {
+            return $ok(['historico' => $n->esteira->historico($u, (int) $m[1])]);
+        }
+
         if (preg_match('#^/api/esteira/(social|video)(?:/(\d+)(?:/(mover|excluir))?|/(puxar|adicionar))?$#', $caminho, $m)) {
             $tipo = $m[1];
             $id = (int) ($m[2] ?? 0);
@@ -1067,7 +1164,14 @@ final class App
             if ($get && $id === 0 && $acao === '') {
                 $resp = isset($r->query['responsavel']) && (int) $r->query['responsavel'] > 0 ? (int) $r->query['responsavel'] : null;
 
-                return $ok(['cartoes' => $n->esteira->cartoes($u, $tipo, $resp), 'colunas' => $n->esteira->colunas($tipo), 'pessoas' => array_map(static fn (array $x): array => ['id' => (int) $x['id'], 'nome' => $x['nome']], $n->esteira->pessoas($tipo))]);
+                $lista = ['cartoes' => $n->esteira->cartoes($u, $tipo, $resp), 'colunas' => $n->esteira->colunas($tipo), 'pessoas' => array_map(static fn (array $x): array => ['id' => (int) $x['id'], 'nome' => $x['nome']], $n->esteira->pessoas($tipo))];
+
+                // Social (10/12/2026): a segunda desta semana e os posts da semana passada que nao foram publicados
+                if ($tipo === 'social') {
+                    $lista += ['semana' => Esteira::semanaDe($this->agora()), 'passada' => $n->esteira->pendentesDaSemanaPassada($u, $this->agora())];
+                }
+
+                return $ok($lista);
             }
 
             if ($post) {
