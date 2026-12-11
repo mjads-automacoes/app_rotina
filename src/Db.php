@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 41; // Esteira social por semana + artes: v41; Pesquisa de satisfação do social: v40; Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
+    public const VERSAO = 42; // Piloto da Análise do dia com a Victória: v42; Esteira social por semana + artes: v41; Pesquisa de satisfação do social: v40; Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
 
     public static function open(string $caminho): PDO
     {
@@ -220,6 +220,11 @@ final class Db
                 self::v41($pdo);
             }
 
+            // Piloto da Análise do dia: entra a gestora Victória (11/12/2026)
+            if ($atual < 42) {
+                self::v42($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -369,6 +374,23 @@ final class Db
         $abas[] = 'analise';
         $pdo->prepare("UPDATE usuarios SET abas = ? WHERE papel = 'gestor' AND nome = 'Gabrielly' AND abas IS NULL")
             ->execute([implode(',', array_values(array_unique($abas)))]);
+    }
+
+    /**
+     * v42 (11/12/2026, pedido do dono): a gestora Victória entra no piloto da aba Analise do dia. Sem lista de abas
+     * propria, fica com as padrao de gestor + Analise do dia; com lista propria, so ganha a Analise do dia.
+     */
+    private static function v42(PDO $pdo): void
+    {
+        $sel = $pdo->query("SELECT id, abas FROM usuarios WHERE papel = 'gestor' AND nome IN ('Victória', 'Victoria', 'Vitória', 'Vitoria')");
+        $upd = $pdo->prepare('UPDATE usuarios SET abas = ? WHERE id = ?');
+        foreach ($sel->fetchAll(PDO::FETCH_ASSOC) as $u) {
+            $abas = $u['abas'] === null || $u['abas'] === ''
+                ? Auth::abasDe(['papel' => 'gestor', 'abas' => null])
+                : explode(',', (string) $u['abas']);
+            $abas[] = 'analise';
+            $upd->execute([implode(',', array_values(array_unique($abas))), $u['id']]);
+        }
     }
 
     /**
