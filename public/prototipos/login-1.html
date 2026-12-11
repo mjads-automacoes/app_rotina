@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="escuro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Rotina · Entrar (Protótipo 1 · Quadro vivo)</title>
+<link rel="stylesheet" href="login-1.css">
+<script src="login-1.js" defer></script>
+</head>
+<body>
+
+<div class="fundo" aria-hidden="true"></div>
+
+<!-- Quadro kanban 3D ao fundo (decorativo) -->
+<div class="cena" aria-hidden="true">
+  <div class="quadro" id="quadro">
+    <div class="quadro-base"></div>
+
+    <div class="barra-topo">
+      <span class="mini-logo">R</span>
+      <span class="barra-titulo">Quadro da semana</span>
+      <span class="dias" id="dias">
+        <span class="dia-pill">Seg</span>
+        <span class="dia-pill">Ter</span>
+        <span class="dia-pill ativo">Qua</span>
+        <span class="dia-pill">Qui</span>
+        <span class="dia-pill">Sex</span>
+      </span>
+    </div>
+
+    <div class="coluna coluna-1">
+      <div class="coluna-cabeca"><span class="ponto"></span><span class="coluna-nome">A FAZER</span><span class="conta" data-conta="0">0</span></div>
+    </div>
+    <div class="coluna coluna-2">
+      <div class="coluna-cabeca"><span class="ponto"></span><span class="coluna-nome">EM EXECUÇÃO</span><span class="conta" data-conta="1">0</span></div>
+    </div>
+    <div class="coluna coluna-3">
+      <div class="coluna-cabeca"><span class="ponto"></span><span class="coluna-nome">CONCLUÍDO</span><span class="conta" data-conta="2">0</span></div>
+    </div>
+
+    <div class="agentes">
+      <span class="agentes-rotulo">Agentes de IA</span>
+      <span class="agente"><i class="online"></i>📈 Gestor de Tráfego</span>
+      <span class="agente"><i class="online"></i>🎨 Criativos</span>
+      <span class="agente"><i class="online"></i>💻 Dev Sites</span>
+      <span class="agente"><i class="online"></i>📱 Social Media</span>
+    </div>
+  </div>
+</div>
+
+<div class="veu" aria-hidden="true"></div>
+<canvas class="faiscas" id="faiscas" aria-hidden="true"></canvas>
+<div class="efeitos" id="efeitos" aria-hidden="true"></div>
+
+<div class="selo">Protótipo 1 · Quadro vivo</div>
+
+<button type="button" class="botao-tema" id="botao-tema" aria-label="Alternar tema">
+  <span class="amostra" aria-hidden="true"></span>
+  <span id="rotulo-tema">Tema Neon</span>
+</button>
+
+<main class="palco">
+  <div class="pilha">
+
+    <form class="login" id="form-login" novalidate>
+      <div class="marca">
+        <div class="logo" aria-hidden="true"><span class="logo-brilho"></span><span class="logo-letra">R</span></div>
+        <div>
+          <h1 class="nome">Rotina</h1>
+          <p class="lema">Seu dia organizado, tarefa por tarefa.</p>
+        </div>
+      </div>
+
+      <label class="campo">
+        <span class="campo-rotulo">Login</span>
+        <input type="text" name="login" id="campo-login" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="seu usuário">
+      </label>
+
+      <label class="campo">
+        <span class="campo-rotulo">Senha</span>
+        <input type="password" name="senha" id="campo-senha" autocomplete="current-password" placeholder="••••••••">
+      </label>
+
+      <button type="submit" class="entrar" id="botao-entrar">
+        <span class="girador" aria-hidden="true"></span>
+        <span id="texto-entrar">Entrar</span>
+      </button>
+
+      <p class="aviso" id="aviso" role="status" aria-live="polite"></p>
+    </form>
+
+    <div class="dia" aria-label="Progresso do dia">
+      <div class="anel">
+        <svg viewBox="0 0 56 56" aria-hidden="true">
+          <defs>
+            <linearGradient id="grad-anel" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" class="grad-a"/>
+              <stop offset="1" class="grad-b"/>
+            </linearGradient>
+          </defs>
+          <circle class="anel-trilho" cx="28" cy="28" r="22"/>
+          <circle class="anel-valor" id="anel-valor" cx="28" cy="28" r="22"/>
+        </svg>
+        <span class="anel-num" id="anel-num">0%</span>
+      </div>
+      <div class="dia-texto">
+        <strong>Progresso do dia</strong>
+        <span id="dia-detalhe">0 de 12 tarefas concluídas</span>
+      </div>
+      <span class="xp" id="xp">+0 XP</span>
+      <div class="turnos" id="turnos">
+        <span class="turno">Manhã · 08h</span>
+        <span class="turno">Tarde · 13h</span>
+        <span class="turno">Fechamento · 17h</span>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+</body>
+</html>
