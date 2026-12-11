@@ -481,16 +481,16 @@ final class Esteira
     public function paraAgente(string $dia): array
     {
         $dia = in_array($dia, Rotina::DIAS, true) ? $dia : '';
-        $st = $this->pdo->prepare("SELECT e.id, e.coluna, e.dia, e.semana, e.rebranding, e.link, e.observacao, c.id AS cliente_id, c.nome, c.cores, c.logo, c.endereco, c.horario,
+        $st = $this->pdo->prepare("SELECT e.id, e.coluna, e.dia, e.semana, e.rebranding, e.link, e.observacao, c.id AS cliente_id, c.link AS cliente_link, c.nome, c.cores, c.logo, c.endereco, c.horario,
             c.whatsapp_comercial, c.dominio, c.descricao, c.observacoes FROM esteira e JOIN clientes c ON c.id = e.cliente_id
             WHERE e.tipo = 'social' AND c.status != 'desligado'" . ($dia !== '' ? ' AND e.dia = ?' : '') . ' ORDER BY c.nome COLLATE NOCASE');
         $st->execute($dia !== '' ? [$dia] : []);
         $nomes = array_column($this->colunas('social'), 'nome', 'id');
 
-        return array_map(static fn (array $e): array => ['id' => (int) $e['id'], 'cliente' => $e['nome'], 'etapa' => $nomes[$e['coluna']] ?? $e['coluna'],
+        return array_map(static fn (array $e): array => ['id' => (int) $e['id'], 'cliente_id' => (int) $e['cliente_id'], 'cliente' => $e['nome'], 'etapa' => $nomes[$e['coluna']] ?? $e['coluna'],
             'pode_trabalhar' => in_array($e['coluna'], self::ETAPAS_DO_AGENTE, true), 'dia' => $e['dia'], 'semana' => $e['semana'], 're_branding' => (int) $e['rebranding'] === 1,
             'link' => $e['link'], 'observacao' => $e['observacao'], 'ficha' => array_filter(['cores' => $e['cores'], 'logo' => $e['logo'], 'endereco' => $e['endereco'],
-                'horario' => $e['horario'], 'whatsapp' => $e['whatsapp_comercial'], 'site' => $e['dominio'], 'descricao' => $e['descricao'], 'observacoes' => $e['observacoes']])], $st->fetchAll());
+                'horario' => $e['horario'], 'whatsapp' => $e['whatsapp_comercial'], 'site' => $e['dominio'], 'descricao' => $e['descricao'], 'observacoes' => $e['observacoes'], 'link' => $e['cliente_link']])], $st->fetchAll());
     }
 
     /** Acao do agente num post: comecar | falta_dado | entregar. */
@@ -768,6 +768,13 @@ final class Esteira
             throw new InvalidArgumentException('Cliente não encontrado.');
         }
 
+        $ja = $this->pdo->prepare('SELECT 1 FROM esteira WHERE tipo = ? AND cliente_id = ?');
+        $ja->execute([$tipo, $clienteId]);
+
+        if ($ja->fetchColumn() !== false) {
+            throw new InvalidArgumentException('Esse cliente já está na esteira.');
+        }
+
         $id = $this->adicionar($tipo, $clienteId, true);
 
         if (in_array($dia, Rotina::DIAS, true)) {
@@ -827,6 +834,81 @@ final class Esteira
         }
 
         return $id;
+    }
+
+    /** Gatilho do ClickUp (via MCP): poe o cliente na esteira de Social Media (dia mais vazio, Re-Branding). Acha por clickup_id ou nome; cria sem gestor se nao existir. */
+    public function adicionarDoEscritorio(string $nome, ?string $clickupId = null, ?string $plano = null): array
+    {
+        $nome = trim($nome);
+        $clickupId = $clickupId !== null && trim($clickupId) !== '' ? trim($clickupId) : null;
+
+        if ($nome === '' || mb_strlen($nome) > 120) {
+            throw new InvalidArgumentException('Informe o nome do cliente (até 120 caracteres).');
+        }
+
+        $this->pdo->beginTransaction();
+
+        try {
+            $achado = null;
+
+            if ($clickupId !== null) {
+                $st = $this->pdo->prepare("SELECT id, clickup_id FROM clientes WHERE clickup_id = ? AND status != 'desligado' ORDER BY id LIMIT 1");
+                $st->execute([$clickupId]);
+                $achado = $st->fetch() ?: null;
+            }
+
+            $chave = self::chaveNome($nome);
+
+            if ($achado === null && $chave !== '') {
+                foreach ($this->pdo->query("SELECT id, nome, clickup_id FROM clientes WHERE status != 'desligado' ORDER BY id")->fetchAll() as $c) {
+                    if (self::chaveNome((string) $c['nome']) === $chave) {
+                        $achado = $c;
+                        break;
+                    }
+                }
+            }
+
+            $criado = $achado === null;
+
+            if ($criado) {
+                $entregavel = '';
+                $chavePlano = self::chaveNome((string) $plano);
+
+                if ($chavePlano !== '') {
+                    foreach ($this->clientes->entregaveis() as $e) {
+                        if (self::chaveNome((string) $e['nome']) === $chavePlano) {
+                            $entregavel = (string) $e['id'];
+                            break;
+                        }
+                    }
+                }
+
+                $clienteId = $this->clientes->criarSemGestor(['nome' => $nome, 'status' => 'ativo', 'entregaveis' => $entregavel, 'clickup_id' => $clickupId]);
+            } else {
+                $clienteId = (int) $achado['id'];
+
+                if ($clickupId !== null && (string) ($achado['clickup_id'] ?? '') === '') {
+                    $this->pdo->prepare('UPDATE clientes SET clickup_id = ? WHERE id = ?')->execute([$clickupId, $clienteId]);
+                }
+            }
+
+            $ja = $this->pdo->prepare("SELECT id FROM esteira WHERE tipo = 'social' AND cliente_id = ?");
+            $ja->execute([$clienteId]);
+            $cartao = $ja->fetchColumn();
+            $jaEstava = $cartao !== false;
+            $cartaoId = $jaEstava ? (int) $cartao : $this->adicionar('social', $clienteId, true);
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            $this->pdo->rollBack();
+
+            throw $e;
+        }
+
+        $c = $this->pdo->prepare('SELECT nome FROM clientes WHERE id = ?');
+        $c->execute([$clienteId]);
+
+        return ['cliente_id' => $clienteId, 'cartao_id' => $cartaoId, 'cliente_nome' => (string) $c->fetchColumn(), 'dia' => (string) ($this->obter($cartaoId)['dia'] ?? ''),
+            'cliente_criado' => $criado, 'ja_estava' => $jaEstava];
     }
 
     /** Entregaveis (planos) que levam Social Media, para o cadastro pela tela: [{id, nome}]. */

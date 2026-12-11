@@ -487,3 +487,52 @@ t('esteira social: Pablo (aba Designer) busca e adiciona cliente; cadastra clien
         }
     }
 });
+
+t('esteira social: adicionarPelaTela recusa cliente que já está na esteira (não mexe no dia do cartão)', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $pet = $n->clientes->criar($ana, ['nome' => 'Pet Repetido', 'status' => 'ativo']);
+    $id = $n->esteira->adicionarPelaTela($admin, 'social', $pet, 'quarta');
+    lanca(fn () => $n->esteira->adicionarPelaTela($admin, 'social', $pet, 'sexta'), 'já está na esteira');
+    eq('quarta', $n->esteira->obter($id)['dia'], 'dia intacto');
+});
+
+t('esteira social MCP: adicionar_cliente_social acha pelo nome, cria, não duplica e só o Social/Escritório usa', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $ids = array_column($n->clientes->entregaveis(), 'id', 'nome');
+    $pet = $n->clientes->criar($ana, ['nome' => 'Pet Food', 'status' => 'ativo']);
+    $r = mcp_social($n, 'social_media', 'adicionar_cliente_social', ['nome' => 'PET FOOD']);
+    eq([$pet, false, false], [$r['cliente_id'], $r['cliente_criado'], $r['ja_estava']]);
+    $c = $n->esteira->obter($r['cartao_id']);
+    eq([1, 'a_produzir'], [(int) $c['rebranding'], $c['coluna']], 'Re-Branding');
+    eq($n->esteira->obter($r['cartao_id'])['dia'], $r['dia'], 'dia do cartão');
+    $r2 = mcp_social($n, 'social_media', 'adicionar_cliente_social', ['nome' => 'Pet Food']);
+    eq([true, $r['cartao_id']], [$r2['ja_estava'], $r2['cartao_id']]);
+    eq(1, (int) $n->pdo->query("SELECT COUNT(*) FROM esteira WHERE tipo = 'social' AND cliente_id = $pet")->fetchColumn());
+    // cliente novo com clickup_id e plano
+    $r = mcp_social($n, 'social_media', 'adicionar_cliente_social', ['nome' => 'Loja Nova', 'clickup_id' => 'abc', 'plano' => 'tráfego e social media']);
+    eq(true, $r['cliente_criado']);
+    $cl = $n->pdo->query('SELECT * FROM clientes WHERE id = ' . (int) $r['cliente_id'])->fetch();
+    eq(['abc', $ids['Tráfego e Social Media'], null, 'ativo'], [$cl['clickup_id'], $cl['entregaveis'], $cl['gestor_id'], $cl['status']]);
+    $r3 = mcp_social($n, 'social_media', 'adicionar_cliente_social', ['nome' => 'Outro Nome Qualquer', 'clickup_id' => 'abc']);
+    eq([$r['cliente_id'], false, true], [$r3['cliente_id'], $r3['cliente_criado'], $r3['ja_estava']]);
+    // plano sem par: entregável vazio; cliente achado sem clickup_id ganha o informado
+    $r4 = mcp_social($n, 'social_media', 'adicionar_cliente_social', ['nome' => 'Sem Plano', 'plano' => 'xyz']);
+    eq('', (string) $n->pdo->query('SELECT entregaveis FROM clientes WHERE id = ' . (int) $r4['cliente_id'])->fetchColumn());
+    mcp_social($n, 'social_media', 'adicionar_cliente_social', ['nome' => 'sem plano', 'clickup_id' => 'zzz']);
+    eq('zzz', (string) $n->pdo->query('SELECT clickup_id FROM clientes WHERE id = ' . (int) $r4['cliente_id'])->fetchColumn());
+    $r = mcp_social($n, 'criativos', 'adicionar_cliente_social', ['nome' => 'Pet Food']);
+    ok(!empty($r['isError']), 'outros agentes não');
+    $r = mcp_social($n, 'social_media', 'adicionar_cliente_social', ['nome' => ' ']);
+    ok(!empty($r['isError']), 'nome obrigatório');
+});
+
+t('esteira social MCP: listar_posts_do_dia traz cliente_id e o link do Drive na ficha', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $c = $n->clientes->criar($ana, ['nome' => 'Loja Ficha', 'status' => 'ativo', 'link' => 'https://drive.google.com/ficha']);
+    $id = $n->esteira->adicionar('social', $c, true);
+    $dia = $n->esteira->obter($id)['dia'];
+    $r = mcp_social($n, 'social_media', 'listar_posts_do_dia', ['dia' => $dia]);
+    $p = array_values(array_filter($r['posts'] ?? $r, static fn ($x) => is_array($x) && ($x['id'] ?? 0) === $id))[0] ?? null;
+    ok($p !== null, 'post achado');
+    eq([$c, 'https://drive.google.com/ficha'], [$p['cliente_id'], $p['ficha']['link']]);
+});
