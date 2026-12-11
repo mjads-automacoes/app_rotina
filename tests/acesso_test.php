@@ -70,3 +70,15 @@ t('v39: quem tem a aba Rotina ganha a aba Sites; quem nao tem, nao', function ()
     eq('designer', $n->auth->buscar($beto['id'])['abas']);
     ok(in_array('sites', Auth::abasDe($n->auth->buscar($ana['id'])), true), 'a aba Sites existe para a gestora');
 });
+
+t('v43: existe cliente_eventos com indice por tipo e data', function (): void {
+    [$n] = nucleo_teste();
+    $n->pdo->exec('DROP TABLE IF EXISTS cliente_eventos');
+    $n->pdo->exec('PRAGMA user_version = 42');
+    Db::migrate($n->pdo);
+    $cols = array_column($n->pdo->query('PRAGMA table_info(cliente_eventos)')->fetchAll(), 'name');
+    eq(['id', 'cliente_id', 'tipo', 'dia', 'motivo', 'autor_id', 'criado_em'], $cols);
+    $idx = $n->pdo->query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_cliente_eventos_tipo'")->fetchColumn();
+    eq(1, (int) $idx);
+    eq(43, (int) $n->pdo->query('PRAGMA user_version')->fetchColumn());
+});

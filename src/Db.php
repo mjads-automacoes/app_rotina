@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 42; // Piloto da Análise do dia com a Victória: v42; Esteira social por semana + artes: v41; Pesquisa de satisfação do social: v40; Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
+    public const VERSAO = 43; // Minha semana: registro de eventos da carteira (cliente_eventos): v43; Piloto da Análise do dia com a Victória: v42; Esteira social por semana + artes: v41; Pesquisa de satisfação do social: v40; Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
 
     public static function open(string $caminho): PDO
     {
@@ -225,6 +225,11 @@ final class Db
                 self::v42($pdo);
             }
 
+            // Minha semana: eventos da carteira do gestor (11/12/2026)
+            if ($atual < 43) {
+                self::v43($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -374,6 +379,24 @@ final class Db
         $abas[] = 'analise';
         $pdo->prepare("UPDATE usuarios SET abas = ? WHERE papel = 'gestor' AND nome = 'Gabrielly' AND abas IS NULL")
             ->execute([implode(',', array_values(array_unique($abas)))]);
+    }
+
+    /**
+     * v43 (11/12/2026, Minha semana): registro de quem entrou, trocou de dia, tirou dia ou saiu da carteira.
+     * tipo: entrou_semana | trocou_dia | tirou_dia | saiu. Os campos de ID das contas ja existem desde a v9.
+     */
+    private static function v43(PDO $pdo): void
+    {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS cliente_eventos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            cliente_id INTEGER NOT NULL,
+            tipo TEXT NOT NULL,
+            dia TEXT NOT NULL DEFAULT '',
+            motivo TEXT NOT NULL DEFAULT '',
+            autor_id INTEGER,
+            criado_em TEXT NOT NULL
+        )");
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_cliente_eventos_tipo ON cliente_eventos(tipo, criado_em)');
     }
 
     /**
