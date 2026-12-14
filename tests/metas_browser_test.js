@@ -31,10 +31,20 @@ $adm = $n->auth->buscar((int) $pdo->query("SELECT id FROM usuarios WHERE email =
 $acao = $argv[1] ?? '';
 if ($acao === 'evento') { $n->metas->ajustar($adm, (int) $adm['id'], 40, 'Teste do navegador', new DateTimeImmutable()); }
 if ($acao === 'desligar') { $n->metas->salvarRegras($adm, ['ligado' => false], new DateTimeImmutable()); }
-echo json_encode(['admin' => (int) $adm['id'], 'regras' => $n->metas->regras()['ligado']]);
+$ana = (int) $pdo->query("SELECT id FROM usuarios WHERE email = 'ana'")->fetchColumn();
+// Minhas metas (Task 8): um ponto que deu 0 por causa do teto, um negativo e um mês fechado de teste para a Ana
+if ($acao === 'extrato') {
+  $hoje = (new DateTimeImmutable())->format('Y-m-d');
+  $pdo->prepare("INSERT INTO metas_eventos (gestor_id, cliente_id, tipo, ref, xp, motivo, dia, autor_id, criado_em) VALUES (?, NULL, 'pedido_criativo', 'teste:teto', 0, 'Pedido de criativo · Padaria · teto da semana (8)', ?, NULL, ?)")->execute([$ana, $hoje, $hoje . ' 08:00:00']);
+  $pdo->prepare("INSERT INTO metas_eventos (gestor_id, cliente_id, tipo, ref, xp, motivo, dia, autor_id, criado_em) VALUES (?, NULL, 'ajuste', 'teste:neg', -10, 'Correção de teste', ?, ?, ?)")->execute([$ana, $hoje, (int) $adm['id'], $hoje . ' 08:01:00']);
+  $pdo->prepare("INSERT OR IGNORE INTO metas_meses (mes, gestor_id, xp, base_pct, carteira, degrau, teste, fechado_em) VALUES ('2026-11', ?, 900, 92.5, 4, 'prata', 1, '2026-12-01 00:05:00')")->execute([$ana]);
+}
+// sobe a Ana (ajuste grande do admin)
+if ($acao === 'subir') { $n->metas->ajustar($adm, $ana, (int) ($argv[2] ?? 100), 'Ajuste grande de teste', new DateTimeImmutable()); }
+echo json_encode(['admin' => (int) $adm['id'], 'ana' => $ana, 'regras' => $n->metas->regras()['ligado']]);
 `);
-  const rodar = (acao) => {
-    const s = spawnSync('php', [...EXT, ajudante, acao], { env, encoding: 'utf8' });
+  const rodar = (acao, ...args) => {
+    const s = spawnSync('php', [...EXT, ajudante, acao, ...args.map(String)], { env, encoding: 'utf8' });
     const r = JSON.parse(s.stdout.trim().split('\n').pop() || 'null');
     assert.ok(r && r.admin > 0, 'ajudante ' + acao + ': ' + s.stdout + s.stderr);
     return r;
@@ -157,15 +167,108 @@ echo json_encode(['admin' => (int) $adm['id'], 'regras' => $n->metas->regras()['
     await ir('/');
     assert.ok(await esperar("!!document.querySelector('#metasFaixa')"), 'gestora vê a faixa com as metas ligadas');
     assert.ok((await texto('#metasFaixa')).includes('XP no mês'));
+
+    // ---- Task 8: aba Minhas metas (medalhão, extrato, histórico) e comemoração ao subir de degrau
+    rodar('extrato');
+    const chaveDegrau = `Object.keys(localStorage).find((k) => k.startsWith('metas:degrau:${INFO.ana}:'))`;
+    await ev(`(() => { const k = ${chaveDegrau}; if (k) localStorage.removeItem(k); })()`); // primeira visita de verdade
+    await ir('/metas');
+    assert.ok(await esperar("!!document.querySelector('#metasConteudo .metas-medalhao')"), 'medalhão desenhado');
+    assert.equal(await ev("!!document.querySelector('.menu a[href=\"/metas\"]') && document.querySelector('.menu a[href=\"/metas\"] svg').innerHTML !== document.querySelector('.menu a[href=\"/\"] svg').innerHTML"), true, 'ícone próprio de Minhas metas no menu');
+    const med = await texto('#metasConteudo .metas-medalhao');
+    assert.ok(med.includes('Bronze'), 'medalha do degrau conquistado: ' + med);
+    assert.ok(/Faltam [\d.]+ XP para o Prata/.test(med), '"Faltam X XP para o Prata": ' + med);
+    assert.ok(med.includes('Obrigatório da semana') && med.includes('do mês') && med.includes('mínimo 90%'), 'base da semana e do mês com o mínimo: ' + med);
+    assert.equal(await ev("[...document.querySelectorAll('.metas-contadores [data-contador]')].map((x) => x.dataset.contador).join(',')"), 'criativos,decisoes,churn', 'contadores montados a partir do objeto');
+    assert.equal(await ev("document.querySelectorAll('.metas-anel circle').length"), 2, 'anel em SVG (trilho e progresso)');
+    assert.ok(await esperar("document.querySelectorAll('.metas-extrato tbody tr').length >= 3"), 'extrato com linhas');
+    const zero = await ev("(() => { const l = [...document.querySelectorAll('.metas-extrato tbody tr')].find((x) => x.classList.contains('is-zero')); return l ? l.textContent : ''; })()");
+    assert.ok(zero.includes('teto da semana'), 'linha com 0 XP e o motivo do teto: ' + zero);
+    assert.equal(await ev("(() => { const l = document.querySelector('.metas-extrato tr.is-zero td.metas-ext-xp'); const n = document.querySelector('.metas-extrato tr.is-neg td.metas-ext-xp'); return !!l && !!n && getComputedStyle(l).color !== getComputedStyle(n).color; })()"), true, '0 XP em cinza e negativo em vermelho');
+    assert.equal(await ev("[...document.querySelectorAll('#metasMes option')].map((o) => o.value).join(',').includes('2026-11')"), true, 'seletor de mês com o mês fechado');
+    const hist = await texto('.metas-historico');
+    assert.ok(hist.includes('Prata') && hist.includes('900') && hist.includes('92') && /teste/i.test(hist), 'histórico com degrau, XP, base e selo de teste: ' + hist);
+    assert.equal(await ev('!document.querySelector("#metasFesta:not([hidden])")'), true, 'primeira visita só guarda o degrau, sem festa');
+    assert.equal(await ev(`localStorage.getItem(${chaveDegrau})`), 'bronze', 'degrau guardado na primeira visita');
+    await sleep(1400);
+    await shot('task-8-escuro.png');
+    await tema('claro'); await sleep(300); await shot('task-8-claro.png');
+    await tema('neon'); await sleep(300); await shot('task-8-neon.png');
+    await tema('escuro');
+    await ev("(() => { const s = document.getElementById('metasMes'); s.value = '2026-11'; s.dispatchEvent(new Event('change')); })()");
+    assert.ok(await esperar("(document.querySelector('.metas-extrato') || {}).textContent.includes('Nenhum ponto')"), 'mês fechado sem pontos: extrato vazio');
+    // celular: sem rolagem horizontal
+    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 2, mobile: true });
+    await ir('/metas');
+    assert.ok(await esperar("document.querySelectorAll('.metas-extrato tbody tr').length >= 3"));
+    assert.ok(await ev('document.documentElement.scrollWidth <= window.innerWidth + 1'), 'Minhas metas sem rolagem horizontal no celular');
+    await sleep(1400);
+    await shot('task-8-celular.png');
+    await ev('window.scrollTo(0, document.querySelector(".metas-extrato").getBoundingClientRect().top + window.scrollY - 120)'); await sleep(300);
+    await shot('task-8-celular-extrato.png');
+    await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+
+    // subiu para o Prata: festa uma vez, com confete; clique fecha; recarregar não repete
+    rodar('subir', 100);
+    await ir('/metas');
+    assert.ok(await esperar("!!document.querySelector('#metasFesta:not([hidden])')"), 'festa ao subir de degrau');
+    assert.ok((await texto('#metasFesta')).includes('Você chegou no PRATA!'), 'texto da festa: ' + (await texto('#metasFesta')));
+    assert.ok(await ev("document.querySelectorAll('#metasFesta .metas-conf').length > 20"), 'com confete');
+    await sleep(700);
+    await shot('task-8-festa.png');
+    await ev("document.getElementById('metasFesta').click()");
+    assert.ok(await esperar("!!document.getElementById('metasFesta').hidden"), 'clique fecha a festa');
+    await ir('/metas');
+    assert.ok(await esperar("!!document.querySelector('#metasConteudo .metas-medalhao')"));
+    await sleep(600);
+    assert.equal(await ev('!document.querySelector("#metasFesta:not([hidden])")'), true, 'recarregar não repete a festa');
+    assert.ok((await texto('#metasConteudo .metas-medalhao')).includes('Prata'), 'medalhão no Prata');
+
+    // na Rotina, a faixa dispara a mesma festa quando o degrau sobe durante o uso; sem confete com menos movimento
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await ir('/');
+    assert.ok(await esperar("!!document.querySelector('#metasFaixa')"));
+    await sleep(500);
+    assert.equal(await ev('!document.querySelector("#metasFesta:not([hidden])")'), true, 'na Rotina, sem subida, sem festa');
+    rodar('subir', 100);
+    await ev("document.dispatchEvent(new Event('rotina-atualizar'))");
+    assert.ok(await esperar("!!document.querySelector('#metasFesta:not([hidden])')"), 'festa na Rotina ao subir para o Ouro');
+    assert.ok((await texto('#metasFesta')).includes('Você chegou no OURO!'), 'festa do Ouro: ' + (await texto('#metasFesta')));
+    assert.equal(await ev("document.querySelectorAll('#metasFesta .metas-conf').length"), 0, 'sem confete com prefers-reduced-motion');
+    await shot('task-8-festa-calma.png');
+    await ev("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
+    assert.ok(await esperar("!!document.getElementById('metasFesta').hidden"), 'Esc fecha a festa');
+    await send('Emulation.setEmulatedMedia', { features: [] });
+    await ir('/metas');
+    assert.ok(await esperar("!!document.querySelector('#metasConteudo .metas-medalhao')"));
+    await sleep(600);
+    assert.equal(await ev('!document.querySelector("#metasFesta:not([hidden])")'), true, 'Ouro já comemorado na Rotina: a aba não repete');
     // metas desligadas: a gestora não vê a faixa
     rodar('desligar');
     await ir('/');
     assert.ok(await esperar("!!document.querySelector('#rotinaDias strong')"), 'a rotina carregou');
     await sleep(800);
     assert.equal(await ev("!!document.querySelector('#metasFaixa')"), false, 'metas desligadas: sem faixa para a gestora');
+    await sair();
+
+    // ---- Task 8 · admin: ?gestor= escolhe o participante; vê o medalhão e o extrato dele, sem festa por ele; lugar do painel da Task 9
+    await entrar('admin');
+    await ir('/metas?gestor=' + INFO.ana);
+    assert.ok(await esperar("!!document.querySelector('#metasConteudo .metas-medalhao')"), 'admin vê o medalhão');
+    assert.equal(await ev('document.getElementById("metasGestor").value'), String(INFO.ana), 'seletor com a gestora do ?gestor=');
+    assert.ok((await texto('#metasResumo')).includes('Ana Souza'), 'resumo com o nome da gestora: ' + (await texto('#metasResumo')));
+    assert.ok((await texto('#metasConteudo .metas-medalhao')).includes('Ouro'), 'medalhão da Ana');
+    assert.equal(await ev('!document.querySelector("#metasFesta:not([hidden])")'), true, 'admin olhando outra pessoa: sem festa');
+    assert.equal(await ev("!!document.getElementById('metasAdmin')"), true, 'lugar do painel do admin (Task 9)');
+    await ev(`(() => { const s = document.getElementById('metasGestor'); s.value = '${INFO.admin}'; s.dispatchEvent(new Event('change')); })()`);
+    assert.ok(await esperar("(document.getElementById('metasResumo') || {}).textContent.includes('Mateus')"), 'trocou para o admin');
+    assert.equal(await ev('new URL(location.href).searchParams.get("gestor")'), String(INFO.admin), 'URL acompanha o seletor');
+    assert.ok(await esperar("[...document.querySelectorAll('.metas-extrato tbody tr')].some((l) => l.textContent.includes('Teste do navegador'))"), 'extrato do admin');
+    await sleep(1200);
+    await shot('task-8-admin.png');
 
     assert.deepEqual(erros, [], 'sem erros de JavaScript/console: ' + erros.join(' / '));
-    console.log('PASS: faixa das Metas no navegador (XP do mês, escada, +XP ao concluir, ponto visto, celular, gestora, desligada)');
+    console.log('PASS: faixa das Metas no navegador (XP do mês, escada, +XP ao concluir, ponto visto, celular, gestora, desligada) e aba Minhas metas (medalhão, extrato, histórico, festa, admin)');
   } finally {
     // no Windows o Edge sobrevive ao kill (o processo lançado entrega para outro): fecha pelo navegador e, por garantia,
     // mata quem usa a pasta temporária deste teste (senão a porta do CDP fica presa e a próxima rodada fala com o Edge velho)

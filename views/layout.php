@@ -21,7 +21,7 @@ $menu = [
         // Esteira de Sites (09/12/2026): site automático em até 7 dias, com os botões do gestor
         'sites' => ['/sites', 'Sites', 'elo'],
         // Metas dos gestores (14/12/2026): XP, degraus e extrato; fica escondida do gestor enquanto as metas estiverem desligadas
-        'metas' => ['/metas', 'Minhas metas', 'rotina'],
+        'metas' => ['/metas', 'Minhas metas', 'medalha'],
     ],
     'Sistema' => [
         'automacoes' => ['/automacoes', 'Automações', 'automacoes'],
@@ -52,11 +52,11 @@ if ($usuario !== null) {
 // paginas publicas para o cliente (pesquisa): sem nome da ferramenta, sem tema e sem link interno
 $publico = in_array($ativo, ['pesquisa', 'pesquisa-erro'], true);
 $ativoMenu = $ativo === 'cliente' ? 'clientes' : (str_starts_with((string) $ativo, 'agentes') ? 'agentes' : $ativo);
-$scriptsDaPagina = ['onboarding' => ['onboarding.js'], 'esteira' => ['esteira.js'], 'rotina' => ['rotina.js', 'tarefas.js'], 'automacoes' => ['automacoes.js'], 'clientes' => ['clientes.js'], 'cliente' => ['entregaveis.js', 'ficha-plataformas.js'], 'agentes-novo' => ['agentes.js']][$ativo] ?? [];
+$scriptsDaPagina = ['onboarding' => ['onboarding.js'], 'esteira' => ['esteira.js'], 'rotina' => ['metas-comum.js', 'rotina.js', 'tarefas.js'], 'automacoes' => ['automacoes.js'], 'clientes' => ['clientes.js'], 'cliente' => ['entregaveis.js', 'ficha-plataformas.js'], 'agentes-novo' => ['agentes.js']][$ativo] ?? [];
 $scriptsDaPagina = $ativo === 'analise' ? ['analise.js'] : $scriptsDaPagina; // Análise do dia
 $scriptsDaPagina = $ativo === 'gravacoes' ? ['gravacoes.js'] : $scriptsDaPagina; // Gravações
 $scriptsDaPagina = $ativo === 'sites' ? ['sites.js'] : $scriptsDaPagina; // Esteira de Sites
-$scriptsDaPagina = $ativo === 'metas' ? ['metas.js'] : $scriptsDaPagina; // Minhas metas
+$scriptsDaPagina = $ativo === 'metas' ? ['metas-comum.js', 'metas.js'] : $scriptsDaPagina; // Minhas metas (metas-comum.js: medalhas e festa, iguais na Rotina)
 $scriptsDaPagina = $ativo === 'semana' ? ['semana.js'] : $scriptsDaPagina; // Minha semana
 $ativoMenu = $ativo === 'semana' ? 'rotina' : $ativoMenu; // Minha semana fica dentro da aba Rotina
 ?><!doctype html>

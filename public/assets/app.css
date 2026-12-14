@@ -1124,6 +1124,124 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
   .metas-ganhos { display: none; }
 }
 
+/* ===== Minhas metas (14/12/2026, modelo B): medalhão do degrau com o anel até o próximo, extrato e meses fechados;
+   a festa (#metasFesta) é a mesma da faixa da Rotina (metas-comum.js) ===== */
+.metas, .metas-festa { --bronze: #c98a4b; --prata: #c9d1d9; --ouro: #f5c84c; --diamante: #7de3ff; --trilho: color-mix(in srgb, var(--borda-forte) 70%, transparent); }
+:root[data-tema=claro] .metas, :root[data-tema=claro] .metas-festa { --prata: #8b97a4; --ouro: #d39b12; --diamante: #1aa3c6; --bronze: #b06d2c; }
+.metas-medalhao, .metas-festa, .metas-degrau-chip, .metas-hist { --cor: var(--acento); }
+.metas-medalhao.is-bronze, .metas-festa.is-bronze, .metas-degrau-chip.is-bronze, .metas-hist.is-bronze { --cor: var(--bronze); }
+.metas-medalhao.is-prata, .metas-festa.is-prata, .metas-degrau-chip.is-prata, .metas-hist.is-prata { --cor: var(--prata); }
+.metas-medalhao.is-ouro, .metas-festa.is-ouro, .metas-degrau-chip.is-ouro, .metas-hist.is-ouro { --cor: var(--ouro); }
+.metas-medalhao.is-diamante, .metas-festa.is-diamante, .metas-degrau-chip.is-diamante, .metas-hist.is-diamante { --cor: var(--diamante); }
+#metasConteudo { display: grid; gap: 16px; }
+.metas-medalhao {
+  position: relative; overflow: hidden; display: flex; align-items: center; flex-wrap: wrap; gap: 18px 32px; padding: 24px 28px;
+  border-color: color-mix(in srgb, var(--cor) 45%, var(--borda));
+  background: linear-gradient(120deg, color-mix(in srgb, var(--cor) 12%, var(--panel)), var(--panel) 55%);
+  animation: metas-entra 0.6s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+.metas-brilho { position: absolute; left: -40px; top: 50%; width: 320px; height: 320px; transform: translateY(-50%); border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, color-mix(in srgb, var(--cor) 30%, transparent), transparent 65%); animation: metas-respira 3.6s ease-in-out infinite; }
+@keyframes metas-respira { 50% { opacity: 0.55; transform: translateY(-50%) scale(1.08); } }
+@keyframes metas-entra { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
+.metas-anel { position: relative; flex: none; width: 184px; height: 184px; }
+.metas-anel svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+.metas-anel-f { fill: none; stroke: var(--trilho); stroke-width: 11; }
+.metas-anel-v { fill: none; stroke: url(#metasAnelGrad); stroke-width: 11; stroke-linecap: round; transition: stroke-dasharray 1.4s cubic-bezier(0.2, 0.9, 0.2, 1) 0.15s;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--cor) 70%, transparent)); }
+.metas-anel-s1 { stop-color: var(--cor); }
+.metas-anel-s2 { stop-color: var(--acento); }
+.metas-anel-centro { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; gap: 2px; perspective: 400px; }
+.metas-medalha-grande { display: inline-block; font-size: 3.4rem; line-height: 1; animation: metas-gira 4s ease-in-out infinite; filter: drop-shadow(0 0 14px color-mix(in srgb, var(--cor) 80%, transparent)); }
+@keyframes metas-gira { 0%, 100% { transform: rotateY(0); } 50% { transform: rotateY(180deg); } }
+.metas-medalha-vazia { width: 58px; height: 58px; border-radius: 50%; border: 2px dashed var(--borda-forte); }
+.metas-degrau-nome { color: var(--cor); text-transform: uppercase; letter-spacing: 0.1em; font-size: 1rem; }
+.metas-anel-centro small { max-width: 124px; color: var(--muted); font-size: 0.72rem; font-weight: 600; line-height: 1.25; }
+.metas-info { position: relative; flex: 1 1 320px; min-width: 0; display: grid; gap: 10px; justify-items: start; }
+.metas-xp-grande { font-size: 1.05rem; padding: 6px 16px; }
+.metas-falta-linha { font-size: 1.2rem; font-weight: 700; }
+.metas-falta-linha b { color: var(--acento-texto); font-variant-numeric: tabular-nums; }
+.metas-falta-linha.is-topo { color: var(--diamante); }
+.metas-base-linha { color: var(--muted); font-size: 0.9rem; }
+.metas-base-linha b { color: var(--texto); }
+.metas-base-linha b.is-ok { color: var(--verde); }
+.metas-selos { display: flex; flex-wrap: wrap; gap: 6px; }
+.metas-contadores { display: flex; flex-wrap: wrap; gap: 8px; }
+.metas-cont { padding: 5px 11px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--borda); color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
+.metas-cont b { font-variant-numeric: tabular-nums; }
+.metas-cont.is-ok { color: var(--texto); border-color: color-mix(in srgb, var(--acento) 40%, var(--borda)); }
+.metas-cont.is-ruim { color: var(--vermelho); border-color: color-mix(in srgb, var(--vermelho) 50%, var(--borda)); }
+.metas-degraus { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.metas-degrau-chip { padding: 3px 11px; border-radius: 999px; border: 1px solid var(--borda); color: var(--muted); font-size: 0.8rem; opacity: 0.65; white-space: nowrap; }
+.metas-degrau-chip small { font-weight: 700; font-variant-numeric: tabular-nums; }
+.metas-degrau-chip.is-ok { opacity: 1; color: var(--texto); border-color: var(--cor); box-shadow: 0 0 10px color-mix(in srgb, var(--cor) 35%, transparent); }
+.metas-degrau-chip.is-ok small { color: var(--cor); }
+.metas-degrau-chip.is-prox { opacity: 1; color: var(--texto); border-style: dashed; border-color: var(--cor); animation: metas-chip 1.8s ease-in-out infinite; }
+@keyframes metas-chip { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--cor) 22%, transparent); } }
+.metas-bloco { animation: metas-entra 0.6s 0.12s ease-out both; }
+.metas-bloco h2 { margin: 0; font-size: 1.05rem; }
+.metas-bloco > h2 { margin-bottom: 10px; }
+.metas-bloco-topo { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 10px; }
+.metas-total { margin-left: auto; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.metas-vazio { margin: 4px 0; }
+.metas-tabela { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.metas-tabela th { padding: 6px 8px; border-bottom: 1px solid var(--borda); color: var(--muted); font-size: 0.72rem; font-weight: 700; text-align: left; text-transform: uppercase; letter-spacing: 0.04em; }
+.metas-tabela th:nth-child(4), .metas-ext-xp { text-align: right; }
+.metas-tabela td { padding: 8px; border-bottom: 1px solid var(--borda); vertical-align: top; }
+.metas-tabela td:first-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.metas-ext-xp { font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.metas-tabela tr.is-pos .metas-ext-xp { color: var(--acento-texto); }
+.metas-tabela tr.is-zero td { color: var(--muted); }
+.metas-tabela tr.is-zero .metas-ext-xp { font-weight: 600; }
+.metas-tabela tr.is-neg .metas-ext-xp, .metas-tabela tr.is-neg .metas-ext-motivo { color: var(--vermelho); }
+.metas-hist-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.metas-hist { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--cor) 35%, var(--borda)); background: var(--panel-2); }
+.metas-hist.is-nenhum { --cor: var(--borda-forte); }
+.metas-hist-medalha { font-size: 1.8rem; line-height: 1; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--cor) 60%, transparent)); }
+.metas-hist-texto { display: grid; min-width: 0; font-size: 0.85rem; color: var(--muted); }
+.metas-hist-texto b { color: var(--texto); font-size: 0.92rem; }
+.metas-hist .metas-selo { margin-left: auto; }
+/* festa: tela cheia com a medalha e confete; clique ou Esc fecha */
+.metas-festa { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; overflow: hidden; cursor: pointer; background: rgba(0, 0, 0, 0.72); }
+.metas-festa[hidden] { display: none; }
+.metas-festa-cartao { position: relative; z-index: 1; max-width: min(440px, calc(100vw - 32px)); padding: 32px 40px 22px; border-radius: 22px; text-align: center;
+  background: var(--panel); border: 2px solid var(--cor); color: var(--texto); box-shadow: 0 0 60px color-mix(in srgb, var(--cor) 45%, transparent);
+  animation: metas-festa-entra 0.6s cubic-bezier(0.2, 1.4, 0.4, 1); perspective: 500px; }
+@keyframes metas-festa-entra { from { opacity: 0; transform: scale(0.4); } }
+.metas-festa-medalha { display: inline-block; font-size: 5rem; line-height: 1.1; animation: metas-gira 2.5s ease-in-out infinite; filter: drop-shadow(0 0 18px var(--cor)); }
+.metas-festa-cartao h2 { margin: 8px 0 6px; font-size: 1.6rem; color: var(--cor); letter-spacing: 0.02em; }
+.metas-festa-info { margin: 0; color: var(--muted); }
+.metas-festa-base { margin: 10px 0 0; font-size: 0.85rem; }
+.metas-festa-dica { display: block; margin-top: 16px; color: var(--muted); font-size: 0.75rem; }
+.metas-conf { position: absolute; z-index: 2; top: -16px; left: var(--x, 50vw); width: 9px; height: 14px; border-radius: 2px; background: var(--conf, var(--acento)); pointer-events: none;
+  animation: metas-cai var(--dur, 2.5s) linear var(--atraso, 0s) forwards; }
+@keyframes metas-cai { to { transform: translateY(110vh) rotate(var(--giro, 720deg)); } }
+:root[data-tema=claro] .metas-festa { background: rgba(20, 24, 16, 0.55); }
+:root[data-tema=neon] .metas-medalhao { background: linear-gradient(120deg, rgba(255, 62, 165, 0.14), rgba(34, 211, 238, 0.05) 50%, var(--panel) 80%); }
+:root[data-tema=neon] .metas-anel-s2 { stop-color: #22d3ee; }
+:root[data-tema=neon] .metas-festa-cartao { background: linear-gradient(160deg, rgba(255, 62, 165, 0.16), var(--panel) 60%); }
+@media (max-width: 700px) {
+  .metas-medalhao { justify-content: center; padding: 18px 16px; }
+  .metas-anel { width: 156px; height: 156px; }
+  .metas-medalha-grande { font-size: 2.8rem; }
+  .metas-info { flex-basis: 100%; }
+  .metas-falta-linha { font-size: 1.05rem; }
+  .metas-total { margin-left: 0; }
+  /* extrato vira cartões: data, cliente e XP em cima; o que foi e o motivo embaixo */
+  .metas-tabela thead { display: none; }
+  .metas-tabela, .metas-tabela tbody { display: block; }
+  .metas-tabela tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "data cli xp" "tipo tipo tipo" "mot mot mot"; gap: 2px 10px; padding: 10px 0; border-bottom: 1px solid var(--borda); }
+  .metas-tabela td { padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+  .metas-tabela td:nth-child(1) { grid-area: data; } .metas-tabela td:nth-child(2) { grid-area: cli; font-weight: 600; }
+  .metas-tabela td:nth-child(3) { grid-area: tipo; } .metas-tabela td:nth-child(4) { grid-area: xp; } .metas-tabela td:nth-child(5) { grid-area: mot; font-size: 0.82rem; color: var(--muted); }
+  .metas-festa-cartao { padding: 26px 22px 18px; }
+  .metas-festa-medalha { font-size: 4rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .metas-medalhao, .metas-bloco, .metas-brilho, .metas-medalha-grande, .metas-degrau-chip.is-prox, .metas-festa-cartao, .metas-festa-medalha { animation: none; }
+  .metas-anel-v { transition: none; }
+}
+
 /* =====================================================================
    TEMA NEON (pedido do dono, 26/11/2026): escuro inspirado no clima do GTA VI — noite de Miami, rosa-neon,
    laranja de por do sol e um toque de ciano. O botao de tema roda: Escuro -> Neon -> Claro -> Escuro.

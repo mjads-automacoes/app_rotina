@@ -169,11 +169,10 @@
   // ---------- Metas dos gestores (14/12/2026): faixa no topo com o XP do mes, o obrigatorio da semana e a escada de degraus ----------
   // Le /api/metas/resumo junto da Rotina, a cada 60 s e depois de cada conclusao. O ultimo ponto visto fica no navegador
   // (metas:visto:<gestor>): na primeira vez so grava; depois, cada ponto novo sobe como "+XP · motivo", um por vez.
-  const MEDALHAS = { bronze: "🥉", prata: "🥈", ouro: "🥇", diamante: "💎" };
+  // medalhas, numeros e a comemoracao (#metasFesta) vem do metas-comum.js, o mesmo da aba Minhas metas
+  const { MEDALHAS, calmo, numero, checarDegrau } = window.RotinaMetas;
   const POS_FIXA = [20, 45, 72, 96]; // sem carteira (limiares zerados), os degraus ficam espalhados
-  const calmo = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const metas = { faixa: null, partes: null, dados: null, gestor: null, fila: [], tocando: false, pedido: 0, conta: 0 };
-  const numero = (x) => Math.round(x).toLocaleString("pt-BR");
+  const metas = { faixa: null, partes: null, dados: null, gestor: null, fila: [], tocando: false, pedido: 0, conta: 0, festejou: false };
   const gestorAtual = () => String((ui.gestor ? ui.gestor.value : raiz.dataset.eu) || "");
   const lerVisto = (chave) => { try { return localStorage.getItem(chave); } catch (e) { return null; } };
   const gravarVisto = (chave, v) => { try { localStorage.setItem(chave, String(v)); } catch (e) { /* navegador sem localStorage: so nao anima */ } };
@@ -200,6 +199,8 @@
     const anterior = trocou ? null : metas.dados;
     metas.dados = r;
     gravarVisto(chave, r.ultimo_evento_id || 0);
+    // subiu de degrau (o proprio gestor): a mesma festa da aba Minhas metas; o toast fica para quando nao houve festa
+    metas.festejou = checarDegrau(r, raiz.dataset.eu);
     desenharFaixa(anterior);
     if (visto !== null && !calmo()) {
       metas.fila.push(...(r.novos || []).filter((x) => x.xp !== 0));
@@ -254,7 +255,7 @@
       no.className = "metas-degrau is-" + x.id + (x.atingido ? " is-ok" : "") + (prox ? " is-prox" : "");
       if (antes && !antes.atingido && x.atingido) {
         no.classList.add("is-subiu");
-        toast(MEDALHAS[x.id] + " Você chegou no " + x.nome + "!");
+        if (!metas.festejou) toast(MEDALHAS[x.id] + " Você chegou no " + x.nome + "!");
       }
       no.style.setProperty("--pos", pos[i].toFixed(1) + "%");
       no.title = x.nome + " · " + numero(x.xp) + " XP" + (x.atingido ? " (atingido)" : prox ? " · faltam " + numero(r.proximo.falta) + " XP" : "");
