@@ -454,6 +454,7 @@ final class Metas
         $contar = fn(string $tipo): int => $this->contarPositivos($g['id'], $tipo, $sit['de'], $sit['fim']);
         $st = $this->pdo->prepare("SELECT COUNT(*) FROM metas_churn WHERE estado = 'operacao' AND gestor_id = ? AND mes = ?");
         $st->execute([$g['id'], $mes]);
+        $churns = (int) $st->fetchColumn();
 
         $st = $this->pdo->prepare('SELECT COALESCE(MAX(id), 0) FROM metas_eventos WHERE gestor_id = ?');
         $st->execute([$g['id']]);
@@ -471,7 +472,7 @@ final class Metas
             'degraus' => $sit['degraus'], 'degrau' => $sit['degrau'], 'proximo' => $sit['proximo'],
             'aguardando_base' => $sit['aguardando_base'], 'base_semana' => (float) $semana['pct'], 'base_mes' => $sit['base_mes'],
             'base_minima' => (int) $regras['base_minima_pct'],
-            'contadores' => ['criativos' => $contar('pedido_criativo'), 'decisoes' => $contar('decisao_analise'), 'churn' => (int) $st->fetchColumn()],
+            'contadores' => ['criativos' => $contar('pedido_criativo'), 'decisoes' => $contar('decisao_analise'), 'churn' => $churns],
             'ultimo_evento_id' => $ultimo, 'novos' => $novos,
         ];
     }

@@ -508,6 +508,7 @@ t('metas: mês com churn de operação não ganha bônus', function (): void {
     $n->metas->sincronizar(new DateTimeImmutable('2027-01-02 09:00:00'));
     eq(0, (int) $n->pdo->query("SELECT COUNT(*) FROM metas_eventos WHERE tipo = 'mes_sem_churn'")->fetchColumn());
     eq(500, (int) $n->pdo->query("SELECT xp FROM metas_meses WHERE gestor_id = $g AND mes = '2026-12'")->fetchColumn());
+    eq(1, $n->metas->resumo($ana, null, new DateTimeImmutable('2026-12-20 10:00:00'))['contadores']['churn']);
 });
 
 t('metas: dezembro de 2026 é temporada de teste', function (): void {
@@ -520,7 +521,12 @@ t('metas: gestor só vê o próprio resumo', function (): void {
     [$n, $admin, $ana, $beto] = cenario_auto();
     $agora = new DateTimeImmutable('2026-12-14 12:00:00');
     eq($ana['id'], $n->metas->resumo($ana, (int) $beto['id'], $agora)['gestor']['id']);
-    eq($ana['id'], $n->metas->extrato($ana, (int) $beto['id'], '2026-12') === [] ? $ana['id'] : 0);
+    metas_xp($n, (int) $beto['id'], 77, '2026-12-05');
+    metas_xp($n, (int) $ana['id'], 11, '2026-12-05');
+    $n->pdo->prepare("INSERT INTO metas_meses (mes, gestor_id, xp, base_pct, carteira, degrau, teste, fechado_em) VALUES ('2026-11', ?, 999, 100, 1, '', 1, '2026-12-01 00:00:00')")->execute([(int) $beto['id']]);
+    eq([11], array_column($n->metas->extrato($ana, (int) $beto['id'], '2026-12'), 'xp'));
+    eq([], $n->metas->historico($ana, (int) $beto['id']));
+    eq(11, $n->metas->resumo($ana, (int) $beto['id'], $agora)['xp']);
     lanca(fn() => $n->metas->resumo($admin, null, $agora));
     eq($beto['id'], $n->metas->resumo($admin, (int) $beto['id'], $agora)['gestor']['id']);
     lanca(fn() => $n->metas->equipe($ana, $agora));
