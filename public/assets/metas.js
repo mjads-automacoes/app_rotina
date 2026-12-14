@@ -19,7 +19,7 @@
   };
   const TIPOS = {
     pedido_criativo: "Pedido de criativo", decisao_analise: "Decisão na Análise do dia", semana_100: "Semana 100%",
-    churn_operacao: "Churn de operação", mes_sem_churn: "Mês sem churn", ajuste: "Ajuste",
+    churn_operacao: "Churn de operação", mes_sem_churn: "Mês sem churn", ajuste: "Ajuste", pedido_cancelado: "Pedido cancelado",
   };
   const CIRCUNF = 2 * Math.PI * 70;
   const SVG = "http://www.w3.org/2000/svg";
@@ -27,6 +27,8 @@
   const pct = (x) => (Math.round((Number(x) || 0) * 10) / 10).toLocaleString("pt-BR") + "%";
   const maiuscula = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const dataBR = (d) => { const [, m, dd] = String(d || "").split("-"); return dd && m ? dd + "/" + m : String(d || ""); };
+  // tipo sem rótulo: legível em vez do id cru ("tipo_novo" -> "Tipo novo")
+  const nomeTipo = (t) => maiuscula(String(t || "").replace(/_/g, " "));
   const sinal = (xp) => (xp > 0 ? "+" : "") + numero(xp);
 
   function erro(msg) {
@@ -172,7 +174,7 @@
     $("metasTotal").textContent = eventos.length ? "Total: " + sinal(total) + " XP" : "";
     if (!eventos.length) { caixa.replaceChildren(el("p", { class: "muted metas-vazio", text: "Nenhum ponto neste mês ainda." })); return; }
     const linhas = eventos.map((x) => {
-      const tipo = (TIPOS[x.tipo] || x.tipo) + (x.tipo === "ajuste" && x.autor_nome ? " · " + x.autor_nome : "");
+      const tipo = (TIPOS[x.tipo] || nomeTipo(x.tipo)) + (x.tipo === "ajuste" && x.autor_nome ? " · " + x.autor_nome : "");
       return el("tr", { class: x.xp === 0 ? "is-zero" : x.xp < 0 ? "is-neg" : "is-pos" }, [
         el("td", { "data-rotulo": "Data", text: dataBR(x.dia) }),
         el("td", { "data-rotulo": "Cliente", text: x.cliente_nome || "—" }),

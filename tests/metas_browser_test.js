@@ -35,8 +35,9 @@ $ana = (int) $pdo->query("SELECT id FROM usuarios WHERE email = 'ana'")->fetchCo
 // Minhas metas (Task 8): um ponto que deu 0 por causa do teto, um negativo e um mês fechado de teste para a Ana
 if ($acao === 'extrato') {
   $hoje = (new DateTimeImmutable())->format('Y-m-d');
+  $pdo->prepare("INSERT INTO metas_eventos (gestor_id, cliente_id, tipo, ref, xp, motivo, dia, autor_id, criado_em) VALUES (?, NULL, 'tipo_novo_teste', 'teste:tipo', 0, 'Tipo sem rótulo', ?, NULL, ?)")->execute([$ana, $hoje, $hoje . ' 07:59:00']);
   $pdo->prepare("INSERT INTO metas_eventos (gestor_id, cliente_id, tipo, ref, xp, motivo, dia, autor_id, criado_em) VALUES (?, NULL, 'pedido_criativo', 'teste:teto', 0, 'Pedido de criativo · Padaria · teto da semana (8)', ?, NULL, ?)")->execute([$ana, $hoje, $hoje . ' 08:00:00']);
-  $pdo->prepare("INSERT INTO metas_eventos (gestor_id, cliente_id, tipo, ref, xp, motivo, dia, autor_id, criado_em) VALUES (?, NULL, 'ajuste', 'teste:neg', -10, 'Correção de teste', ?, ?, ?)")->execute([$ana, $hoje, (int) $adm['id'], $hoje . ' 08:01:00']);
+  $pdo->prepare("INSERT INTO metas_eventos (gestor_id, cliente_id, tipo, ref, xp, motivo, dia, autor_id, criado_em) VALUES (?, NULL, 'pedido_cancelado', 'teste:neg', -10, 'Pedido cancelado · Padaria', ?, NULL, ?)")->execute([$ana, $hoje, $hoje . ' 08:01:00']);
   $pdo->prepare("INSERT OR IGNORE INTO metas_meses (mes, gestor_id, xp, base_pct, carteira, degrau, teste, fechado_em) VALUES ('2026-11', ?, 900, 92.5, 4, 'prata', 1, '2026-12-01 00:05:00')")->execute([$ana]);
 }
 // sobe a Ana (ajuste grande do admin)
@@ -185,6 +186,10 @@ echo json_encode(['admin' => (int) $adm['id'], 'ana' => $ana, 'regras' => $n->me
     const zero = await ev("(() => { const l = [...document.querySelectorAll('.metas-extrato tbody tr')].find((x) => x.classList.contains('is-zero')); return l ? l.textContent : ''; })()");
     assert.ok(zero.includes('teto da semana'), 'linha com 0 XP e o motivo do teto: ' + zero);
     assert.equal(await ev("(() => { const l = document.querySelector('.metas-extrato tr.is-zero td.metas-ext-xp'); const n = document.querySelector('.metas-extrato tr.is-neg td.metas-ext-xp'); return !!l && !!n && getComputedStyle(l).color !== getComputedStyle(n).color; })()"), true, '0 XP em cinza e negativo em vermelho');
+    const tipos = await ev("[...document.querySelectorAll('.metas-extrato tbody tr td:nth-child(3)')].map((t) => t.textContent).join('|')");
+    assert.ok(tipos.includes('Pedido cancelado') && !tipos.includes('pedido_cancelado'), 'pedido cancelado com nome legível: ' + tipos);
+    assert.ok(tipos.includes('Tipo novo teste') && !tipos.includes('tipo_novo_teste'), 'tipo sem rótulo legível: ' + tipos);
+    assert.equal(await ev("(document.querySelector('.metas-extrato tr.is-neg') || {}).textContent.includes('Pedido cancelado')"), true, 'pedido cancelado negativo em vermelho');
     assert.equal(await ev("[...document.querySelectorAll('#metasMes option')].map((o) => o.value).join(',').includes('2026-11')"), true, 'seletor de mês com o mês fechado');
     const hist = await texto('.metas-historico');
     assert.ok(hist.includes('Prata') && hist.includes('900') && hist.includes('92') && /teste/i.test(hist), 'histórico com degrau, XP, base e selo de teste: ' + hist);
