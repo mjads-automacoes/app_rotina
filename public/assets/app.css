@@ -1242,6 +1242,79 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
   .metas-anel-v { transition: none; }
 }
 
+/* Metas · painel do admin (14/12/2026): churn para classificar, equipe, pedidos sem vínculo, ajuste e regras */
+.metas-admin { display: grid; gap: 16px; margin-top: 16px; }
+.metas-adm { animation: none; }
+.metas-ajuda { margin: 0 0 12px; font-size: 0.85rem; }
+.metas-bloco-topo .metas-ajuda { margin: 0; }
+.metas-adm-msg { margin: 0 0 12px; }
+.metas-adm-msg[hidden] { display: none; }
+.metas-conta, .metas-menu-selo { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--vermelho); color: #fff; font-size: 0.74rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.menu nav a .metas-menu-selo { margin-left: auto; }
+h1 .metas-menu-selo { margin-left: 8px; vertical-align: middle; }
+:root[data-menu=recolhido] .menu nav a { position: relative; }
+:root[data-menu=recolhido] .menu nav a .metas-menu-selo { position: absolute; top: 2px; right: 6px; min-width: 18px; height: 18px; font-size: 0.66rem; }
+/* churn */
+.metas-churn-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.metas-churn-cartao { display: grid; gap: 10px; padding: 14px; border: 1px solid color-mix(in srgb, var(--vermelho) 40%, var(--borda)); border-radius: 12px; background: color-mix(in srgb, var(--vermelho) 6%, var(--panel)); }
+.metas-churn-cliente { display: grid; gap: 2px; }
+.metas-churn-cliente b { font-size: 1rem; overflow-wrap: anywhere; }
+.metas-churn-cliente span { font-size: 0.84rem; }
+.metas-churn-pergunta { margin: 0; font-weight: 700; }
+.metas-churn-cartao textarea { min-height: 56px; }
+.metas-churn-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.metas-churn-acoes .btn { flex: 1 1 120px; }
+/* equipe */
+.metas-equipe { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.metas-equipe th { padding: 6px 8px; border-bottom: 1px solid var(--borda); color: var(--muted); font-size: 0.72rem; font-weight: 700; text-align: left; text-transform: uppercase; letter-spacing: 0.04em; }
+.metas-equipe td { padding: 6px 8px; border-bottom: 1px solid var(--borda); white-space: nowrap; }
+.metas-equipe th:nth-child(n+3), .metas-equipe .metas-num { text-align: right; font-variant-numeric: tabular-nums; }
+.metas-equipe tr.is-atual td { background: var(--acento-fundo); }
+.metas-equipe .is-alerta { color: var(--vermelho); font-weight: 800; }
+.metas-equipe-nome { padding: 4px 0; border: 0; background: none; color: var(--acento-texto); font: inherit; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.metas-equipe-nome:hover { color: var(--texto); }
+/* pedidos sem vínculo */
+.metas-vinculo-lista { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.metas-vinculo-item { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px; border: 1px solid var(--borda); border-radius: 12px; background: var(--panel-2); }
+.metas-vinculo-texto { display: grid; gap: 2px; flex: 1 1 240px; min-width: 0; }
+.metas-vinculo-texto span { font-size: 0.84rem; overflow-wrap: anywhere; }
+.metas-vinculo-campos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: 8px; flex: 2 1 420px; min-width: 0; }
+.metas-vinculo-campos select { min-width: 0; }
+/* ajuste */
+.metas-ajuste { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr) minmax(0, 2fr) auto; gap: 12px; align-items: end; }
+/* regras */
+.metas-regras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.metas-regras-aviso, .metas-regras .metas-adm-msg, .metas-regras-acao, .metas-regras-admins { grid-column: 1 / -1; margin: 0; }
+.metas-regras-grupo { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 12px; align-content: start; min-width: 0; margin: 0; padding: 12px 14px 14px; border: 1px solid var(--borda); border-radius: 12px; }
+.metas-regras-grupo legend { padding: 0 6px; color: var(--texto); font-size: 0.82rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.metas-regra { align-content: start; }
+.metas-regra small { font-weight: 500; font-size: 0.76rem; }
+.metas-chave { grid-column: 1 / -1; align-items: flex-start; gap: 10px; }
+label.metas-chave input { width: 20px; height: 20px; margin-top: 1px; flex: none; }
+.metas-chave-texto { display: grid; gap: 2px; }
+.metas-chave-texto b { color: var(--texto); }
+.metas-exemplo { grid-column: 1 / -1; margin: 0; padding: 9px 12px; border-radius: 10px; background: var(--acento-fundo); color: var(--acento-texto); font-weight: 700; }
+.metas-regras-acao { display: flex; justify-content: flex-end; }
+@media (max-width: 900px) {
+  .metas-regras { grid-template-columns: minmax(0, 1fr); }
+  .metas-ajuste { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .metas-ajuste-motivo, .metas-ajuste-acao { grid-column: 1 / -1; }
+}
+@media (max-width: 700px) {
+  /* equipe vira cartões: nome em cima, números embaixo */
+  .metas-equipe thead { display: none; }
+  .metas-equipe, .metas-equipe tbody { display: block; }
+  .metas-equipe tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--borda); }
+  .metas-equipe td { padding: 0; border: 0; white-space: normal; text-align: left; }
+  .metas-equipe .metas-num { text-align: left; }
+  .metas-equipe td:first-child { grid-column: 1 / -1; }
+  .metas-equipe td:not(:first-child)::before { content: attr(data-rotulo) ": "; color: var(--muted); font-size: 0.78rem; }
+  .metas-equipe tr.is-atual { background: var(--acento-fundo); }
+  .metas-equipe tr.is-atual td { background: none; }
+  .metas-vinculo-campos { grid-template-columns: minmax(0, 1fr); }
+  .metas-regras-acao .btn, .metas-ajuste-acao .btn { width: 100%; }
+}
+
 /* =====================================================================
    TEMA NEON (pedido do dono, 26/11/2026): escuro inspirado no clima do GTA VI — noite de Miami, rosa-neon,
    laranja de por do sol e um toque de ciano. O botao de tema roda: Escuro -> Neon -> Claro -> Escuro.

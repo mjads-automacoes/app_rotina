@@ -1012,6 +1012,8 @@ final class App
 
             return $ok(['regras' => $n->metas->regras(), 'equipe' => $n->metas->equipe($u, $this->agora()), 'pendencias' => $n->metas->pendenciasChurn($u),
                 'sem_vinculo' => $n->metas->pedidosSemVinculo($u, $this->agora()),
+                // painel do admin: clientes para o seletor de "Pedidos sem vínculo"
+                'clientes' => array_map(static fn (array $c): array => ['id' => (int) $c['id'], 'nome' => $c['nome'], 'gestor_id' => (int) $c['gestor_id']], $n->clientes->listar($u)),
                 'participantes_possiveis' => array_values(array_map(static fn (array $x): array => ['id' => (int) $x['id'], 'nome' => $x['nome']],
                     array_filter($n->auth->listar(), static fn (array $x): bool => (int) $x['ativo'] === 1 && $x['papel'] === 'admin')))]);
         }

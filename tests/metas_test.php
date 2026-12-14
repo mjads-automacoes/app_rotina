@@ -642,6 +642,18 @@ t('metas http: admin salva regras e classifica churn pela API', function (): voi
     eq(1, (int) $pdo->query("SELECT COUNT(*) FROM metas_eventos WHERE gestor_id = $anaId AND xp = 15")->fetchColumn());
 });
 
+t('metas http: painel do admin recebe a lista de clientes para vincular pedidos', function (): void {
+    [$app, $pdo, $admin, $ana] = cenario_http();
+    $anaId = metas_id($pdo, 'ana@exemplo.com');
+    $pdo->exec("INSERT INTO clientes (nome, gestor_id, status, criado_em, atualizado_em) VALUES ('Cliente Vínculo', $anaId, 'ativo', '2026-11-01 00:00:00', '2026-11-01 00:00:00')");
+    $a = apiget($app, $admin, '/api/metas/admin');
+    eq(200, $a['status']);
+    $achado = array_values(array_filter($a['clientes'] ?? [], static fn (array $c): bool => $c['nome'] === 'Cliente Vínculo'));
+    eq(1, count($achado));
+    eq($anaId, $achado[0]['gestor_id']);
+    eq(['id', 'nome', 'gestor_id'], array_keys($achado[0]));
+});
+
 t('metas http: gestor com abas personalizadas recebe Minhas metas quando ligado', function (): void {
     [$app, $pdo, $admin, $ana] = cenario_http();
     $pdo->exec("UPDATE usuarios SET abas = 'rotina' WHERE email = 'ana@exemplo.com'");

@@ -202,6 +202,272 @@
     ]))));
   }
 
+  // ---------- painel do admin (Task 9): churn para classificar, equipe, pedidos sem vínculo, ajuste manual e regras ----------
+  // Dados de GET /api/metas/admin. Churn, equipe e vínculos são redesenhados a cada ação; os formulários de ajuste e de
+  // regras só quando são salvos (para não apagar o que o admin está digitando).
+  const painel = $("metasAdmin");
+  const NOMES_DEGRAUS = { bronze: "Bronze", prata: "Prata", ouro: "Ouro", diamante: "Diamante" };
+  // [nome do campo, rótulo, dica, inteiro?]
+  const CAMPOS_XP = [
+    ["xp.pedido_criativo", "Pedido de criativo (XP)", "", true],
+    ["xp.decisao_analise", "Decisão na Análise do dia (XP)", "", true],
+    ["xp.semana_100", "Semana com 100% do obrigatório (XP)", "", true],
+    ["xp.churn_operacao", "Churn de operação (XP)", "Zero ou negativo. Ex.: -500", true],
+  ];
+  const CAMPOS_LIMITES = [
+    ["tetos.pedido_criativo_semana", "Máximo de criativos que pontuam por semana", "", true],
+    ["tetos.decisao_analise_cliente_dia", "Máximo de decisões que pontuam por cliente por dia", "", true],
+    ["base_minima_pct", "Base mínima do mês (%)", "O degrau só vale com a base do mês nesse nível", false],
+    ["bonus_sem_churn_pct", "Bônus de mês sem churn (%)", "Sobre o XP do mês, quando não há churn de operação", false],
+  ];
+  const valorDe = (obj, caminho) => caminho.split(".").reduce((o, k) => (o == null ? o : o[k]), obj);
+
+  function selo(n) {
+    // no item "Minhas metas" do menu; sem o item (menu sem a aba), no título da página
+    const alvo = document.querySelector('.menu a[href="/metas"]') || $("metasTitulo");
+    document.querySelectorAll(".metas-menu-selo").forEach((s) => s.remove());
+    if (n > 0) alvo.append(el("span", { class: "metas-menu-selo", title: n + (n === 1 ? " churn para classificar" : " churns para classificar"), text: String(n) }));
+  }
+
+  const caixaMsg = (id, tipo) => el("div", { class: "aviso aviso-" + tipo + " metas-adm-msg", id, hidden: true, role: tipo === "erro" ? "alert" : "status" });
+  function msg(id, texto) {
+    const n = $(id);
+    if (!n) return;
+    n.textContent = texto || "";
+    n.hidden = !texto;
+  }
+
+  async function carregarAdmin(tudo) {
+    let d;
+    try {
+      d = await chamar("GET", "/api/metas/admin", undefined, { silencioso: true });
+    } catch (e) { erro(e.message); return; }
+    state.admin = d;
+    selo(d.pendencias.length);
+    if (tudo || !$("metasRegras")) {
+      painel.replaceChildren(
+        el("section", { class: "cartao metas-bloco metas-adm", id: "metasChurn", "aria-label": "Churn para classificar" }),
+        el("section", { class: "cartao metas-bloco metas-adm", id: "metasEquipe", "aria-label": "Equipe" }),
+        el("section", { class: "cartao metas-bloco metas-adm", id: "metasVinculo", "aria-label": "Pedidos sem vínculo" }),
+        blocoAjuste(d), blocoRegras(d.regras, d.participantes_possiveis),
+      );
+    }
+    desenharChurn(d);
+    desenharEquipe(d.equipe);
+    desenharVinculo(d);
+  }
+
+  // ---------- churn para classificar ----------
+  function desenharChurn(d) {
+    const caixa = $("metasChurn");
+    const lista = d.pendencias;
+    const xp = Number(valorDe(d.regras, "xp.churn_operacao")) || 0;
+    const topo = el("div", { class: "metas-bloco-topo" }, [el("h2", { text: "Churn para classificar" }), lista.length ? el("span", { class: "metas-conta", text: String(lista.length) }) : null]);
+    if (!lista.length) { caixa.replaceChildren(topo, el("p", { class: "muted metas-vazio", text: "Nenhum churn esperando classificação." })); return; }
+    const cartoes = lista.map((p) => {
+      const obs = el("textarea", { name: "observacao", rows: "2", maxlength: "500", placeholder: "Ex.: cliente fechou a loja; atraso nas entregas…" });
+      const botao = (motivo, texto, classe) => {
+        const b = el("button", { type: "button", class: "btn btn-pequeno " + classe, "data-motivo": motivo, text: texto });
+        b.addEventListener("click", () => classificar(p.id, motivo, obs.value, b));
+        return b;
+      };
+      return el("article", { class: "metas-churn-cartao", "data-id": String(p.id) }, [
+        el("div", { class: "metas-churn-cliente" }, [el("b", { text: p.cliente_nome }), el("span", { class: "muted", text: "Gestor: " + (p.gestor_nome || "sem gestor") + " · desde " + dataBR(p.desde) })]),
+        el("p", { class: "metas-churn-pergunta", text: "Motivo do churn: comercial ou de operação?" }),
+        el("label", {}, [el("span", { text: "Observação (opcional)" }), obs]),
+        el("div", { class: "metas-churn-acoes" }, [botao("comercial", "Comercial", "btn-contorno"), botao("operacao", "De operação", "btn-perigo")]),
+      ]);
+    });
+    caixa.replaceChildren(topo,
+      el("p", { class: "muted metas-ajuda", text: "Comercial não mexe no XP. De operação tira " + numero(Math.abs(xp)) + " XP do gestor neste mês e o mês perde o bônus sem churn." }),
+      caixaMsg("metasChurnErro", "erro"), el("div", { class: "metas-churn-lista" }, cartoes));
+  }
+
+  async function classificar(id, motivo, observacao, botao) {
+    botao.disabled = true;
+    try {
+      await chamar("POST", "/api/metas/churn/" + id, { motivo, observacao });
+    } catch (e) { botao.disabled = false; msg("metasChurnErro", e.message); return; }
+    window.Rotina.toast(motivo === "operacao" ? "Churn de operação registrado." : "Churn comercial registrado.");
+    await carregarAdmin();
+    carregar();
+  }
+
+  // ---------- equipe: clicar abre o medalhão e o extrato da pessoa ----------
+  function desenharEquipe(equipe) {
+    const caixa = $("metasEquipe");
+    const topo = el("div", { class: "metas-bloco-topo" }, [el("h2", { text: "Equipe" }), el("span", { class: "muted metas-ajuda", text: "Clique num nome para ver o medalhão e o extrato." })]);
+    if (!equipe.length) { caixa.replaceChildren(topo, el("p", { class: "muted metas-vazio", text: "Ninguém participa das metas ainda." })); return; }
+    const linhas = equipe.map((g) => {
+      const nome = el("button", { type: "button", class: "metas-equipe-nome", text: g.nome });
+      nome.addEventListener("click", () => abrirGestor(g.id));
+      const atual = String(g.id) === String(state.gestor);
+      return el("tr", { "data-gestor": String(g.id), class: atual ? "is-atual" : "" }, [
+        el("td", { "data-rotulo": "Gestor" }, [nome]),
+        el("td", { "data-rotulo": "Degrau", text: g.degrau ? (MEDALHAS[g.degrau] || "") + " " + (NOMES_DEGRAUS[g.degrau] || maiuscula(g.degrau)) : "—" }),
+        el("td", { class: "metas-num", "data-rotulo": "XP", text: numero(g.xp) + " XP" }),
+        el("td", { class: "metas-num", "data-rotulo": "Base do mês", text: pct(g.base_mes) }),
+        el("td", { class: "metas-num", "data-rotulo": "Carteira", text: (Math.round((Number(g.carteira) || 0) * 10) / 10).toLocaleString("pt-BR") + " clientes" }),
+        el("td", { class: "metas-num" + (g.pendencias_churn > 0 ? " is-alerta" : ""), "data-rotulo": "Churn a classificar", text: String(g.pendencias_churn) }),
+      ]);
+    });
+    caixa.replaceChildren(topo, el("table", { class: "metas-equipe" }, [
+      el("thead", {}, [el("tr", {}, ["Gestor", "Degrau", "XP", "Base do mês", "Carteira", "Churn a classificar"].map((t) => el("th", { scope: "col", text: t })))]),
+      el("tbody", {}, linhas),
+    ]));
+  }
+
+  function abrirGestor(id) {
+    if (!ui.gestor) return;
+    ui.gestor.value = String(id);
+    ui.gestor.dispatchEvent(new Event("change"));
+    raiz.scrollIntoView({ behavior: calmo() ? "auto" : "smooth", block: "start" });
+  }
+
+  // ---------- pedidos de criativo sem vínculo: escolher gestor e cliente ----------
+  const opcoes = (lista, vazio) => [el("option", { value: "", text: vazio }), ...lista.map((x) => el("option", { value: String(x.id), text: x.nome }))];
+
+  function desenharVinculo(d) {
+    const caixa = $("metasVinculo");
+    const topo = el("div", { class: "metas-bloco-topo" }, [el("h2", { text: "Pedidos sem vínculo" })]);
+    if (!d.sem_vinculo.length) { caixa.replaceChildren(topo, el("p", { class: "muted metas-vazio", text: "Todos os pedidos de criativo têm gestor e cliente." })); return; }
+    const clientes = Array.isArray(d.clientes) ? d.clientes : [];
+    const itens = d.sem_vinculo.map((p) => {
+      const gestor = el("select", { name: "gestor_id", "aria-label": "Gestor do pedido " + p.codigo }, opcoes(d.equipe, "Gestor…"));
+      const cliente = el("select", { name: "cliente_id", "aria-label": "Cliente do pedido " + p.codigo }, opcoes(clientes, "Cliente…"));
+      // escolhendo o gestor, os clientes dele vêm primeiro; escolhendo o cliente, o gestor dele é sugerido
+      gestor.addEventListener("change", () => {
+        const g = Number(gestor.value);
+        const escolhido = cliente.value;
+        const ordem = [...clientes].sort((a, b) => (b.gestor_id === g) - (a.gestor_id === g));
+        cliente.replaceChildren(...opcoes(ordem, "Cliente…"));
+        cliente.value = escolhido;
+      });
+      cliente.addEventListener("change", () => {
+        const c = clientes.find((x) => String(x.id) === cliente.value);
+        if (c && !gestor.value && d.equipe.some((g) => g.id === c.gestor_id)) gestor.value = String(c.gestor_id);
+      });
+      const botao = el("button", { type: "button", class: "btn btn-primario btn-pequeno", text: "Vincular" });
+      botao.addEventListener("click", () => vincular(p.id, gestor.value, cliente.value, botao));
+      return el("li", { class: "metas-vinculo-item", "data-id": String(p.id) }, [
+        el("div", { class: "metas-vinculo-texto" }, [
+          el("b", { text: p.codigo + " · " + (p.cliente_nome || "sem cliente") }),
+          el("span", { class: "muted", text: dataBR(String(p.criado_em).slice(0, 10)) + (p.campos_resumo ? " · " + p.campos_resumo : "") }),
+        ]),
+        el("div", { class: "metas-vinculo-campos" }, [gestor, cliente, botao]),
+      ]);
+    });
+    caixa.replaceChildren(topo,
+      el("p", { class: "muted metas-ajuda", text: "Pedidos de criativo que chegaram sem gestor ou sem cliente não pontuam. Diga de quem é e o pedido passa a contar." }),
+      caixaMsg("metasVinculoErro", "erro"), el("ul", { class: "metas-vinculo-lista" }, itens));
+  }
+
+  async function vincular(id, gestorId, clienteId, botao) {
+    if (!gestorId || !clienteId) { msg("metasVinculoErro", "Escolha o gestor e o cliente do pedido."); return; }
+    botao.disabled = true;
+    try {
+      await chamar("POST", "/api/metas/vincular/" + id, { gestor_id: Number(gestorId), cliente_id: Number(clienteId) });
+    } catch (e) { botao.disabled = false; msg("metasVinculoErro", e.message); return; }
+    window.Rotina.toast("Pedido vinculado. Ele pontua na próxima atualização das metas.");
+    await carregarAdmin();
+  }
+
+  // ---------- ajuste manual de XP ----------
+  function blocoAjuste(d) {
+    const form = el("form", { id: "metasAjuste", class: "metas-ajuste", novalidate: true }, [
+      el("label", {}, [el("span", { text: "Gestor" }), el("select", { name: "gestor_id" }, opcoes(d.equipe, "Escolha…"))]),
+      el("label", {}, [el("span", { text: "XP (use - para tirar)" }), el("input", { type: "number", name: "xp", step: "1", inputmode: "numeric", placeholder: "Ex.: 50 ou -20" })]),
+      el("label", { class: "metas-ajuste-motivo" }, [el("span", { text: "Motivo (aparece no extrato do gestor)" }), el("input", { type: "text", name: "motivo", maxlength: "200", placeholder: "Ex.: criativo contado em dobro" })]),
+      el("div", { class: "metas-ajuste-acao" }, [el("button", { type: "submit", class: "btn btn-primario", text: "Lançar ajuste" })]),
+    ]);
+    if (state.gestor) form.elements.gestor_id.value = String(state.gestor);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      msg("metasAjusteErro", ""); msg("metasAjusteOk", "");
+      const f = form.elements;
+      if (!f.gestor_id.value) { msg("metasAjusteErro", "Escolha o gestor."); return; }
+      if (f.xp.value === "" || !Number.isInteger(Number(f.xp.value))) { msg("metasAjusteErro", "Escreva o XP como número inteiro (pode ser negativo)."); return; }
+      const corpo = { gestor_id: Number(f.gestor_id.value), xp: Number(f.xp.value), motivo: f.motivo.value };
+      try {
+        await chamar("POST", "/api/metas/ajuste", corpo);
+      } catch (e) { msg("metasAjusteErro", e.message); return; }
+      const nome = (state.admin.equipe.find((g) => g.id === corpo.gestor_id) || {}).nome || "";
+      msg("metasAjusteOk", "Ajuste lançado: " + sinal(corpo.xp) + " XP para " + nome + ".");
+      f.xp.value = ""; f.motivo.value = "";
+      await carregarAdmin();
+      if (String(corpo.gestor_id) === String(state.gestor)) carregar();
+    });
+    return el("section", { class: "cartao metas-bloco metas-adm", "aria-label": "Ajuste manual de XP" }, [
+      el("h2", { text: "Ajuste manual de XP" }),
+      el("p", { class: "muted metas-ajuda", text: "Para corrigir ou premiar. O motivo é obrigatório e aparece no extrato do gestor." }),
+      caixaMsg("metasAjusteErro", "erro"), caixaMsg("metasAjusteOk", "ok"), form,
+    ]);
+  }
+
+  // ---------- regras ----------
+  function campoNumero([nome, rotulo, dica, inteiro], regras) {
+    const v = valorDe(regras, nome);
+    return el("label", { class: "metas-regra" }, [
+      el("span", { text: rotulo }),
+      el("input", { type: "number", name: nome, step: inteiro ? "1" : "any", inputmode: inteiro ? "numeric" : "decimal", value: v == null ? "" : String(v) }),
+      dica ? el("small", { class: "muted", text: dica }) : null,
+    ]);
+  }
+
+  function blocoRegras(regras, possiveis) {
+    const ligado = el("input", { type: "checkbox", name: "ligado", role: "switch", checked: !!regras.ligado });
+    const exemplo = el("p", { class: "metas-exemplo", id: "metasExemplo", "aria-live": "polite" });
+    const grupo = (titulo, filhos, classe) => el("fieldset", { class: "metas-regras-grupo" + (classe ? " " + classe : "") }, [el("legend", { text: titulo }), ...filhos]);
+    const admins = possiveis.length
+      ? possiveis.map((a) => el("label", { class: "check" }, [el("input", { type: "checkbox", name: "admins_participantes", value: String(a.id), checked: (regras.admins_participantes || []).map(Number).includes(Number(a.id)) }), el("span", { text: a.nome })]))
+      : [el("p", { class: "muted", text: "Nenhum admin ativo." })];
+    const form = el("form", { id: "metasRegras", class: "metas-regras", novalidate: true }, [
+      el("p", { class: "aviso aviso-info metas-regras-aviso", text: "Mudanças valem daqui para frente." }),
+      grupo("Liga e desliga", [
+        el("label", { class: "check metas-chave" }, [ligado, el("span", { class: "metas-chave-texto" }, [el("b", { text: "Metas ligadas" }), el("small", { class: "muted", text: "Gestores veem a faixa e a aba Minhas metas" })])]),
+        el("label", { class: "metas-regra" }, [el("span", { text: "Começa a valer em" }), el("input", { type: "date", name: "inicio", value: String(regras.inicio || "") }), el("small", { class: "muted", text: "Antes dessa data é temporada de teste" })]),
+      ]),
+      grupo("XP de cada ação", CAMPOS_XP.map((c) => campoNumero(c, regras))),
+      grupo("Limites, base e bônus", CAMPOS_LIMITES.map((c) => campoNumero(c, regras))),
+      grupo("Degraus: XP por cliente no mês", [
+        ...Object.keys(NOMES_DEGRAUS).map((k) => campoNumero(["degraus." + k, (MEDALHAS[k] || "") + " " + NOMES_DEGRAUS[k] + " — XP por cliente no mês", "", false], regras)),
+        exemplo,
+      ]),
+      grupo("Admins que também participam", admins, "metas-regras-admins"),
+      caixaMsg("metasRegrasErro", "erro"), caixaMsg("metasRegrasOk", "ok"),
+      el("div", { class: "metas-regras-acao" }, [el("button", { type: "submit", class: "btn btn-primario", text: "Salvar regras" })]),
+    ]);
+    const ouro = form.elements["degraus.ouro"];
+    const atualizarExemplo = () => {
+      const v = Number(ouro.value);
+      exemplo.textContent = "Com 10 clientes, o Ouro fica em " + (ouro.value !== "" && Number.isFinite(v) ? numero(10 * v) : "—") + " XP";
+    };
+    ouro.addEventListener("input", atualizarExemplo);
+    atualizarExemplo();
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      msg("metasRegrasErro", ""); msg("metasRegrasOk", "");
+      const f = form.elements;
+      // número vazio vai como texto vazio: o servidor recusa com a mensagem do campo
+      const num = (nome) => (f[nome].value.trim() === "" ? "" : Number(f[nome].value));
+      const corpo = {
+        ligado: f.ligado.checked, inicio: f.inicio.value, xp: {}, tetos: {}, degraus: {},
+        admins_participantes: [...form.querySelectorAll("input[name=admins_participantes]:checked")].map((c) => Number(c.value)),
+      };
+      [...CAMPOS_XP, ...CAMPOS_LIMITES].forEach(([nome]) => { const [g, k] = nome.split("."); if (k) corpo[g][k] = num(nome); else corpo[g] = num(nome); });
+      Object.keys(NOMES_DEGRAUS).forEach((k) => { corpo.degraus[k] = num("degraus." + k); });
+      const botao = form.querySelector("button[type=submit]");
+      botao.disabled = true;
+      try {
+        await chamar("POST", "/api/metas/regras", corpo);
+      } catch (e) { msg("metasRegrasErro", e.message); return; } finally { botao.disabled = false; }
+      await carregarAdmin(true);
+      msg("metasRegrasOk", "Regras salvas. Valem daqui para frente.");
+      carregar();
+    });
+    return el("section", { class: "cartao metas-bloco metas-adm", "aria-label": "Regras das metas" }, [el("h2", { text: "Regras" }), form]);
+  }
+
   // admin: seletor de participante; a URL acompanha (?gestor=) para recarregar no mesmo
   if (ui.gestor) {
     state.gestor = ui.gestor.value;
@@ -211,9 +477,11 @@
       url.searchParams.set("gestor", state.gestor);
       window.history.replaceState(null, "", url);
       carregar();
+      document.querySelectorAll("#metasEquipe tr[data-gestor]").forEach((tr) => tr.classList.toggle("is-atual", tr.dataset.gestor === state.gestor));
     });
   } else {
     state.gestor = raiz.dataset.eu || raiz.dataset.gestor || "";
   }
   carregar();
+  if (painel) carregarAdmin(true);
 })();

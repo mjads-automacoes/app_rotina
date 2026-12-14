@@ -29,4 +29,13 @@ foreach ([[$admin, 600, 'Pedidos de criativo da semana'], [$admin, 500, 'Decisõ
     $n->metas->ajustar($admin, (int) $quem['id'], $xp, $motivo, $agora);
 }
 
+// Painel do admin das metas: um churn da Ana esperando classificacao (cliente ja desligado: inativo, fora da carteira)
+// e um pedido de criativo do WhatsApp sem gestor nem cliente, para a lista "Pedidos sem vinculo"
+$hoje = $agora->format('Y-m-d');
+$pdo->prepare("INSERT INTO clientes (nome, empresa, gestor_id, status, criado_em, atualizado_em) VALUES ('SORVETERIA GELATO BOM', 'Gelato Bom', ?, 'inativo', ?, ?)")
+    ->execute([(int) $ana['id'], $hoje . ' 08:00:00', $hoje . ' 08:00:00']);
+$pdo->prepare("INSERT INTO metas_churn (cliente_id, gestor_id, mes, desde, estado) VALUES (?, ?, ?, ?, 'pendente')")
+    ->execute([(int) $pdo->lastInsertId(), (int) $ana['id'], $agora->format('Y-m'), $hoje]);
+$n->pedidos->registrarWhatsapp(['agente' => 'criativos', 'tipo' => 'imagem', 'pedido' => 'Arte do sorteio de Natal', 'cliente' => 'Loja sem cadastro', 'quando' => $hoje], 'Exemplo');
+
 echo "Pronto: login admin (administrador) e login ana (gestora), senha 1\n";

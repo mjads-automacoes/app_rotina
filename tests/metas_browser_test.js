@@ -61,12 +61,14 @@ echo json_encode(['admin' => (int) $adm['id'], 'ana' => $ana, 'regras' => $n->me
     for (let i = 0; i < 40; i++) { try { lista = await (await fetch(`http://127.0.0.1:${CDP}/json`)).json(); break; } catch { await sleep(250); } }
     ws = new WebSocket(lista.find((t) => t.type === 'page').webSocketDebuggerUrl);
     await new Promise((r) => (ws.onopen = r));
-    let id = 0; const pend = new Map(); const erros = [];
+    let id = 0; const pend = new Map(); const erros = []; let aceitar422 = false;
     ws.onmessage = (m) => {
       const d = JSON.parse(m.data);
       if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); }
       if (d.method === 'Runtime.exceptionThrown') erros.push(d.params.exceptionDetails.text + ' ' + (d.params.exceptionDetails.exception?.description || ''));
       if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') erros.push('console.error: ' + d.params.args.map((a) => a.value || a.description).join(' '));
+      // Task 9: os erros de validação esperados (422) do painel do admin não contam
+      if (d.method === 'Log.entryAdded' && aceitar422 && String(d.params.entry.text).includes('422')) return;
       if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error' && !String(d.params.entry.url).includes('favicon')) erros.push('log: ' + d.params.entry.text + ' ' + d.params.entry.url);
     };
     const send = (method, params = {}) => new Promise((r) => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
@@ -272,8 +274,102 @@ echo json_encode(['admin' => (int) $adm['id'], 'ana' => $ana, 'regras' => $n->me
     await sleep(1200);
     await shot('task-8-admin.png');
 
+
+    // ---- Task 9 · painel do admin: churn para classificar, equipe, pedidos sem vínculo, ajuste manual e regras
+    await ir('/metas?gestor=' + INFO.admin);
+    assert.ok(await esperar("!!document.querySelector('#metasAdmin .metas-churn-cartao')"), 'cartão do churn pendente do seed');
+    assert.equal(await texto('.menu a[href="/metas"] .metas-menu-selo'), '1', 'selo com 1 churn para classificar no menu');
+    const cartaoChurn = await texto('#metasAdmin .metas-churn-cartao');
+    assert.ok(cartaoChurn.includes('SORVETERIA GELATO BOM') && cartaoChurn.includes('Ana Souza'), 'cartão com cliente e gestor: ' + cartaoChurn);
+    assert.ok(await ev("!!document.querySelector('.metas-churn-cartao [data-motivo=comercial]') && !!document.querySelector('.metas-churn-cartao [data-motivo=operacao]')"), 'botões Comercial e De operação');
+    // equipe: uma linha por participante; clicar abre o medalhão dele
+    assert.ok(await esperar("document.querySelectorAll('#metasEquipe tbody tr').length === 2"), 'equipe com os dois participantes');
+    const equipe = await texto('#metasEquipe');
+    assert.ok(equipe.includes('Ana Souza') && equipe.includes('Mateus') && equipe.includes('XP'), 'equipe com nomes e XP: ' + equipe);
+    await ev(`document.querySelector('#metasEquipe tr[data-gestor="${INFO.ana}"] button').click()`);
+    assert.ok(await esperar(`document.getElementById('metasGestor').value === '${INFO.ana}' && (document.getElementById('metasResumo') || {}).textContent.includes('Ana Souza')`), 'clicar na linha abre o medalhão da Ana');
+    assert.equal(await ev('new URL(location.href).searchParams.get("gestor")'), String(INFO.ana), 'URL acompanha a linha clicada');
+    // pedidos sem vínculo (seed): lista com seletores e "Vincular"
+    assert.ok(await esperar("document.querySelectorAll('#metasVinculo .metas-vinculo-item').length === 1"), 'pedido sem vínculo do seed');
+    await shot('task-9-escuro.png');
+    await ev('window.scrollTo(0, document.getElementById("metasAdmin").getBoundingClientRect().top + window.scrollY - 20)'); await sleep(300);
+    await shot('task-9-escuro-painel.png');
+    await tema('claro'); await sleep(300); await shot('task-9-claro-painel.png');
+    await tema('neon'); await sleep(300); await shot('task-9-neon-painel.png');
+    await tema('escuro');
+    await ev('window.scrollTo(0, document.getElementById("metasAjuste").getBoundingClientRect().top + window.scrollY - 90)'); await sleep(300);
+    await shot('task-9-escuro-regras.png');
+    await tema('claro'); await sleep(300); await shot('task-9-claro-regras.png');
+    await tema('escuro');
+    // classificar o churn como De operação: o cartão some e o selo também
+    await ev("document.querySelector('.metas-churn-cartao textarea[name=observacao]').value = 'Atraso na entrega'");
+    await ev("document.querySelector('.metas-churn-cartao [data-motivo=operacao]').click()");
+    assert.ok(await esperar("!document.querySelector('#metasAdmin .metas-churn-cartao')"), 'cartão do churn some ao classificar');
+    assert.ok(await esperar("!document.querySelector('.menu a[href=\"/metas\"] .metas-menu-selo')"), 'selo some sem pendência');
+    assert.ok(await esperar("[...document.querySelectorAll('.metas-extrato tbody tr')].some((l) => l.textContent.includes('Churn de operação') && l.textContent.includes('-500'))"), 'extrato da Ana com o −500 do churn de operação');
+    // vincular o pedido
+    await ev(`(() => { const i = document.querySelector('#metasVinculo .metas-vinculo-item'); i.querySelector('[name=gestor_id]').value = '${INFO.ana}'; i.querySelector('[name=gestor_id]').dispatchEvent(new Event('change')); const c = i.querySelector('[name=cliente_id]'); c.value = [...c.options].find((o) => o.textContent.includes('ACADEMIA CORPO E MENTE')).value; })()`);
+    await ev("[...document.querySelectorAll('#metasVinculo .metas-vinculo-item button')].find((b) => b.textContent.includes('Vincular')).click()");
+    assert.ok(await esperar("document.querySelectorAll('#metasVinculo .metas-vinculo-item').length === 0"), 'pedido vinculado sai da lista');
+    // ajuste manual: sem motivo mostra o erro do servidor; com motivo entra no extrato
+    aceitar422 = true;
+    await ev(`(() => { const f = document.getElementById('metasAjuste'); f.querySelector('[name=gestor_id]').value = '${INFO.ana}'; f.querySelector('[name=xp]').value = '-20'; f.querySelector('[name=motivo]').value = ''; f.requestSubmit(); })()`);
+    assert.ok(await esperar("(document.getElementById('metasAjusteErro') || {}).textContent.includes('motivo')"), 'ajuste sem motivo mostra erro: ' + (await texto('#metasAjusteErro')));
+    await ev("(() => { const f = document.getElementById('metasAjuste'); f.querySelector('[name=motivo]').value = 'Correção de teste'; f.requestSubmit(); })()");
+    assert.ok(await esperar("!!document.getElementById('metasAjusteErro').hidden && (document.getElementById('metasAjusteOk') || {}).textContent.includes('lançado')"), 'ajuste com motivo lançado');
+    assert.ok(await esperar("[...document.querySelectorAll('.metas-extrato tbody tr')].some((l) => l.textContent.includes('Correção de teste') && l.textContent.includes('-20'))"), 'ajuste no extrato da Ana');
+    // regras: exemplo do Ouro recalcula ao digitar; salvar 170 vira 1.700; degraus fora de ordem mostram o erro
+    assert.ok((await texto('#metasExemplo')).includes('Com 10 clientes, o Ouro fica em 1.600 XP'), 'exemplo inicial: ' + (await texto('#metasExemplo')));
+    assert.ok((await texto('#metasRegras')).includes('Mudanças valem daqui para frente.'), 'aviso fixo');
+    assert.ok((await texto('#metasRegras')).includes('Gestores veem a faixa e a aba Minhas metas'), 'ligado explica o que faz');
+    assert.equal(await ev("document.querySelectorAll('#metasRegras input[name=admins_participantes]').length"), 1, 'admins participantes em caixas de marcar');
+    for (const nome of ['ligado', 'inicio', 'xp.pedido_criativo', 'xp.decisao_analise', 'xp.semana_100', 'xp.churn_operacao', 'tetos.pedido_criativo_semana', 'tetos.decisao_analise_cliente_dia', 'bonus_sem_churn_pct', 'base_minima_pct', 'degraus.bronze', 'degraus.prata', 'degraus.ouro', 'degraus.diamante']) {
+      assert.equal(await ev(`!!document.querySelector('#metasRegras [name="${nome}"]')`), true, 'campo da regra ' + nome);
+    }
+    await ev("(() => { const i = document.querySelector('#metasRegras [name=\"degraus.ouro\"]'); i.value = '170'; i.dispatchEvent(new Event('input', { bubbles: true })); })()");
+    assert.ok((await texto('#metasExemplo')).includes('1.700 XP'), 'exemplo recalculado ao digitar: ' + (await texto('#metasExemplo')));
+    await ev("document.getElementById('metasRegras').requestSubmit()");
+    assert.ok(await esperar("(document.getElementById('metasRegrasOk') || {}).textContent.includes('salvas')"), 'regras salvas');
+    await ir('/metas');
+    assert.ok(await esperar("!!document.querySelector('#metasRegras [name=\"degraus.ouro\"]')"));
+    assert.equal(await ev("document.querySelector('#metasRegras [name=\"degraus.ouro\"]').value"), '170', 'ouro salvo');
+    assert.ok((await texto('#metasExemplo')).includes('1.700 XP'), 'exemplo com o valor salvo');
+    await ev("(() => { const i = document.querySelector('#metasRegras [name=\"degraus.prata\"]'); i.value = '50'; i.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('metasRegras').requestSubmit(); })()");
+    assert.ok(await esperar("(document.getElementById('metasRegrasErro') || {}).textContent.includes('crescentes')"), 'degraus fora de ordem mostram o erro: ' + (await texto('#metasRegrasErro')));
+    aceitar422 = false;
+    // celular: painel sem rolagem horizontal
+    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 2, mobile: true });
+    await ir('/metas');
+    assert.ok(await esperar("!!document.querySelector('#metasRegras') && document.querySelectorAll('#metasEquipe tbody tr').length === 2"));
+    assert.ok(await ev('document.documentElement.scrollWidth <= window.innerWidth + 1'), 'painel do admin sem rolagem horizontal no celular');
+    await ev('window.scrollTo(0, document.getElementById("metasAdmin").getBoundingClientRect().top + window.scrollY - 10)'); await sleep(300);
+    await shot('task-9-celular.png');
+    await ev('window.scrollTo(0, document.getElementById("metasRegras").getBoundingClientRect().top + window.scrollY - 10)'); await sleep(300);
+    await shot('task-9-celular-regras.png');
+    await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    // ligar: a gestora passa a ver a aba; desligar: deixa de ver
+    const salvarLigado = async (sim) => {
+      await ir('/metas');
+      assert.ok(await esperar("!!document.querySelector('#metasRegras [name=ligado]')"));
+      await ev(`(() => { const c = document.querySelector('#metasRegras [name=ligado]'); c.checked = ${sim}; document.getElementById('metasRegras').requestSubmit(); })()`);
+      assert.ok(await esperar("(document.getElementById('metasRegrasOk') || {}).textContent.includes('salvas')"), 'ligado salvo: ' + sim);
+    };
+    await salvarLigado(true);
+    await sair();
+    await entrar('ana');
+    await ir('/conta'); // página sem pedidos em andamento: sair daqui não deixa 401 no console
+    assert.equal(await ev("!!document.querySelector('.menu a[href=\"/metas\"]')"), true, 'ligado: a gestora vê a aba Minhas metas');
+    await sair();
+    await entrar('admin');
+    await salvarLigado(false);
+    await sair();
+    await entrar('ana');
+    await ir('/conta');
+    assert.equal(await ev("!!document.querySelector('.menu a[href=\"/metas\"]')"), false, 'desligado: a gestora não vê a aba');
+    await sair();
+
     assert.deepEqual(erros, [], 'sem erros de JavaScript/console: ' + erros.join(' / '));
-    console.log('PASS: faixa das Metas no navegador (XP do mês, escada, +XP ao concluir, ponto visto, celular, gestora, desligada) e aba Minhas metas (medalhão, extrato, histórico, festa, admin)');
+    console.log('PASS: faixa das Metas no navegador (XP do mês, escada, +XP ao concluir, ponto visto, celular, gestora, desligada), aba Minhas metas (medalhão, extrato, histórico, festa, admin) e painel do admin (churn, equipe, vínculo, ajuste, regras, ligado)');
   } finally {
     // no Windows o Edge sobrevive ao kill (o processo lançado entrega para outro): fecha pelo navegador e, por garantia,
     // mata quem usa a pasta temporária deste teste (senão a porta do CDP fica presa e a próxima rodada fala com o Edge velho)
