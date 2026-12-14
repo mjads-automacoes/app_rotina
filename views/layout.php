@@ -1,6 +1,7 @@
 <?php
 /** @var Request $r @var ?array $usuario @var ?array $flash @var string $ativo @var string $conteudo @var bool $embutido */
 $embutido = $embutido ?? false;
+$metasEscondida = $metasEscondida ?? false;
 $app = (string) rotina_config('app_name');
 $menu = [
     'Trabalho' => [
@@ -19,6 +20,8 @@ $menu = [
         'gravacoes' => ['/gravacoes', 'Gravações', 'video'],
         // Esteira de Sites (09/12/2026): site automático em até 7 dias, com os botões do gestor
         'sites' => ['/sites', 'Sites', 'elo'],
+        // Metas dos gestores (14/12/2026): XP, degraus e extrato; fica escondida do gestor enquanto as metas estiverem desligadas
+        'metas' => ['/metas', 'Minhas metas', 'rotina'],
     ],
     'Sistema' => [
         'automacoes' => ['/automacoes', 'Automações', 'automacoes'],
@@ -36,7 +39,7 @@ if ($usuario !== null) {
     foreach ($menu as $grupo => $itens) {
         foreach (array_keys($itens) as $chave) {
             $semEsteira = $chave === 'esteira' && array_intersect(['designer', 'video_maker'], $liberadas) === [];
-            if ($semEsteira || (isset(Auth::ABAS[$chave]) && !in_array($chave, $liberadas, true))) {
+            if ($semEsteira || ($chave === 'metas' && $metasEscondida) || (isset(Auth::ABAS[$chave]) && !in_array($chave, $liberadas, true))) {
                 unset($menu[$grupo][$chave]);
             }
         }
@@ -53,6 +56,7 @@ $scriptsDaPagina = ['onboarding' => ['onboarding.js'], 'esteira' => ['esteira.js
 $scriptsDaPagina = $ativo === 'analise' ? ['analise.js'] : $scriptsDaPagina; // Análise do dia
 $scriptsDaPagina = $ativo === 'gravacoes' ? ['gravacoes.js'] : $scriptsDaPagina; // Gravações
 $scriptsDaPagina = $ativo === 'sites' ? ['sites.js'] : $scriptsDaPagina; // Esteira de Sites
+$scriptsDaPagina = $ativo === 'metas' ? ['metas.js'] : $scriptsDaPagina; // Minhas metas
 $scriptsDaPagina = $ativo === 'semana' ? ['semana.js'] : $scriptsDaPagina; // Minha semana
 $ativoMenu = $ativo === 'semana' ? 'rotina' : $ativoMenu; // Minha semana fica dentro da aba Rotina
 ?><!doctype html>

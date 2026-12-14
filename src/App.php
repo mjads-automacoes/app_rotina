@@ -96,6 +96,7 @@ final class App
             $this->n->esteira->novoCiclo($this->agora());
             $this->n->esteira->lembretes($this->agora());
             $this->n->sites->sincronizar($this->agora()); // Esteira de Sites: clientes com LP entram em "Confirmar"; fora do plano vão para "Não fazer"
+            $this->n->metas->sincronizar($this->agora()); // Metas dos gestores: foto da carteira, churn, pedidos, decisões e fechamento do mês
             Clientes::resetAcompanhamento($this->n->pdo, $this->agora());
         } catch (Throwable $e) {
             error_log('[rotina] tick falhou: ' . $e->getMessage());
@@ -338,6 +339,16 @@ final class App
             return $this->tela($r, $u, 'semana');
         }
 
+        // Minhas metas (14/12/2026): casca; o metas.js desenha a partir de /api/metas. Desligada, só o admin abre.
+        if ($caminho === '/metas' && $r->metodo === 'GET') {
+            if ($this->metasEscondida($u)) {
+                return Response::redirect('/');
+            }
+            $participantes = $u['papel'] === 'admin' ? $this->n->metas->participantes() : [];
+
+            return $this->tela($r, $u, 'metas', ['participantes' => $participantes]);
+        }
+
         // Esteira de Sites (site automático, 09/12/2026): a tela é montada pelo sites.js a partir de /api/sites
         if ($caminho === '/sites' && $r->metodo === 'GET') {
             return $this->tela($r, $u, 'sites', ['hoje' => $this->agora()->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('Y-m-d')]);
@@ -561,6 +572,7 @@ final class App
             $c === '/analise' || str_starts_with($c, '/api/analise') => 'analise', // Análise do dia
             $c === '/gravacoes' || str_starts_with($c, '/api/gravacoes') => 'gravacoes', // Gravações com o videomaker
             $c === '/sites' || str_starts_with($c, '/api/sites') => 'sites', // Esteira de Sites
+            $c === '/metas' || str_starts_with($c, '/api/metas') => 'metas', // Metas dos gestores
             default => null,
         };
     }
@@ -975,6 +987,57 @@ final class App
             }
         }
 
+        // ---- Metas dos gestores (14/12/2026): resumo e extrato do gestor; o resto é do admin
+        if ($caminho === '/api/metas/resumo' && $get) {
+            if ($this->metasEscondida($u)) {
+                return $ok(['ligado' => false]);
+            }
+
+            return $ok($n->metas->resumo($u, $this->metasGestor($r, $u), $this->agora(), (int) ($r->query['desde'] ?? 0)));
+        }
+
+        if ($caminho === '/api/metas/extrato' && $get) {
+            if ($this->metasEscondida($u)) {
+                return $ok(['ligado' => false]);
+            }
+            $g = $this->metasGestor($r, $u);
+
+            return $ok(['eventos' => $n->metas->extrato($u, $g, (string) ($r->query['mes'] ?? $this->agora()->format('Y-m'))), 'historico' => $n->metas->historico($u, $g)]);
+        }
+
+        if ($caminho === '/api/metas/admin' && $get) {
+            if ($u['papel'] !== 'admin') {
+                throw new AcessoNegado('Só o admin vê a administração das metas.');
+            }
+
+            return $ok(['regras' => $n->metas->regras(), 'equipe' => $n->metas->equipe($u, $this->agora()), 'pendencias' => $n->metas->pendenciasChurn($u),
+                'sem_vinculo' => $n->metas->pedidosSemVinculo($u, $this->agora()),
+                'participantes_possiveis' => array_values(array_map(static fn (array $x): array => ['id' => (int) $x['id'], 'nome' => $x['nome']],
+                    array_filter($n->auth->listar(), static fn (array $x): bool => (int) $x['ativo'] === 1 && $x['papel'] === 'admin')))]);
+        }
+
+        if ($post && $caminho === '/api/metas/regras') {
+            return $ok(['regras' => $n->metas->salvarRegras($u, array_diff_key($p, ['csrf' => 1]), $this->agora())]);
+        }
+
+        if ($post && preg_match('#^/api/metas/churn/(\d+)$#', $caminho, $m)) {
+            $n->metas->classificarChurn($u, (int) $m[1], is_scalar($p['motivo'] ?? null) ? (string) $p['motivo'] : '', is_scalar($p['observacao'] ?? null) ? (string) $p['observacao'] : '', $this->agora());
+
+            return $ok();
+        }
+
+        if ($post && $caminho === '/api/metas/ajuste') {
+            $n->metas->ajustar($u, (int) ($p['gestor_id'] ?? 0), (int) ($p['xp'] ?? 0), is_scalar($p['motivo'] ?? null) ? (string) $p['motivo'] : '', $this->agora());
+
+            return $ok();
+        }
+
+        if ($post && preg_match('#^/api/metas/vincular/(\d+)$#', $caminho, $m)) {
+            $n->metas->vincularPedido($u, (int) $m[1], (int) ($p['gestor_id'] ?? 0), (int) ($p['cliente_id'] ?? 0));
+
+            return $ok();
+        }
+
         if ($post && preg_match('#^/api/analise/sugestoes/(\d+)/(aprovar|pedir|feito|ignorar|desfazer)$#', $caminho, $m)) {
             return $ok(['sugestao' => $n->analise->decidir($u, (int) $m[1], $m[2])]);
         }
@@ -1330,6 +1393,24 @@ final class App
         return $g;
     }
 
+    /** Metas: mesma regra da Minha semana (admin escolhe ?gestor=; gestor só a própria). */
+    private function metasGestor(Request $r, array $u): ?int
+    {
+        $g = isset($r->query['gestor']) && $r->query['gestor'] !== '' ? (int) $r->query['gestor'] : null;
+
+        if ($g !== null && $u['papel'] !== 'admin' && $g !== (int) $u['id']) {
+            throw new AcessoNegado('Você só vê as suas metas.');
+        }
+
+        return $g;
+    }
+
+    /** Metas desligadas: só o admin enxerga a aba (menu, tela e dados). */
+    private function metasEscondida(array $u): bool
+    {
+        return $u['papel'] !== 'admin' && !$this->n->metas->regras()['ligado'];
+    }
+
     /** Minha semana: mesma regra da Análise do dia (admin escolhe ?gestor=; gestor só a própria). */
     private function semanaGestor(Request $r, array $u): ?int
     {
@@ -1357,7 +1438,7 @@ final class App
             return Response::html($conteudo, $status);
         }
 
-        return Response::html(View::render('layout', ['r' => $r, 'usuario' => $u, 'flash' => $flash, 'ativo' => $view, 'conteudo' => $conteudo, 'embutido' => $r->header('Sec-Fetch-Dest') === 'iframe']), $status);
+        return Response::html(View::render('layout', ['r' => $r, 'usuario' => $u, 'flash' => $flash, 'ativo' => $view, 'conteudo' => $conteudo, 'metasEscondida' => $u !== null && $this->metasEscondida($u), 'embutido' => $r->header('Sec-Fetch-Dest') === 'iframe']), $status);
     }
 
     private function erro(Request $r, int $status, string $titulo, string $msg, ?array $u = null): Response

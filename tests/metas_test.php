@@ -562,3 +562,82 @@ t('metas: extrato do mês e equipe', function (): void {
     eq(['Ana', 'Beto'], array_column($eq, 'nome'));
     eq([10, 0], [$eq[0]['xp'], $eq[0]['pendencias_churn']]);
 });
+
+// ---- HTTP: rotas e aba (Task 6) ----
+
+function metas_id(PDO $pdo, string $email): int
+{
+    return (int) $pdo->query("SELECT id FROM usuarios WHERE email = '" . $email . "'")->fetchColumn();
+}
+
+t('metas http: gestor recebe o próprio resumo e não vê o de outro', function (): void {
+    [$app, $pdo, $admin, $ana, $beto] = cenario_http();
+    api($app, $admin, '/api/metas/regras', ['ligado' => true]);
+    $r = apiget($app, $ana, '/api/metas/resumo');
+    eq(200, $r['status']);
+    eq(true, $r['ligado']);
+    eq(metas_id($pdo, 'ana@exemplo.com'), $r['gestor']['id']);
+    $r = apiget($app, $ana, '/api/metas/resumo', ['gestor' => (string) metas_id($pdo, 'beto@exemplo.com')]);
+    eq(403, $r['status']);
+    eq(403, apiget($app, $ana, '/api/metas/extrato', ['gestor' => (string) metas_id($pdo, 'beto@exemplo.com'), 'mes' => '2026-11'])['status']);
+    $r = apiget($app, $admin, '/api/metas/resumo', ['gestor' => (string) metas_id($pdo, 'beto@exemplo.com')]);
+    eq(200, $r['status']);
+    eq(422, apiget($app, $admin, '/api/metas/resumo')['status']);
+    $e = apiget($app, $beto, '/api/metas/extrato', ['mes' => '2026-11']);
+    eq(200, $e['status']);
+    ok(is_array($e['eventos']) && is_array($e['historico']));
+});
+
+t('metas http: desligado o gestor recebe só ligado=false', function (): void {
+    [$app, $pdo, $admin, $ana] = cenario_http();
+    $r = apiget($app, $ana, '/api/metas/resumo');
+    eq(200, $r['status']);
+    eq(false, $r['ligado']);
+    ok(!isset($r['xp']));
+    $e = apiget($app, $ana, '/api/metas/extrato', ['mes' => '2026-11']);
+    eq(false, $e['ligado']);
+    ok(!isset($e['eventos']));
+    eq(302, req($app, $ana, 'GET', '/metas')->status);
+    eq('/', req($app, $ana, 'GET', '/metas')->headers['Location']);
+    ok(!str_contains(req($app, $ana, 'GET', '/')->body, 'Minhas metas'));
+    // admin sempre vê
+    eq(200, req($app, $admin, 'GET', '/metas')->status);
+    ok(str_contains(req($app, $admin, 'GET', '/metas')->body, 'Minhas metas'));
+    // ligado: o gestor passa a ver
+    api($app, $admin, '/api/metas/regras', ['ligado' => true]);
+    eq(200, req($app, $ana, 'GET', '/metas')->status);
+    ok(str_contains(req($app, $ana, 'GET', '/metas')->body, 'Minhas metas'));
+});
+
+t('metas http: rotas de admin recusam gestor', function (): void {
+    [$app, $pdo, $admin, $ana] = cenario_http();
+    eq(403, apiget($app, $ana, '/api/metas/admin')['status']);
+    eq(403, api($app, $ana, '/api/metas/regras', ['ligado' => true])['status']);
+    eq(403, api($app, $ana, '/api/metas/churn/1', ['motivo' => 'operacao'])['status']);
+    eq(403, api($app, $ana, '/api/metas/ajuste', ['gestor_id' => metas_id($pdo, 'ana@exemplo.com'), 'xp' => 10, 'motivo' => 'x'])['status']);
+    eq(403, api($app, $ana, '/api/metas/vincular/1', ['gestor_id' => 1, 'cliente_id' => 1])['status']);
+    eq(0, (int) $pdo->query("SELECT COUNT(*) FROM configuracoes WHERE chave = 'metas_regras'")->fetchColumn());
+});
+
+t('metas http: admin salva regras e classifica churn pela API', function (): void {
+    [$app, $pdo, $admin, $ana] = cenario_http();
+    $anaId = metas_id($pdo, 'ana@exemplo.com');
+    $r = api($app, $admin, '/api/metas/regras', ['xp' => ['pedido_criativo' => 40]]);
+    eq(200, $r['status']);
+    eq(40, $r['regras']['xp']['pedido_criativo']);
+    eq(422, api($app, $admin, '/api/metas/regras', ['base_minima_pct' => 500])['status']);
+    $pdo->exec("INSERT INTO clientes (nome, gestor_id, status, criado_em, atualizado_em) VALUES ('Cliente Churn', $anaId, 'churn', '2026-11-01 00:00:00', '2026-11-01 00:00:00')");
+    $cid = (int) $pdo->lastInsertId();
+    $pdo->exec("INSERT INTO metas_churn (cliente_id, gestor_id, mes, desde, estado) VALUES ($cid, $anaId, '2026-11', '2026-11-05', 'pendente')");
+    $chid = (int) $pdo->lastInsertId();
+    $a = apiget($app, $admin, '/api/metas/admin');
+    eq(200, $a['status']);
+    eq(40, $a['regras']['xp']['pedido_criativo']);
+    eq(1, count($a['pendencias']));
+    ok(isset($a['equipe'], $a['sem_vinculo'], $a['participantes_possiveis']));
+    eq(422, api($app, $admin, '/api/metas/churn/' . $chid, ['motivo' => 'outro'])['status']);
+    $rc = api($app, $admin, '/api/metas/churn/' . $chid, ['motivo' => 'operacao', 'observacao' => 'foi a operação']); eq(200, $rc['status'], json_encode($rc));
+    eq('operacao', $pdo->query("SELECT estado FROM metas_churn WHERE id = $chid")->fetchColumn());
+    eq(200, api($app, $admin, '/api/metas/ajuste', ['gestor_id' => $anaId, 'xp' => 15, 'motivo' => 'bônus'])['status']);
+    eq(1, (int) $pdo->query("SELECT COUNT(*) FROM metas_eventos WHERE gestor_id = $anaId AND xp = 15")->fetchColumn());
+});
