@@ -209,11 +209,12 @@
 
   function montarFaixa() {
     const fill = el("span", { class: "metas-fill" });
-    const escada = el("div", { class: "metas-escada" }, [el("span", { class: "metas-trilho", "aria-hidden": "true" }, [fill])]);
-    const linha = el("div", { class: "metas-linha" });
+    // o "+XP" nasce na ponta da barra (dentro da escada) e sobe so ate o vao acima dela: nunca cobre o titulo do dia
     const ganhos = el("div", { class: "metas-ganhos", "aria-live": "polite" });
+    const escada = el("div", { class: "metas-escada" }, [el("span", { class: "metas-trilho", "aria-hidden": "true" }, [fill]), ganhos]);
+    const linha = el("div", { class: "metas-linha" });
     metas.partes = { fill, escada, linha, ganhos, nos: [] };
-    return el("div", { id: "metasFaixa", class: "metas-faixa", role: "group", "aria-label": "Metas do mês" }, [linha, escada, ganhos]);
+    return el("div", { id: "metasFaixa", class: "metas-faixa", role: "group", "aria-label": "Metas do mês" }, [linha, escada]);
   }
 
   function desenharFaixa(anterior) {
@@ -240,7 +241,7 @@
     const max = Math.max(0, ...r.degraus.map((x) => x.xp));
     const pos = r.degraus.map((x, i) => (max > 0 ? Math.max(8, (x.xp / max) * 96) : POS_FIXA[i] || 96));
     const cheio = max > 0 ? Math.min(100, (r.xp / max) * 96) : 0;
-    p.fill.style.setProperty("--p", Math.max(0, cheio).toFixed(1) + "%");
+    p.escada.style.setProperty("--p", Math.max(0, cheio).toFixed(1) + "%");
     while (p.nos.length < r.degraus.length) {
       const no = el("span", { class: "metas-degrau" }, [el("span", { class: "metas-medalha", "aria-hidden": "true" }), el("span", { class: "sr-only" }), el("small")]);
       p.escada.append(no);

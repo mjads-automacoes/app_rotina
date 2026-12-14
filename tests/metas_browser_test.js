@@ -122,8 +122,21 @@ echo json_encode(['admin' => (int) $adm['id'], 'regras' => $n->metas->regras()['
     await ev("document.querySelector('#tarefas .qc-certo[aria-pressed=false]').click()");
     assert.ok(await esperar("(() => { const g = document.querySelector('#metasFaixa .gamer-ganho'); return !!g && g.textContent.includes('XP'); })()", 40), '"+XP" sobe depois de concluir uma tarefa');
     assert.ok((await texto('#metasFaixa .gamer-ganho')).includes('+40 XP · Teste do navegador'), 'com o motivo: ' + (await texto('#metasFaixa .gamer-ganho')));
+    // durante toda a subida o "+XP" fica dentro da faixa e não cobre o título do dia, o anel nem "x de y concluídos"
+    const sobrepoe = `(() => {
+      const g = document.querySelector('#metasFaixa .gamer-ganho'); if (!g) return 'ok';
+      const r = g.getBoundingClientRect(), f = document.getElementById('metasFaixa').getBoundingClientRect();
+      if (r.top < f.top - 1 || r.bottom > f.bottom + 1) return 'fora da faixa: ' + r.top + '/' + f.top;
+      const cruza = (b) => !(r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom);
+      const t = [...document.querySelectorAll('#rotinaDias > :not(#metasFaixa)')].find((x) => cruza(x.getBoundingClientRect()));
+      return t ? 'cobre ' + (t.className || t.tagName) : 'ok';
+    })()`;
+    for (let i = 0; i < 10; i++) {
+      assert.equal(await ev(sobrepoe), 'ok', '"+XP" não cobre a linha do dia (amostra ' + i + ')');
+      if (i === 3) await shot('task-7-ganho.png');
+      await sleep(120);
+    }
     assert.ok(await esperar(`document.querySelector('#metasFaixa .metas-xp b').textContent !== ${JSON.stringify(xpAntes)}`, 40), 'o XP do mês subiu');
-    await shot('task-7-ganho.png');
     // o mesmo ponto não anima de novo depois de recarregar a página
     await ir('/');
     assert.ok(await esperar("!!document.querySelector('#metasFaixa')"));

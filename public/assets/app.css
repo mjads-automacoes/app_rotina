@@ -1108,11 +1108,12 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 @keyframes metas-pulsa { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--cor) 22%, transparent); transform: translate(-50%, -50%) scale(1.08); } }
 .metas-degrau.is-subiu { animation: metas-subiu 1.2s ease-out; }
 @keyframes metas-subiu { 0% { transform: translate(-50%, -50%) scale(0.6); } 40% { transform: translate(-50%, -50%) scale(1.45); box-shadow: 0 0 0 10px color-mix(in srgb, var(--cor) 30%, transparent), 0 0 26px var(--cor); } 100% { transform: translate(-50%, -50%) scale(1); } }
-/* "+XP · motivo" sobe acima da pilula de XP, um por vez */
-.metas-ganhos { position: absolute; left: 12px; top: 0; height: 0; pointer-events: none; z-index: 3; }
-.metas-ganhos .gamer-ganho { position: absolute; left: 0; right: auto; top: -16px; white-space: nowrap; font-size: 0.78rem; padding: 3px 10px; box-shadow: 0 6px 18px color-mix(in srgb, var(--acento) 45%, transparent); animation: metas-sobe 1.9s ease-out forwards; }
+/* "+XP · motivo" nasce na ponta da barra (--p, definido na escada) e sobe so ate o vao acima da escada, um por vez:
+   fica dentro da faixa e nunca cobre o titulo do dia nem o anel */
+.metas-ganhos { position: absolute; left: clamp(110px, var(--p, 0%), calc(100% - 110px)); top: 0; width: 0; height: 0; pointer-events: none; z-index: 3; }
+.metas-ganhos .gamer-ganho { position: absolute; left: 0; right: auto; top: 6px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.78rem; padding: 3px 10px; box-shadow: 0 6px 18px color-mix(in srgb, var(--acento) 45%, transparent); animation: metas-sobe 1.9s ease-out forwards; }
 .metas-ganhos .gamer-ganho.is-negativo { background: var(--vermelho, #ef4444); color: #fff; box-shadow: none; }
-@keyframes metas-sobe { 0% { opacity: 0; transform: translateY(10px) scale(0.8); } 15% { opacity: 1; transform: translateY(0) scale(1.1); } 70% { opacity: 1; transform: translateY(-20px) scale(1); } 100% { opacity: 0; transform: translateY(-34px) scale(1); } }
+@keyframes metas-sobe { 0% { opacity: 0; transform: translate(-50%, 8px) scale(0.8); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.1); } 70% { opacity: 1; transform: translate(-50%, -6px) scale(1); } 100% { opacity: 0; transform: translate(-50%, -12px) scale(1); } }
 :root[data-tema=neon] .metas-faixa { --trilho: rgba(69, 42, 114, 0.8); border-color: rgba(255, 62, 165, 0.3); background: linear-gradient(90deg, rgba(255, 62, 165, 0.12), rgba(34, 211, 238, 0.05) 50%, transparent 80%); }
 :root[data-tema=neon] .metas-xp { background: rgba(34, 211, 238, 0.14); color: #67e8f9; box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.35), 0 0 16px rgba(34, 211, 238, 0.25); }
 :root[data-tema=neon] .metas-fill { background: linear-gradient(90deg, #ff9a3d, #ff3ea5 55%, #22d3ee); box-shadow: 0 0 16px rgba(255, 62, 165, 0.6); }
