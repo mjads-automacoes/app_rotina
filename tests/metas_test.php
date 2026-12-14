@@ -311,3 +311,91 @@ t('metas: ajuste manual exige motivo e só admin', function (): void {
     $e = $n->pdo->query("SELECT * FROM metas_eventos WHERE tipo = 'ajuste'")->fetch();
     eq([-20, (int) $admin['id'], (int) $ana['id']], [(int) $e['xp'], (int) $e['autor_id'], (int) $e['gestor_id']]);
 });
+
+// Task 4: base do obrigatorio (%) e bonus de semana 100%.
+
+function metas_carteira(Nucleo $n, array $linhas): void
+{
+    $ins = $n->pdo->prepare('INSERT OR IGNORE INTO metas_carteira (data, cliente_id, gestor_id) VALUES (?, ?, ?)');
+    foreach ($linhas as [$data, $cli, $gestor]) {
+        $ins->execute([$data, $cli, $gestor]);
+    }
+}
+
+function metas_concluir_cliente(Nucleo $n, array $u, string $data, int $cli): void
+{
+    foreach ($n->rotina->dia($u, $data)['semana'][$data]['turnos'] as $turno) {
+        foreach ($turno['clientes'] as $item) {
+            if ((int) $item['cliente_id'] === $cli) {
+                $n->rotina->concluir($u, $item['id'], '');
+            }
+        }
+    }
+}
+
+t('metas: base conta rotina concluída por cliente e dia', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    $n->rotina->gerarDoDia(new DateTimeImmutable('2026-12-14 03:00:00'));
+    metas_carteira($n, [['2026-12-14', $ids['bill'], $ana['id']], ['2026-12-14', $ids['lav'], $ana['id']]]);
+    metas_concluir_cliente($n, $ana, '2026-12-14', $ids['bill']);
+    $b = $n->metas->base((int) $ana['id'], '2026-12-14', '2026-12-14', new DateTimeImmutable('2026-12-14 12:00:00'));
+    eq([2, 1], $b['itens']['rotina']);
+});
+
+t('metas: novidade da semana cumprida por pedido ou decisão', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    metas_carteira($n, [['2026-12-14', $ids['bill'], $ana['id']], ['2026-12-14', $ids['lav'], $ana['id']]]);
+    $agora = new DateTimeImmutable('2026-12-16 12:00:00');
+    metas_pedido($n, $ana, $ids['bill'], '2026-12-15T09:00:00-03:00');
+    $b = $n->metas->base((int) $ana['id'], '2026-12-14', '2026-12-16', $agora);
+    eq([2, 1], $b['itens']['novidade']);
+    metas_sugestao($n, $ids['lav'], '2026-12-16', 'otm', 'feita', (int) $ana['id'], '2026-12-16 10:00:00');
+    $b = $n->metas->base((int) $ana['id'], '2026-12-14', '2026-12-16', $agora);
+    eq([2, 2], $b['itens']['novidade']);
+    eq(100.0, $b['pct']);
+});
+
+t('metas: cliente fora da carteira no dia não é cobrado', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    $n->rotina->gerarDoDia(new DateTimeImmutable('2026-12-14 03:00:00'));
+    metas_carteira($n, [['2026-12-14', $ids['bill'], $ana['id']], ['2026-12-16', $ids['lav'], $ana['id']]]);
+    $b = $n->metas->base((int) $ana['id'], '2026-12-14', '2026-12-14', new DateTimeImmutable('2026-12-14 12:00:00'));
+    eq([1, 0], $b['itens']['rotina']);
+});
+
+t('metas: gestor sem carteira tem base 100 e nenhum devido', function (): void {
+    [$n, , , $beto] = cenario_auto();
+    $b = $n->metas->base((int) $beto['id'], '2026-12-01', '2026-12-31', new DateTimeImmutable('2026-12-14 12:00:00'));
+    eq([0, 0, 100.0], [$b['devidos'], $b['cumpridos'], $b['pct']]);
+    eq([[0, 0], [0, 0]], [$b['itens']['rotina'], $b['itens']['novidade']]);
+});
+
+t('metas: semana que atravessa o mês cobra a novidade no mês da segunda', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    metas_carteira($n, [['2026-12-28', $ids['bill'], $ana['id']]]);
+    $agora = new DateTimeImmutable('2027-01-10 12:00:00');
+    $jan = $n->metas->base((int) $ana['id'], '2027-01-01', '2027-01-31', $agora);
+    eq([0, 0], $jan['itens']['novidade']);
+    $dez = $n->metas->base((int) $ana['id'], '2026-12-01', '2026-12-31', $agora);
+    eq([1, 0], $dez['itens']['novidade']);
+    eq(0.0, $dez['pct']);
+});
+
+t('metas: semana 100% gera bônus uma vez', function (): void {
+    [$n, , $ana, $beto, $ids] = cenario_auto();
+    $n->rotina->gerarDoDia(new DateTimeImmutable('2026-12-07 03:00:00'));
+    metas_carteira($n, [['2026-12-07', $ids['bill'], $ana['id']], ['2026-12-07', $ids['lav'], $ana['id']]]);
+    metas_concluir_cliente($n, $ana, '2026-12-07', $ids['bill']);
+    metas_concluir_cliente($n, $ana, '2026-12-07', $ids['lav']);
+    metas_pedido($n, $ana, $ids['bill'], '2026-12-08T09:00:00-03:00');
+    $agora = new DateTimeImmutable('2026-12-14 10:00:00');
+    $n->metas->sincronizar($agora); // LAV sem novidade: semana incompleta
+    eq(0, (int) $n->pdo->query("SELECT COUNT(*) FROM metas_eventos WHERE tipo = 'semana_100'")->fetchColumn());
+    metas_pedido($n, $ana, $ids['lav'], '2026-12-09T09:00:00-03:00');
+    $n->metas->sincronizar($agora);
+    $n->metas->sincronizar($agora);
+    $ev = $n->pdo->query("SELECT * FROM metas_eventos WHERE tipo = 'semana_100'")->fetchAll();
+    eq(1, count($ev));
+    eq([100, (int) $ana['id'], '2026-12-13', 'semana:' . $ana['id'] . ':2026-12-07'], [(int) $ev[0]['xp'], (int) $ev[0]['gestor_id'], $ev[0]['dia'], $ev[0]['ref']]);
+    eq('Semana com 100% do obrigatório', $ev[0]['motivo']);
+});

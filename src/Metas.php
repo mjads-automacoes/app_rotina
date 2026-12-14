@@ -69,6 +69,7 @@ final class Metas
             $this->passoChurn($agora);
             $this->passoPedidos($agora);
             $this->passoDecisoes($agora);
+            $this->passoSemana100($agora);
             $this->passoFotoSituacao();
             $this->pdo->commit();
         } catch (Throwable $e) {
@@ -197,6 +198,125 @@ final class Metas
         }
         $this->pdo->prepare('UPDATE pedidos SET solicitante_id = ?, cliente_id = ?, cliente_nome = ? WHERE id = ?')
             ->execute([$gestorId, $clienteId, $cliente['nome'], $pedidoId]);
+    }
+
+    /**
+     * Base do obrigatorio de um gestor no intervalo (so datas ate hoje): rotina por cliente e dia
+     * + novidade por cliente e semana (a semana pertence ao mes da segunda).
+     */
+    public function base(int $gestorId, string $de, string $ate, DateTimeImmutable $agora): array
+    {
+        $hoje = $agora->format('Y-m-d');
+        $ate = min($ate, $hoje);
+        $vazio = ['devidos' => 0, 'cumpridos' => 0, 'pct' => 100.0, 'itens' => ['rotina' => [0, 0], 'novidade' => [0, 0]]];
+        $st = $this->pdo->prepare('SELECT * FROM usuarios WHERE id = ?');
+        $st->execute([$gestorId]);
+        $gestor = $st->fetch();
+        if ($de > $ate || !$gestor) {
+            return $vazio;
+        }
+        $st = $this->pdo->prepare('SELECT data, cliente_id FROM metas_carteira WHERE gestor_id = ? AND data BETWEEN ? AND ?');
+        $janelaDe = (new DateTimeImmutable($de))->modify('monday this week')->format('Y-m-d');
+        $st->execute([$gestorId, $janelaDe, $ate]);
+        $carteira = [];
+        foreach ($st->fetchAll() as $l) {
+            $carteira[$l['data']][(int) $l['cliente_id']] = true;
+        }
+
+        $rotina = [0, 0];
+        $novidade = [0, 0];
+        $segunda = new DateTimeImmutable($janelaDe);
+        while ($segunda->format('Y-m-d') <= $ate) {
+            $seg = $segunda->format('Y-m-d');
+            $dom = $segunda->modify('sunday this week')->format('Y-m-d');
+            $semana = null;
+            for ($d = $segunda; $d->format('Y-m-d') <= $dom && $d->format('Y-m-d') <= $ate; $d = $d->modify('+1 day')) {
+                $dia = $d->format('Y-m-d');
+                if ($dia < $de || empty($carteira[$dia])) {
+                    continue;
+                }
+                $semana ??= $this->rotina->dia($gestor, $seg)['semana'];
+                $itens = [];
+                foreach ($semana[$dia]['turnos'] ?? [] as $turno) {
+                    foreach ($turno['clientes'] as $item) {
+                        $cli = (int) $item['cliente_id'];
+                        if (isset($carteira[$dia][$cli])) {
+                            $itens[$cli] = ($itens[$cli] ?? true) && $item['status_tipo'] === 'fechado';
+                        }
+                    }
+                }
+                $rotina[0] += count($itens);
+                $rotina[1] += count(array_filter($itens));
+            }
+            if ($seg >= $de) {
+                $clientes = [];
+                for ($d = $segunda; $d->format('Y-m-d') <= $dom && $d->format('Y-m-d') <= $ate; $d = $d->modify('+1 day')) {
+                    foreach (array_keys($carteira[$d->format('Y-m-d')] ?? []) as $cli) {
+                        $clientes[$cli] = true;
+                    }
+                }
+                if ($clientes !== []) {
+                    $feitos = $this->clientesComNovidade($gestorId, $seg, $dom);
+                    $novidade[0] += count($clientes);
+                    $novidade[1] += count(array_intersect_key($clientes, $feitos));
+                }
+            }
+            $segunda = $segunda->modify('+7 days');
+        }
+        $devidos = $rotina[0] + $novidade[0];
+        $cumpridos = $rotina[1] + $novidade[1];
+
+        return ['devidos' => $devidos, 'cumpridos' => $cumpridos,
+            'pct' => $devidos === 0 ? 100.0 : round($cumpridos * 100 / $devidos, 1),
+            'itens' => ['rotina' => $rotina, 'novidade' => $novidade]];
+    }
+
+    /** Clientes (chaves) em que o gestor fez pedido ou decisao na Analise entre as datas. */
+    private function clientesComNovidade(int $gestorId, string $de, string $ate): array
+    {
+        $folga = [(new DateTimeImmutable($de))->modify('-1 day')->format('Y-m-d'), (new DateTimeImmutable($ate))->modify('+2 days')->format('Y-m-d')];
+        $feitos = [];
+        $st = $this->pdo->prepare("SELECT cliente_id, criado_em FROM pedidos WHERE solicitante_id = ? AND cliente_id IS NOT NULL AND status <> 'cancelado' AND criado_em >= ? AND criado_em < ?");
+        $st->execute([$gestorId, $folga[0], $folga[1]]);
+        foreach ($st->fetchAll() as $p) {
+            $dia = self::diaSp((string) $p['criado_em']);
+            if ($dia >= $de && $dia <= $ate) {
+                $feitos[(int) $p['cliente_id']] = true;
+            }
+        }
+        $st = $this->pdo->prepare("SELECT a.cliente_id, s.decidido_em FROM analise_sugestoes s JOIN analises a ON a.id = s.analise_id
+            WHERE s.decidido_por = ? AND s.estado IN ('aprovada','pedida','feita') AND s.decidido_em >= ? AND s.decidido_em < ?");
+        $st->execute([$gestorId, $folga[0], $folga[1]]);
+        foreach ($st->fetchAll() as $s) {
+            $dia = self::diaSp((string) $s['decidido_em']);
+            if ($dia >= $de && $dia <= $ate) {
+                $feitos[(int) $s['cliente_id']] = true;
+            }
+        }
+
+        return $feitos;
+    }
+
+    private function passoSemana100(DateTimeImmutable $agora): void
+    {
+        $hoje = $agora->format('Y-m-d');
+        $inicio = new DateTimeImmutable($agora->modify('first day of last month')->format('Y-m-d'));
+        $segunda = $inicio->format('N') === '1' ? $inicio : $inicio->modify('next monday');
+        $xp = (int) $this->regras()['xp']['semana_100'];
+        foreach (array_column($this->participantes(), 'id') as $gestor) {
+            for ($seg = $segunda; $seg->modify('+6 days')->format('Y-m-d') < $hoje; $seg = $seg->modify('+7 days')) {
+                $s = $seg->format('Y-m-d');
+                $dom = $seg->modify('+6 days')->format('Y-m-d');
+                $ref = 'semana:' . $gestor . ':' . $s;
+                if ($this->existeEvento('semana_100', $ref)) {
+                    continue;
+                }
+                $b = $this->base((int) $gestor, $s, $dom, $agora);
+                if ($b['devidos'] > 0 && $b['pct'] === 100.0) {
+                    $this->evento((int) $gestor, null, 'semana_100', $ref, $xp, 'Semana com 100% do obrigatório', $agora, null, $dom);
+                }
+            }
+        }
     }
 
     private static function diaSp(string $quando): string
