@@ -114,6 +114,12 @@ final class Metas
         }
     }
 
+    /** Quantos churns aguardam classificacao (selo do menu do admin em todas as paginas). */
+    public function contarPendenciasChurn(): int
+    {
+        return (int) $this->pdo->query("SELECT COUNT(*) FROM metas_churn WHERE estado = 'pendente'")->fetchColumn();
+    }
+
     /** Admin: churns aguardando classificacao. */
     public function pendenciasChurn(array $actor): array
     {

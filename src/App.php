@@ -1440,7 +1440,9 @@ final class App
             return Response::html($conteudo, $status);
         }
 
-        return Response::html(View::render('layout', ['r' => $r, 'usuario' => $u, 'flash' => $flash, 'ativo' => $view, 'conteudo' => $conteudo, 'metasEscondida' => $u !== null && $this->metasEscondida($u), 'embutido' => $r->header('Sec-Fetch-Dest') === 'iframe']), $status);
+        return Response::html(View::render('layout', ['r' => $r, 'usuario' => $u, 'flash' => $flash, 'ativo' => $view, 'conteudo' => $conteudo, 'metasEscondida' => $u !== null && $this->metasEscondida($u),
+            // selo de churn para classificar no item "Minhas metas": só admin, em todas as páginas
+            'churnPendente' => $u !== null && $u['papel'] === 'admin' ? $this->n->metas->contarPendenciasChurn() : 0, 'embutido' => $r->header('Sec-Fetch-Dest') === 'iframe']), $status);
     }
 
     private function erro(Request $r, int $status, string $titulo, string $msg, ?array $u = null): Response

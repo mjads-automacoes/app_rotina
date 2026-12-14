@@ -169,6 +169,7 @@ echo json_encode(['admin' => (int) $adm['id'], 'ana' => $ana, 'regras' => $n->me
     await entrar('ana');
     await ir('/');
     assert.ok(await esperar("!!document.querySelector('#metasFaixa')"), 'gestora vê a faixa com as metas ligadas');
+    assert.equal(await ev("!!document.querySelector('.menu a[href=\"/metas\"]') && !document.querySelector('.metas-menu-selo')"), true, 'gestora vê a aba, mas nunca o selo de churn (o seed tem 1 pendente)');
     assert.ok((await texto('#metasFaixa')).includes('XP no mês'));
 
     // ---- Task 8: aba Minhas metas (medalhão, extrato, histórico) e comemoração ao subir de degrau
@@ -276,6 +277,10 @@ echo json_encode(['admin' => (int) $adm['id'], 'ana' => $ana, 'regras' => $n->me
 
 
     // ---- Task 9 · painel do admin: churn para classificar, equipe, pedidos sem vínculo, ajuste manual e regras
+    // o selo da pendência vem do servidor: aparece em qualquer página, não só em /metas
+    await ir('/');
+    assert.ok(await esperar("!!document.querySelector('#rotinaDias')"), 'Rotina carregou');
+    assert.equal(await texto('.menu a[href="/metas"] .metas-menu-selo'), '1', 'na Rotina, selo com 1 churn para classificar no menu');
     await ir('/metas?gestor=' + INFO.admin);
     assert.ok(await esperar("!!document.querySelector('#metasAdmin .metas-churn-cartao')"), 'cartão do churn pendente do seed');
     assert.equal(await texto('.menu a[href="/metas"] .metas-menu-selo'), '1', 'selo com 1 churn para classificar no menu');

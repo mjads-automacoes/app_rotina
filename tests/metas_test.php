@@ -654,6 +654,26 @@ t('metas http: painel do admin recebe a lista de clientes para vincular pedidos'
     eq(['id', 'nome', 'gestor_id'], array_keys($achado[0]));
 });
 
+t('metas http: selo de churn pendente no menu em todas as páginas do admin; gestor nunca vê', function (): void {
+    [$app, $pdo, $admin, $ana] = cenario_http();
+    $anaId = metas_id($pdo, 'ana@exemplo.com');
+    api($app, $admin, '/api/metas/regras', ['ligado' => true]);
+    ok(!str_contains(req($app, $admin, 'GET', '/')->body, 'metas-menu-selo'), 'sem pendência, sem selo');
+    foreach (['Churn A', 'Churn B'] as $nome) {
+        $pdo->exec("INSERT INTO clientes (nome, gestor_id, status, criado_em, atualizado_em) VALUES ('$nome', $anaId, 'inativo', '2026-11-01 00:00:00', '2026-11-01 00:00:00')");
+        $pdo->exec('INSERT INTO metas_churn (cliente_id, gestor_id, mes, desde, estado) VALUES (' . (int) $pdo->lastInsertId() . ", $anaId, '2026-12', '2026-12-10', 'pendente')");
+    }
+    $pdo->exec("INSERT INTO metas_churn (cliente_id, gestor_id, mes, desde, estado) VALUES (1, $anaId, '2026-12', '2026-12-10', 'comercial')");
+    eq(2, Nucleo::montar($pdo)->metas->contarPendenciasChurn());
+    foreach (['/', '/clientes', '/metas'] as $pagina) {
+        $html = req($app, $admin, 'GET', $pagina)->body;
+        ok((bool) preg_match('#<a href="/metas"[^>]*>.*?<span class="metas-menu-selo"[^>]*>2</span></a>#s', $html), 'selo 2 no item Minhas metas em ' . $pagina);
+    }
+    $html = req($app, $ana, 'GET', '/')->body;
+    ok(str_contains($html, 'href="/metas"'), 'gestora vê a aba');
+    ok(!str_contains($html, 'metas-menu-selo'), 'gestora nunca vê o selo');
+});
+
 t('metas http: gestor com abas personalizadas recebe Minhas metas quando ligado', function (): void {
     [$app, $pdo, $admin, $ana] = cenario_http();
     $pdo->exec("UPDATE usuarios SET abas = 'rotina' WHERE email = 'ana@exemplo.com'");

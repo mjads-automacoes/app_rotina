@@ -223,10 +223,10 @@
   const valorDe = (obj, caminho) => caminho.split(".").reduce((o, k) => (o == null ? o : o[k]), obj);
 
   function selo(n) {
-    // no item "Minhas metas" do menu; sem o item (menu sem a aba), no título da página
-    const alvo = document.querySelector('.menu a[href="/metas"]') || $("metasTitulo");
-    document.querySelectorAll(".metas-menu-selo").forEach((s) => s.remove());
-    if (n > 0) alvo.append(el("span", { class: "metas-menu-selo", title: n + (n === 1 ? " churn para classificar" : " churns para classificar"), text: String(n) }));
+    // o selo do item "Minhas metas" vem do servidor (layout.php, todas as páginas); aqui só acompanha a classificação
+    document.querySelectorAll(".metas-menu-selo").forEach((s) => {
+      if (n > 0) { s.textContent = String(n); s.title = n + (n === 1 ? " churn para classificar" : " churns para classificar"); } else s.remove();
+    });
   }
 
   const caixaMsg = (id, tipo) => el("div", { class: "aviso aviso-" + tipo + " metas-adm-msg", id, hidden: true, role: tipo === "erro" ? "alert" : "status" });

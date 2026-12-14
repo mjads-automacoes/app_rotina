@@ -2,6 +2,7 @@
 /** @var Request $r @var ?array $usuario @var ?array $flash @var string $ativo @var string $conteudo @var bool $embutido */
 $embutido = $embutido ?? false;
 $metasEscondida = $metasEscondida ?? false;
+$churnPendente = (int) ($churnPendente ?? 0); // só admin recebe mais que zero (App::tela)
 $app = (string) rotina_config('app_name');
 $menu = [
     'Trabalho' => [
@@ -87,7 +88,7 @@ $ativoMenu = $ativo === 'semana' ? 'rotina' : $ativoMenu; // Minha semana fica d
       <?php foreach ($menu as $grupo => $itens): ?>
         <p class="menu-grupo"><?= e($grupo) ?></p>
         <?php foreach ($itens as $chave => [$href, $rotulo, $ic]): ?>
-          <a href="<?= e($href) ?>" class="<?= $ativoMenu === $chave ? 'ativo' : '' ?>"><?= icone($ic) ?><span class="menu-rotulo"><?= e($rotulo) ?></span></a>
+          <a href="<?= e($href) ?>" class="<?= $ativoMenu === $chave ? 'ativo' : '' ?>"><?= icone($ic) ?><span class="menu-rotulo"><?= e($rotulo) ?></span><?php if ($chave === 'metas' && $churnPendente > 0): ?><span class="metas-menu-selo" title="<?= $churnPendente ?> <?= $churnPendente === 1 ? 'churn para classificar' : 'churns para classificar' ?>"><?= $churnPendente ?></span><?php endif; ?></a>
         <?php endforeach; ?>
       <?php endforeach; ?>
     </nav>
