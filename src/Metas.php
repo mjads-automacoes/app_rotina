@@ -59,6 +59,147 @@ final class Metas
         return array_map(fn(array $u): array => ['id' => (int) $u['id'], 'nome' => $u['nome'], 'papel' => $u['papel']], $st->fetchAll());
     }
 
+    /** Passos diarios: foto da carteira, churn. (Tasks seguintes acrescentam passos aqui.) */
+    public function sincronizar(DateTimeImmutable $agora): void
+    {
+        $this->pdo->beginTransaction();
+
+        try {
+            $this->passoCarteira($agora);
+            $this->passoChurn($agora);
+            $this->passoFotoSituacao();
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    /** So admin. Fecha uma pendencia de churn como comercial (sem XP) ou de operacao (desconta XP do gestor). */
+    public function classificarChurn(array $actor, int $churnId, string $motivo, string $observacao, DateTimeImmutable $agora): void
+    {
+        if (($actor['papel'] ?? '') !== 'admin') {
+            throw new AcessoNegado('Só o admin classifica o churn.');
+        }
+        if (!in_array($motivo, ['comercial', 'operacao'], true)) {
+            throw new InvalidArgumentException('O motivo do churn é "comercial" ou "operação".');
+        }
+        $st = $this->pdo->prepare('SELECT ch.*, c.nome AS cliente_nome, c.gestor_id AS gestor_atual FROM metas_churn ch JOIN clientes c ON c.id = ch.cliente_id WHERE ch.id = ?');
+        $st->execute([$churnId]);
+        $ch = $st->fetch();
+        if (!$ch) {
+            throw new InvalidArgumentException('Churn não encontrado.');
+        }
+        if ($ch['estado'] !== 'pendente') {
+            throw new InvalidArgumentException('Esse churn já foi classificado.');
+        }
+        $this->pdo->beginTransaction();
+
+        try {
+            $this->pdo->prepare('UPDATE metas_churn SET estado = ?, observacao = ?, classificado_por = ?, classificado_em = ? WHERE id = ?')
+                ->execute([$motivo, trim($observacao), (int) $actor['id'], $agora->format('Y-m-d H:i:s'), $churnId]);
+            $gestor = $ch['gestor_id'] ?? $ch['gestor_atual'];
+            if ($motivo === 'operacao' && $gestor !== null) {
+                $this->evento((int) $gestor, (int) $ch['cliente_id'], 'churn_operacao', 'churn:' . $churnId,
+                    (int) $this->regras()['xp']['churn_operacao'], 'Churn de operação: ' . $ch['cliente_nome'], $agora, (int) $actor['id']);
+            }
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    /** Admin: churns aguardando classificacao. */
+    public function pendenciasChurn(array $actor): array
+    {
+        if (($actor['papel'] ?? '') !== 'admin') {
+            throw new AcessoNegado('Só o admin vê as pendências de churn.');
+        }
+        $linhas = $this->pdo->query("SELECT ch.id, ch.cliente_id, c.nome AS cliente_nome, ch.gestor_id, u.nome AS gestor_nome, ch.desde, ch.mes
+            FROM metas_churn ch JOIN clientes c ON c.id = ch.cliente_id LEFT JOIN usuarios u ON u.id = ch.gestor_id
+            WHERE ch.estado = 'pendente' ORDER BY ch.desde, ch.id")->fetchAll();
+
+        return array_map(fn(array $l): array => [
+            'id' => (int) $l['id'], 'cliente_id' => (int) $l['cliente_id'], 'cliente_nome' => $l['cliente_nome'],
+            'gestor_id' => $l['gestor_id'] === null ? null : (int) $l['gestor_id'], 'gestor_nome' => $l['gestor_nome'],
+            'desde' => $l['desde'], 'mes' => $l['mes'],
+        ], $linhas);
+    }
+
+    private function idsComRotina(): array
+    {
+        return array_values(array_map(fn(array $s): string => $s['id'], array_filter($this->clientes->situacoes(), fn(array $s): bool => !empty($s['rotina']))));
+    }
+
+    private function passoCarteira(DateTimeImmutable $agora): void
+    {
+        $ids = array_column($this->participantes(), 'id');
+        $status = $this->idsComRotina();
+        if ($ids === [] || $status === []) {
+            return;
+        }
+        $st = $this->pdo->prepare('SELECT id, gestor_id FROM clientes WHERE status IN (' . implode(',', array_fill(0, count($status), '?')) . ')');
+        $st->execute($status);
+        $ins = $this->pdo->prepare('INSERT OR IGNORE INTO metas_carteira (data, cliente_id, gestor_id) VALUES (?, ?, ?)');
+        foreach ($st->fetchAll() as $c) {
+            if ($c['gestor_id'] !== null && in_array((int) $c['gestor_id'], $ids, true)) {
+                $ins->execute([$agora->format('Y-m-d'), (int) $c['id'], (int) $c['gestor_id']]);
+            }
+        }
+    }
+
+    private function passoChurn(DateTimeImmutable $agora): void
+    {
+        if ((int) $this->pdo->query('SELECT COUNT(*) FROM metas_situacao')->fetchColumn() === 0) {
+            return; // primeira vez: so tira a foto
+        }
+        $comRotina = $this->idsComRotina();
+        $hoje = $agora->format('Y-m-d');
+        $mes = $agora->format('Y-m');
+        $mesAnterior = $agora->modify('first day of last month')->format('Y-m');
+        $linhas = $this->pdo->query('SELECT c.id, c.nome, c.status, c.gestor_id, s.status AS antes, s.gestor_id AS gestor_antes
+            FROM clientes c JOIN metas_situacao s ON s.cliente_id = c.id')->fetchAll();
+
+        foreach ($linhas as $c) {
+            $id = (int) $c['id'];
+            $agoraRotina = in_array($c['status'], $comRotina, true);
+            $antesRotina = in_array($c['antes'], $comRotina, true);
+            $saida = $c['status'] === 'churn' || in_array($c['status'], ['inativo', 'desligado'], true);
+
+            if ($antesRotina && $c['antes'] !== 'churn' && $saida) {
+                $st = $this->pdo->prepare("SELECT COUNT(*) FROM metas_churn WHERE cliente_id = ? AND estado = 'pendente'");
+                $st->execute([$id]);
+                if ((int) $st->fetchColumn() === 0) {
+                    $this->pdo->prepare("INSERT INTO metas_churn (cliente_id, gestor_id, mes, desde, estado) VALUES (?, ?, ?, ?, 'pendente')")
+                        ->execute([$id, $c['gestor_antes'], $mes, $hoje]);
+                }
+            } elseif ($agoraRotina && $c['status'] !== 'churn') {
+                $this->pdo->prepare("UPDATE metas_churn SET estado = 'cancelado' WHERE cliente_id = ? AND estado = 'pendente'")->execute([$id]);
+                $st = $this->pdo->prepare('SELECT id, gestor_id, estado, mes FROM metas_churn WHERE cliente_id = ? ORDER BY id DESC LIMIT 1');
+                $st->execute([$id]);
+                $ultimo = $st->fetch();
+                if ($ultimo && $ultimo['estado'] === 'operacao' && in_array($ultimo['mes'], [$mes, $mesAnterior], true) && $ultimo['gestor_id'] !== null) {
+                    $this->pdo->prepare("UPDATE metas_churn SET estado = 'desfeito' WHERE id = ?")->execute([(int) $ultimo['id']]);
+                    $this->evento((int) $ultimo['gestor_id'], $id, 'churn_desfeito', 'churn:' . $ultimo['id'],
+                        -(int) $this->regras()['xp']['churn_operacao'], 'Churn desfeito: ' . $c['nome'], $agora, null);
+                }
+            }
+        }
+    }
+
+    private function passoFotoSituacao(): void
+    {
+        $this->pdo->exec('INSERT INTO metas_situacao (cliente_id, status, gestor_id) SELECT id, status, gestor_id FROM clientes WHERE true
+            ON CONFLICT (cliente_id) DO UPDATE SET status = excluded.status, gestor_id = excluded.gestor_id');
+    }
+
+    private function evento(int $gestorId, ?int $clienteId, string $tipo, string $ref, int $xp, string $motivo, DateTimeImmutable $agora, ?int $autorId): void
+    {
+        $this->pdo->prepare('INSERT OR IGNORE INTO metas_eventos (gestor_id, cliente_id, tipo, ref, xp, motivo, dia, autor_id, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$gestorId, $clienteId, $tipo, $ref, $xp, $motivo, $agora->format('Y-m-d'), $autorId, $agora->format('Y-m-d H:i:s')]);
+    }
+
     private static function mesclar(array $base, array $novas): array
     {
         foreach ($novas as $chave => $valor) {

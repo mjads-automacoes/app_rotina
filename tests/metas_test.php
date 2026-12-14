@@ -65,3 +65,117 @@ t('metas: v44 cria as tabelas e churn recusa estado inválido', function (): voi
     }
     lanca(fn() => $n->pdo->exec("INSERT INTO metas_churn (cliente_id, mes, desde, estado) VALUES (1, '2026-12', '2026-12-01', 'qualquer')"));
 });
+
+// Carteira diária e churn (Task 2).
+
+function metas_status(Nucleo $n, int $id, string $status, ?int $gestor = null): void
+{
+    $n->pdo->prepare('UPDATE clientes SET status = ? WHERE id = ?')->execute([$status, $id]);
+    if ($gestor !== null) {
+        $n->pdo->prepare('UPDATE clientes SET gestor_id = ? WHERE id = ?')->execute([$gestor, $id]);
+    }
+}
+
+t('metas: carteira do dia registra só clientes da rotina de participantes', function (): void {
+    [$n, , $ana, $beto, $ids] = cenario_auto();
+    $agora = new DateTimeImmutable('2026-12-14 10:00:00');
+    $n->metas->sincronizar($agora);
+    $n->metas->sincronizar($agora);
+    $linhas = $n->pdo->query("SELECT cliente_id, gestor_id FROM metas_carteira WHERE data = '2026-12-14' ORDER BY cliente_id")->fetchAll();
+    eq(3, count($linhas));
+    eq([$ids['bill'], $ids['lav'], $ids['db']], array_map(fn($l) => (int) $l['cliente_id'], $linhas));
+    eq([$ana['id'], $ana['id'], $beto['id']], array_map(fn($l) => (int) $l['gestor_id'], $linhas));
+});
+
+t('metas: primeira sincronização não abre churn', function (): void {
+    [$n, $admin, , , $ids] = cenario_auto();
+    metas_status($n, $ids['bill'], 'churn');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:00:00'));
+    eq(0, count($n->metas->pendenciasChurn($admin)));
+});
+
+t('metas: cliente vai para Churn e abre pendência para o gestor de antes', function (): void {
+    [$n, $admin, $ana, $beto, $ids] = cenario_auto();
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:00:00'));
+    metas_status($n, $ids['bill'], 'churn', $beto['id']);
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-15 10:00:00'));
+    $p = $n->metas->pendenciasChurn($admin);
+    eq(1, count($p));
+    eq($ana['id'], $p[0]['gestor_id']);
+    eq('BILL BORRACHA', $p[0]['cliente_nome']);
+    eq('2026-12', $p[0]['mes']);
+    eq('2026-12-15', $p[0]['desde']);
+});
+
+t('metas: Churn depois Inativo não abre segunda pendência', function (): void {
+    [$n, $admin, , , $ids] = cenario_auto();
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:00:00'));
+    metas_status($n, $ids['bill'], 'churn');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-15 10:00:00'));
+    metas_status($n, $ids['bill'], 'inativo');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-16 10:00:00'));
+    eq(1, count($n->metas->pendenciasChurn($admin)));
+    eq(1, (int) $n->pdo->query('SELECT COUNT(*) FROM metas_churn')->fetchColumn());
+});
+
+t('metas: ativo direto para inativo ou desligado abre pendência', function (): void {
+    [$n, $admin, , , $ids] = cenario_auto();
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:00:00'));
+    metas_status($n, $ids['bill'], 'inativo');
+    metas_status($n, $ids['db'], 'desligado');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-15 10:00:00'));
+    eq(2, count($n->metas->pendenciasChurn($admin)));
+});
+
+t('metas: volta para ativo cancela pendência', function (): void {
+    [$n, $admin, , , $ids] = cenario_auto();
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:00:00'));
+    metas_status($n, $ids['bill'], 'churn');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-15 10:00:00'));
+    metas_status($n, $ids['bill'], 'ativo');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-16 10:00:00'));
+    eq(0, count($n->metas->pendenciasChurn($admin)));
+    eq('cancelado', $n->pdo->query('SELECT estado FROM metas_churn')->fetchColumn());
+});
+
+t('metas: classificar operação desconta e desfazer devolve', function (): void {
+    [$n, $admin, $ana, , $ids] = cenario_auto();
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:00:00'));
+    metas_status($n, $ids['bill'], 'churn');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-15 10:00:00'));
+    $id = $n->metas->pendenciasChurn($admin)[0]['id'];
+    $n->metas->classificarChurn($admin, $id, 'operacao', 'sem contato', new DateTimeImmutable('2026-12-15 11:00:00'));
+    $ev = $n->pdo->query("SELECT * FROM metas_eventos WHERE tipo = 'churn_operacao'")->fetchAll();
+    eq(1, count($ev));
+    eq(-500, (int) $ev[0]['xp']);
+    eq($ana['id'], (int) $ev[0]['gestor_id']);
+    eq($admin['id'], (int) $ev[0]['autor_id']);
+    eq(0, count($n->metas->pendenciasChurn($admin)));
+    metas_status($n, $ids['bill'], 'ativo');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-16 10:00:00'));
+    eq('desfeito', $n->pdo->query('SELECT estado FROM metas_churn')->fetchColumn());
+    eq(500, (int) $n->pdo->query("SELECT xp FROM metas_eventos WHERE tipo = 'churn_desfeito'")->fetchColumn());
+    eq(0, (int) $n->pdo->query('SELECT SUM(xp) FROM metas_eventos')->fetchColumn());
+});
+
+t('metas: classificar comercial não mexe em XP', function (): void {
+    [$n, $admin, , , $ids] = cenario_auto();
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:00:00'));
+    metas_status($n, $ids['bill'], 'churn');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-15 10:00:00'));
+    $id = $n->metas->pendenciasChurn($admin)[0]['id'];
+    $n->metas->classificarChurn($admin, $id, 'comercial', '', new DateTimeImmutable('2026-12-15 11:00:00'));
+    eq(0, (int) $n->pdo->query('SELECT COUNT(*) FROM metas_eventos')->fetchColumn());
+    eq('comercial', $n->pdo->query('SELECT estado FROM metas_churn')->fetchColumn());
+    lanca(fn() => $n->metas->classificarChurn($admin, $id, 'operacao', '', new DateTimeImmutable('2026-12-15 12:00:00')));
+});
+
+t('metas: gestor não classifica churn', function (): void {
+    [$n, $admin, $ana, , $ids] = cenario_auto();
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:00:00'));
+    metas_status($n, $ids['bill'], 'churn');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-15 10:00:00'));
+    $id = $n->metas->pendenciasChurn($admin)[0]['id'];
+    lanca(fn() => $n->metas->classificarChurn($ana, $id, 'operacao', '', new DateTimeImmutable('2026-12-15 11:00:00')));
+    lanca(fn() => $n->metas->pendenciasChurn($ana));
+});
