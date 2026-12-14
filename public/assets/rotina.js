@@ -261,8 +261,10 @@
       no.title = x.nome + " · " + numero(x.xp) + " XP" + (x.atingido ? " (atingido)" : prox ? " · faltam " + numero(r.proximo.falta) + " XP" : "");
       no.children[0].textContent = MEDALHAS[x.id] || "🏅";
       no.children[1].textContent = x.nome + (x.atingido ? " atingido" : "");
-      // embaixo de cada degrau, o limiar; no proximo, tambem quanto falta
-      no.children[2].replaceChildren(numero(x.xp), ...(prox && !r.sem_carteira ? [el("span", { class: "metas-falta", text: " · faltam " + numero(r.proximo.falta) })] : []));
+      // embaixo de cada degrau, o limiar; no ultimo atingido e no proximo, tambem o nome; no proximo, quanto falta
+      const ultimoOk = x.atingido && !(r.degraus[i + 1] && r.degraus[i + 1].atingido);
+      no.children[2].replaceChildren(...(ultimoOk || prox ? [el("span", { class: "metas-degrau-nome-curto", text: x.nome + " " })] : []), numero(x.xp),
+        ...(prox && !r.sem_carteira ? [el("span", { class: "metas-falta", text: " · faltam " + numero(r.proximo.falta) })] : []));
     });
     p.nos.slice(r.degraus.length).forEach((no) => no.remove());
     p.nos.length = r.degraus.length;

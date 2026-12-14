@@ -304,7 +304,7 @@
       const atual = String(g.id) === String(state.gestor);
       return el("tr", { "data-gestor": String(g.id), class: atual ? "is-atual" : "" }, [
         el("td", { "data-rotulo": "Gestor" }, [nome]),
-        el("td", { "data-rotulo": "Degrau", text: g.degrau ? (MEDALHAS[g.degrau] || "") + " " + (NOMES_DEGRAUS[g.degrau] || maiuscula(g.degrau)) : "—" }),
+        el("td", { "data-rotulo": "Degrau", text: g.degrau ? (MEDALHAS[g.degrau] || "") + " " + (NOMES_DEGRAUS[g.degrau] || maiuscula(g.degrau)) : g.aguardando_base ? "aguardando a base" : "—" }),
         el("td", { class: "metas-num", "data-rotulo": "XP", text: numero(g.xp) + " XP" }),
         el("td", { class: "metas-num", "data-rotulo": "Base do mês", text: pct(g.base_mes) }),
         el("td", { class: "metas-num", "data-rotulo": "Carteira", text: (Math.round((Number(g.carteira) || 0) * 10) / 10).toLocaleString("pt-BR") + " clientes" }),
@@ -380,7 +380,7 @@
       el("label", { class: "metas-ajuste-motivo" }, [el("span", { text: "Motivo (aparece no extrato do gestor)" }), el("input", { type: "text", name: "motivo", maxlength: "200", placeholder: "Ex.: criativo contado em dobro" })]),
       el("div", { class: "metas-ajuste-acao" }, [el("button", { type: "submit", class: "btn btn-primario", text: "Lançar ajuste" })]),
     ]);
-    if (state.gestor) form.elements.gestor_id.value = String(state.gestor);
+    // começa em "Escolha…" (não puxa o gestor do seletor do topo: evita dar XP para a pessoa errada)
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       msg("metasAjusteErro", ""); msg("metasAjusteOk", "");

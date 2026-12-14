@@ -113,6 +113,7 @@ echo json_encode(['admin' => (int) $adm['id'], 'ana' => $ana, 'regras' => $n->me
     assert.equal(await ev("[...document.querySelectorAll('#metasFaixa .metas-degrau')].map(d => d.querySelector('.metas-medalha').textContent).join('')"), '🥉🥈🥇💎', 'medalhas na ordem');
     assert.ok((await texto('#metasFaixa .metas-degrau')).includes('Bronze'), 'limiar com o nome do degrau');
     assert.equal(await ev("document.querySelectorAll('#metasFaixa .metas-degrau.is-ok').length >= 1 && !!document.querySelector('#metasFaixa .metas-degrau.is-prox')"), true, 'degrau atingido aceso e o próximo pulsando');
+    assert.ok(await ev("[...document.querySelectorAll('#metasFaixa .metas-degrau.is-prox small .metas-degrau-nome-curto, #metasFaixa .metas-degrau.is-ok small .metas-degrau-nome-curto')].length >= 1 && (document.querySelector('#metasFaixa .metas-degrau.is-prox small') || {}).textContent.length > 0 && /[A-Za-z]/.test(document.querySelector('#metasFaixa .metas-degrau.is-prox small').textContent)"), 'nome do próximo degrau visível embaixo da medalha');
     assert.equal(await ev("!document.querySelector('#rotinaDias .gamer-xp') && !!document.querySelector('#rotinaDias .gamer-anel') && document.querySelector('#rotinaDias small').textContent.endsWith('concluídos')"), true, 'sem o XP do dia; o anel e "x de y concluídos" continuam');
     assert.equal(await ev("!!document.querySelector('#metasFaixa .gamer-ganho')"), false, 'primeira carga não anima nada');
     assert.equal(await ev(`window.localStorage.getItem('metas:visto:${INFO.admin}') !== null`), true, 'guarda o último evento visto');
@@ -239,6 +240,7 @@ echo json_encode(['admin' => (int) $adm['id'], 'ana' => $ana, 'regras' => $n->me
     await sleep(500);
     assert.equal(await ev('!document.querySelector("#metasFesta:not([hidden])")'), true, 'na Rotina, sem subida, sem festa');
     rodar('subir', 100);
+    await ev("document.querySelector('.menu a[href=\"/metas\"]').focus()");
     await ev("document.dispatchEvent(new Event('rotina-atualizar'))");
     assert.ok(await esperar("!!document.querySelector('#metasFesta:not([hidden])')"), 'festa na Rotina ao subir para o Ouro');
     assert.ok((await texto('#metasFesta')).includes('Você chegou no OURO!'), 'festa do Ouro: ' + (await texto('#metasFesta')));
@@ -246,6 +248,7 @@ echo json_encode(['admin' => (int) $adm['id'], 'ana' => $ana, 'regras' => $n->me
     await shot('task-8-festa-calma.png');
     await ev("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
     assert.ok(await esperar("!!document.getElementById('metasFesta').hidden"), 'Esc fecha a festa');
+    assert.equal(await ev("document.activeElement && document.activeElement.getAttribute('href')"), '/metas', 'fechar a festa devolve o foco para onde estava');
     await send('Emulation.setEmulatedMedia', { features: [] });
     await ir('/metas');
     assert.ok(await esperar("!!document.querySelector('#metasConteudo .metas-medalhao')"));
@@ -290,6 +293,7 @@ echo json_encode(['admin' => (int) $adm['id'], 'ana' => $ana, 'regras' => $n->me
     // equipe: uma linha por participante; clicar abre o medalhão dele
     assert.ok(await esperar("document.querySelectorAll('#metasEquipe tbody tr').length === 2"), 'equipe com os dois participantes');
     const equipe = await texto('#metasEquipe');
+    assert.equal(await ev("document.querySelector('#metasAjuste [name=gestor_id]').value"), '', 'ajuste manual começa em "Escolha…"');
     assert.ok(equipe.includes('Ana Souza') && equipe.includes('Mateus') && equipe.includes('XP'), 'equipe com nomes e XP: ' + equipe);
     await ev(`document.querySelector('#metasEquipe tr[data-gestor="${INFO.ana}"] button').click()`);
     assert.ok(await esperar(`document.getElementById('metasGestor').value === '${INFO.ana}' && (document.getElementById('metasResumo') || {}).textContent.includes('Ana Souza')`), 'clicar na linha abre o medalhão da Ana');

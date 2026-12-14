@@ -24,11 +24,15 @@
 
   let festa = null;
   let fechar = null;
+  let foco = null; // quem tinha o foco antes da festa: volta para ele ao fechar
   function fecharFesta() {
     if (!festa || festa.hidden) return;
     festa.hidden = true;
     festa.querySelectorAll(".metas-conf").forEach((c) => c.remove());
     document.removeEventListener("keydown", fechar);
+    const volta = foco;
+    foco = null;
+    if (volta && volta.isConnected && typeof volta.focus === "function") volta.focus({ preventScroll: true });
   }
 
   // tela cheia com a medalha e confete; clique (ou Esc) fecha
@@ -60,6 +64,7 @@
         festa.append(c);
       }
     }
+    if (festa.hidden) foco = document.activeElement !== document.body ? document.activeElement : null;
     festa.hidden = false;
     document.addEventListener("keydown", fechar);
     festa.focus({ preventScroll: true });
