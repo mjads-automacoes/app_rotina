@@ -1062,14 +1062,66 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .gamer-anel .anel-fundo { fill: none; stroke: var(--borda-forte); stroke-width: 3.5; }
 .gamer-anel .anel-valor { fill: none; stroke: var(--acento); stroke-width: 3.5; stroke-linecap: round; filter: drop-shadow(0 0 3px rgba(180, 198, 46, 0.7)); transition: stroke-dasharray 0.6s ease; }
 .gamer-anel b { position: relative; font-size: 0.6rem; font-weight: 800; }
-.gamer-xp { margin-left: 6px; padding: 3px 10px; border-radius: 999px; background: var(--acento-fundo); color: var(--acento-texto); font-size: 0.82rem; white-space: nowrap; }
-.gamer-xp b { font-weight: 800; }
 .gamer-frase { margin-left: 4px; color: var(--muted); font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
 .rotina-data { position: relative; }
 .gamer-ganho { position: absolute; right: 12px; top: -4px; padding: 2px 8px; border-radius: 999px; background: var(--gradiente); color: #0b0d08; font-size: 0.75rem; font-weight: 800; pointer-events: none; animation: xp-sobe 1.4s ease-out forwards; }
 @keyframes xp-sobe { 0% { opacity: 0; transform: translateY(8px) scale(0.8); } 20% { opacity: 1; transform: translateY(0) scale(1.08); } 100% { opacity: 0; transform: translateY(-22px) scale(1); } }
 @media (max-width: 700px) { .gamer-frase { display: none; } }
 @media (prefers-reduced-motion: reduce) { .gamer-ganho { animation: none; opacity: 0; } }
+
+/* ===== Metas dos gestores (14/12/2026): faixa no topo da Rotina (modelo A) — XP do mes, obrigatorio da semana e a escada
+   Bronze -> Diamante; degrau atingido aceso, o proximo pulsando e o "+XP · motivo" subindo a cada ponto novo ===== */
+.rotina-data { flex-wrap: wrap; row-gap: 6px; }
+#tarefas > .pagina-topo > .btn { white-space: nowrap; } /* a faixa ocupa a largura: os botoes do lado nao quebram linha */
+.metas-faixa {
+  --bronze: #c98a4b; --prata: #c9d1d9; --ouro: #f5c84c; --diamante: #7de3ff; --trilho: color-mix(in srgb, var(--borda-forte) 70%, transparent);
+  position: relative; flex: 1 1 560px; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px;
+  padding: 6px 12px 4px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--acento) 22%, var(--borda));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--acento) 10%, transparent), transparent 70%);
+}
+:root[data-tema=claro] .metas-faixa { --prata: #8b97a4; --ouro: #d39b12; --diamante: #1aa3c6; --bronze: #b06d2c; }
+.metas-linha { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-width: 0; }
+.metas-xp { display: inline-block; padding: 3px 11px; border-radius: 999px; background: var(--acento-fundo); color: var(--acento-texto); font-size: 0.82rem; font-weight: 700; white-space: nowrap; box-shadow: 0 0 0 1px color-mix(in srgb, var(--acento) 30%, transparent), 0 0 14px color-mix(in srgb, var(--acento) 22%, transparent); }
+.metas-xp b { font-weight: 800; font-variant-numeric: tabular-nums; }
+.metas-xp.is-pulo { animation: metas-pulo 0.6s ease-out; }
+@keyframes metas-pulo { 30% { transform: scale(1.12); box-shadow: 0 0 0 2px var(--acento), 0 0 22px color-mix(in srgb, var(--acento) 55%, transparent); } }
+.metas-base { color: var(--muted); font-size: 0.82rem; white-space: nowrap; }
+.metas-base b { color: var(--texto); font-weight: 800; }
+.metas-selo, .metas-aviso { font-size: 0.72rem; font-weight: 700; white-space: nowrap; border-radius: 999px; padding: 2px 9px; }
+.metas-selo { border: 1px dashed color-mix(in srgb, var(--acento) 60%, transparent); color: var(--acento-texto); text-transform: uppercase; letter-spacing: 0.04em; }
+.metas-selo.is-off { border-color: var(--borda-forte); color: var(--muted); }
+.metas-aviso { background: color-mix(in srgb, var(--amarelo, #f5c84c) 16%, transparent); color: var(--texto); }
+.metas-falta { color: var(--muted); font-weight: 600; }
+/* escada: trilho com a barra que enche e os 4 degraus (medalhas) por cima; o limiar fica embaixo de cada um */
+.metas-escada { position: relative; flex: 1 1 240px; min-width: 220px; height: 44px; margin: 0 14px; }
+.metas-trilho { position: absolute; left: 0; right: 0; top: 12px; height: 9px; border-radius: 999px; background: var(--trilho); overflow: hidden; }
+.metas-fill { position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); border-radius: 999px; background: linear-gradient(90deg, var(--bronze), var(--prata) 45%, var(--acento)); box-shadow: 0 0 14px color-mix(in srgb, var(--acento) 60%, transparent); transition: width 1s cubic-bezier(0.2, 0.9, 0.2, 1); }
+.metas-fill::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent); transform: translateX(-100%); animation: metas-brilho 2.8s ease-in-out infinite; }
+@keyframes metas-brilho { 60%, 100% { transform: translateX(100%); } }
+.metas-degrau { position: absolute; top: 16px; left: var(--pos, 50%); transform: translate(-50%, -50%); width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 1rem; line-height: 1; background: var(--panel-2, var(--panel)); border: 2px solid var(--borda-forte); color: var(--muted); filter: grayscale(0.6); opacity: 0.7; transition: filter 0.4s, opacity 0.4s, box-shadow 0.4s; }
+.metas-degrau.is-bronze { --cor: var(--bronze); } .metas-degrau.is-prata { --cor: var(--prata); } .metas-degrau.is-ouro { --cor: var(--ouro); } .metas-degrau.is-diamante { --cor: var(--diamante); }
+.metas-degrau small { position: absolute; top: 29px; font-size: 0.66rem; font-weight: 700; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.metas-degrau.is-ok { border-color: var(--cor); filter: none; opacity: 1; box-shadow: 0 0 12px color-mix(in srgb, var(--cor) 75%, transparent); }
+.metas-degrau.is-ok small { color: var(--cor); }
+.metas-degrau.is-prox { border-color: var(--cor); filter: none; opacity: 1; animation: metas-pulsa 1.6s ease-in-out infinite; }
+.metas-degrau.is-prox small { color: var(--texto); }
+@keyframes metas-pulsa { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--cor) 22%, transparent); transform: translate(-50%, -50%) scale(1.08); } }
+.metas-degrau.is-subiu { animation: metas-subiu 1.2s ease-out; }
+@keyframes metas-subiu { 0% { transform: translate(-50%, -50%) scale(0.6); } 40% { transform: translate(-50%, -50%) scale(1.45); box-shadow: 0 0 0 10px color-mix(in srgb, var(--cor) 30%, transparent), 0 0 26px var(--cor); } 100% { transform: translate(-50%, -50%) scale(1); } }
+/* "+XP · motivo" sobe acima da pilula de XP, um por vez */
+.metas-ganhos { position: absolute; left: 12px; top: 0; height: 0; pointer-events: none; z-index: 3; }
+.metas-ganhos .gamer-ganho { position: absolute; left: 0; right: auto; top: -16px; white-space: nowrap; font-size: 0.78rem; padding: 3px 10px; box-shadow: 0 6px 18px color-mix(in srgb, var(--acento) 45%, transparent); animation: metas-sobe 1.9s ease-out forwards; }
+.metas-ganhos .gamer-ganho.is-negativo { background: var(--vermelho, #ef4444); color: #fff; box-shadow: none; }
+@keyframes metas-sobe { 0% { opacity: 0; transform: translateY(10px) scale(0.8); } 15% { opacity: 1; transform: translateY(0) scale(1.1); } 70% { opacity: 1; transform: translateY(-20px) scale(1); } 100% { opacity: 0; transform: translateY(-34px) scale(1); } }
+:root[data-tema=neon] .metas-faixa { --trilho: rgba(69, 42, 114, 0.8); border-color: rgba(255, 62, 165, 0.3); background: linear-gradient(90deg, rgba(255, 62, 165, 0.12), rgba(34, 211, 238, 0.05) 50%, transparent 80%); }
+:root[data-tema=neon] .metas-xp { background: rgba(34, 211, 238, 0.14); color: #67e8f9; box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.35), 0 0 16px rgba(34, 211, 238, 0.25); }
+:root[data-tema=neon] .metas-fill { background: linear-gradient(90deg, #ff9a3d, #ff3ea5 55%, #22d3ee); box-shadow: 0 0 16px rgba(255, 62, 165, 0.6); }
+@media (max-width: 700px) { .metas-faixa { flex-basis: 100%; } .metas-escada { margin: 0 14px 0 12px; } .metas-falta { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .metas-degrau.is-prox, .metas-degrau.is-subiu, .metas-xp.is-pulo, .metas-fill::after { animation: none; }
+  .metas-fill, .metas-degrau { transition: none; }
+  .metas-ganhos { display: none; }
+}
 
 /* =====================================================================
    TEMA NEON (pedido do dono, 26/11/2026): escuro inspirado no clima do GTA VI — noite de Miami, rosa-neon,
@@ -1112,7 +1164,6 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 :root[data-tema=neon] .rotina-cliente.is-concluido { background: rgba(46, 230, 166, 0.10); }
 :root[data-tema=neon] #rotina .pagina-topo .rotina-controles { background: linear-gradient(90deg, rgba(255, 62, 165, 0.16), rgba(255, 138, 61, 0.06) 45%, transparent 75%), var(--panel); }
 :root[data-tema=neon] .gamer-anel .anel-valor { stroke: #ff3ea5; filter: drop-shadow(0 0 4px rgba(255, 62, 165, 0.85)); }
-:root[data-tema=neon] .gamer-xp { background: rgba(34, 211, 238, 0.14); color: #67e8f9; }
 :root[data-tema=neon] h1 { text-shadow: 0 0 18px rgba(255, 62, 165, 0.25); }
 
 /* ===== Aba Agentes (27/11/2026): lista de pedidos, formulario e detalhe ===== */

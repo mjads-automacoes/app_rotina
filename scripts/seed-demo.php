@@ -20,4 +20,13 @@ $ana = $n->auth->buscar($n->auth->criar('Ana Souza', 'ana', '1', 'gestor'));
 
 Demo::carregar($n, $admin, $ana);
 
+// Metas dos gestores (14/12/2026): ligadas no exemplo, com o admin participando, a carteira de hoje e alguns pontos
+// para a faixa do topo da Rotina mostrar XP, degrau aceso e o proximo pulsando
+$agora = new DateTimeImmutable();
+$n->metas->salvarRegras($admin, ['ligado' => true, 'admins_participantes' => [(int) $admin['id']]], $agora);
+$n->metas->sincronizar($agora);
+foreach ([[$admin, 600, 'Pedidos de criativo da semana'], [$admin, 500, 'Decisões na Análise do dia'], [$ana, 100, 'Pedidos de criativo da semana'], [$ana, 50, 'Decisões na Análise do dia']] as [$quem, $xp, $motivo]) {
+    $n->metas->ajustar($admin, (int) $quem['id'], $xp, $motivo, $agora);
+}
+
 echo "Pronto: login admin (administrador) e login ana (gestora), senha 1\n";

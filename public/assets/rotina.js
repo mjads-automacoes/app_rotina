@@ -135,7 +135,7 @@
       tarefa.status_nome = STATUS[anterior];
       toast(e.message, true);
       renderizar();
-    } finally { state.pendentes--; carregar(true); } // busca de novo: traz o tempo de execucao atualizado
+    } finally { state.pendentes--; carregar(true); carregarMetas(); } // busca de novo: traz o tempo de execucao atualizado (e os pontos das Metas)
   }
 
   // ---------- desenho ----------
@@ -144,25 +144,154 @@
     const feitas = TURNOS_CHECK.reduce((s, [t]) => s + clientesDo(t, d).filter((c) => c.status_tipo === "fechado").length + checklistDo(t, d).filter((c) => c.status_tipo === "fechado").length, 0);
     const total = TURNOS_CHECK.reduce((s, [t]) => s + clientesDo(t, d).length + checklistDo(t, d).length, 0);
     const nome = { segunda: "Segunda-feira", terca: "Terça-feira", quarta: "Quarta-feira", quinta: "Quinta-feira", sexta: "Sexta-feira" }[d.dia] || "Hoje";
-    // visual Premium (gamificado): anel de progresso, XP do dia e frase de incentivo; cliente vale 50 XP, item do checklist 10
-    const xpDe = (lista, valor) => lista.filter((x) => x.status_tipo === "fechado").length * valor;
-    const xp = TURNOS_CHECK.reduce((s, [t]) => s + xpDe(clientesDo(t, d), 50) + xpDe(checklistDo(t, d), 10), 0);
+    // visual Premium (gamificado): anel de progresso e frase de incentivo; o XP do dia saiu (14/12/2026) e deu lugar a faixa das Metas
     const pct = total ? Math.round((feitas / total) * 100) : 0;
     const frase = !total ? "" : pct >= 100 ? "Dia completo 🏆" : pct >= 75 ? "Quase lá 💪" : pct >= 40 ? "Em ritmo 🔥" : pct > 0 ? "Aquecendo ⚡" : "Bora começar 🚀";
     const anel = el("span", { class: "gamer gamer-anel", title: pct + "% do dia", "aria-label": pct + "% do dia" });
     anel.innerHTML = '<svg viewBox="0 0 36 36" aria-hidden="true"><circle class="anel-fundo" cx="18" cy="18" r="15.5"/><circle class="anel-valor" cx="18" cy="18" r="15.5" stroke-dasharray="' + (pct * 0.974).toFixed(1) + ' 100"/></svg>';
     anel.append(el("b", { text: pct + "%" }));
-    const ganhou = state.xpAnterior != null && xp > state.xpAnterior ? xp - state.xpAnterior : 0;
-    state.xpAnterior = xp;
-    ui.dias.replaceChildren(...[
+    const completou = state.pctAnterior != null && state.pctAnterior < 100 && pct >= 100;
+    state.pctAnterior = pct;
+    const itens = [
       total ? anel : null,
       el("strong", { text: nome }), el("span", { class: "muted", text: state.data.slice(8, 10) + "/" + state.data.slice(5, 7) }),
       total ? el("span", { class: "rotina-data-sep", text: "|", "aria-hidden": "true" }) : null, total ? el("small", { text: feitas + " de " + total + " concluídos" }) : null,
-      total ? el("span", { class: "gamer gamer-xp", title: "Pontos do dia" }, [el("b", { text: "⚡ " + xp }), el("span", { text: " XP" })]) : null,
       frase ? el("span", { class: "gamer gamer-frase", text: frase }) : null,
-      ganhou ? el("span", { class: "gamer gamer-ganho", "aria-hidden": "true", text: "+" + ganhou + " XP" }) : null,
+    ].filter(Boolean);
+    // a faixa das Metas fica no fim e nao e recriada aqui (senao a barra e o "+XP" recomecariam a animacao a cada redesenho)
+    const faixa = metas.faixa && metas.faixa.parentNode === ui.dias ? metas.faixa : null;
+    [...ui.dias.childNodes].forEach((c) => { if (c !== faixa) c.remove(); });
+    itens.forEach((x) => ui.dias.insertBefore(x, faixa));
+    if (metas.faixa && !faixa) ui.dias.append(metas.faixa);
+    if (completou) toast("🏆 Dia completo! Mandou bem.");
+  }
+
+  // ---------- Metas dos gestores (14/12/2026): faixa no topo com o XP do mes, o obrigatorio da semana e a escada de degraus ----------
+  // Le /api/metas/resumo junto da Rotina, a cada 60 s e depois de cada conclusao. O ultimo ponto visto fica no navegador
+  // (metas:visto:<gestor>): na primeira vez so grava; depois, cada ponto novo sobe como "+XP · motivo", um por vez.
+  const MEDALHAS = { bronze: "🥉", prata: "🥈", ouro: "🥇", diamante: "💎" };
+  const POS_FIXA = [20, 45, 72, 96]; // sem carteira (limiares zerados), os degraus ficam espalhados
+  const calmo = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const metas = { faixa: null, partes: null, dados: null, gestor: null, fila: [], tocando: false, pedido: 0, conta: 0 };
+  const numero = (x) => Math.round(x).toLocaleString("pt-BR");
+  const gestorAtual = () => String((ui.gestor ? ui.gestor.value : raiz.dataset.eu) || "");
+  const lerVisto = (chave) => { try { return localStorage.getItem(chave); } catch (e) { return null; } };
+  const gravarVisto = (chave, v) => { try { localStorage.setItem(chave, String(v)); } catch (e) { /* navegador sem localStorage: so nao anima */ } };
+
+  async function carregarMetas() {
+    const g = gestorAtual();
+    if (!g) return;
+    const chave = "metas:visto:" + g;
+    const visto = lerVisto(chave);
+    const pedido = ++metas.pedido;
+    let r;
+    try {
+      r = await chamar("GET", "/api/metas/resumo?gestor=" + encodeURIComponent(g) + (visto ? "&desde=" + encodeURIComponent(visto) : ""), undefined, { silencioso: true });
+    } catch (e) { return; }
+    if (pedido !== metas.pedido || g !== gestorAtual()) return; // chegou uma resposta mais nova (ou o admin trocou de gestor)
+    // gestor com as metas desligadas recebe so { ligado: false }: sem faixa
+    if (!r || !Array.isArray(r.degraus)) {
+      metas.dados = null;
+      if (metas.faixa) { metas.faixa.remove(); metas.faixa = null; metas.partes = null; }
+      return;
+    }
+    const trocou = metas.gestor !== g;
+    if (trocou) { metas.fila = []; metas.gestor = g; }
+    const anterior = trocou ? null : metas.dados;
+    metas.dados = r;
+    gravarVisto(chave, r.ultimo_evento_id || 0);
+    desenharFaixa(anterior);
+    if (visto !== null && !calmo()) {
+      metas.fila.push(...(r.novos || []).filter((x) => x.xp !== 0));
+      tocarFila();
+    }
+  }
+
+  function montarFaixa() {
+    const fill = el("span", { class: "metas-fill" });
+    const escada = el("div", { class: "metas-escada" }, [el("span", { class: "metas-trilho", "aria-hidden": "true" }, [fill])]);
+    const linha = el("div", { class: "metas-linha" });
+    const ganhos = el("div", { class: "metas-ganhos", "aria-live": "polite" });
+    metas.partes = { fill, escada, linha, ganhos, nos: [] };
+    return el("div", { id: "metasFaixa", class: "metas-faixa", role: "group", "aria-label": "Metas do mês" }, [linha, escada, ganhos]);
+  }
+
+  function desenharFaixa(anterior) {
+    const r = metas.dados;
+    if (!metas.faixa) metas.faixa = montarFaixa();
+    if (metas.faixa.parentNode !== ui.dias) ui.dias.append(metas.faixa);
+    const p = metas.partes;
+    metas.faixa.classList.toggle("is-desligada", !r.ligado);
+
+    // linha: XP do mes, obrigatorio da semana, selos e avisos
+    const base = Math.round(Number(r.base_semana) || 0);
+    const xpNum = el("b", { text: numero(anterior ? anterior.xp : r.xp) });
+    p.linha.replaceChildren(...[
+      el("span", { class: "metas-xp", title: "XP somado no mês" }, [el("span", { text: "⚡ ", "aria-hidden": "true" }), xpNum, el("span", { text: " XP no mês" })]),
+      el("span", { class: "metas-base" + (base >= r.base_minima ? " is-ok" : ""), title: "Mínimo para valer o degrau: " + r.base_minima + "%" },
+        [el("span", { text: "Obrigatório da semana: " }), el("b", { text: base + "%" }), base >= r.base_minima ? el("span", { text: " ✅" }) : null].filter(Boolean)),
+      r.teste ? el("span", { class: "metas-selo", text: "Temporada de teste" }) : null,
+      !r.ligado ? el("span", { class: "metas-selo is-off", text: "Desligada para os gestores" }) : null,
+      r.sem_carteira ? el("span", { class: "metas-aviso", text: "Sem clientes na carteira este mês" }) : null,
+      r.aguardando_base ? el("span", { class: "metas-aviso", text: "Aguardando a base (mín. " + r.base_minima + "%)" }) : null,
     ].filter(Boolean));
-    if (ganhou && pct >= 100) toast("🏆 Dia completo! Mandou bem.");
+
+    // escada: posicao de cada degrau proporcional ao limiar; a barra enche ate o XP do mes
+    const max = Math.max(0, ...r.degraus.map((x) => x.xp));
+    const pos = r.degraus.map((x, i) => (max > 0 ? Math.max(8, (x.xp / max) * 96) : POS_FIXA[i] || 96));
+    const cheio = max > 0 ? Math.min(100, (r.xp / max) * 96) : 0;
+    p.fill.style.setProperty("--p", Math.max(0, cheio).toFixed(1) + "%");
+    while (p.nos.length < r.degraus.length) {
+      const no = el("span", { class: "metas-degrau" }, [el("span", { class: "metas-medalha", "aria-hidden": "true" }), el("span", { class: "sr-only" }), el("small")]);
+      p.escada.append(no);
+      p.nos.push(no);
+    }
+    r.degraus.forEach((x, i) => {
+      const no = p.nos[i];
+      const prox = !!(r.proximo && r.proximo.id === x.id);
+      const antes = anterior && anterior.degraus[i];
+      no.className = "metas-degrau is-" + x.id + (x.atingido ? " is-ok" : "") + (prox ? " is-prox" : "");
+      if (antes && !antes.atingido && x.atingido) {
+        no.classList.add("is-subiu");
+        toast(MEDALHAS[x.id] + " Você chegou no " + x.nome + "!");
+      }
+      no.style.setProperty("--pos", pos[i].toFixed(1) + "%");
+      no.title = x.nome + " · " + numero(x.xp) + " XP" + (x.atingido ? " (atingido)" : prox ? " · faltam " + numero(r.proximo.falta) + " XP" : "");
+      no.children[0].textContent = MEDALHAS[x.id] || "🏅";
+      no.children[1].textContent = x.nome + (x.atingido ? " atingido" : "");
+      // embaixo de cada degrau, o limiar; no proximo, tambem quanto falta
+      no.children[2].replaceChildren(numero(x.xp), ...(prox && !r.sem_carteira ? [el("span", { class: "metas-falta", text: " · faltam " + numero(r.proximo.falta) })] : []));
+    });
+    p.nos.slice(r.degraus.length).forEach((no) => no.remove());
+    p.nos.length = r.degraus.length;
+
+    if (anterior && anterior.xp !== r.xp) contarXp(xpNum, anterior.xp, r.xp);
+  }
+
+  // o numero do XP corre do valor velho ao novo (sem animacao para quem pediu menos movimento)
+  function contarXp(alvo, de, ate) {
+    const minha = ++metas.conta;
+    const pilula = alvo.closest(".metas-xp");
+    if (calmo()) { alvo.textContent = numero(ate); return; }
+    pilula.classList.remove("is-pulo"); void pilula.offsetWidth; pilula.classList.add("is-pulo");
+    const t0 = performance.now();
+    const passo = (t) => {
+      if (minha !== metas.conta || !alvo.isConnected) return;
+      const k = Math.min(1, Math.max(0, (t - t0) / 900));
+      alvo.textContent = numero(de + (ate - de) * (1 - Math.pow(1 - k, 3)));
+      if (k < 1) requestAnimationFrame(passo);
+    };
+    requestAnimationFrame(passo);
+  }
+
+  // cada ponto novo sobe acima da pilula de XP, um por vez
+  function tocarFila() {
+    if (metas.tocando || !metas.fila.length || !metas.partes) return;
+    const x = metas.fila.shift();
+    metas.tocando = true;
+    const ganho = el("span", { class: "gamer gamer-ganho" + (x.xp < 0 ? " is-negativo" : ""), text: (x.xp > 0 ? "+" : "") + numero(x.xp) + " XP · " + x.motivo });
+    metas.partes.ganhos.append(ganho);
+    setTimeout(() => { ganho.remove(); metas.tocando = false; tocarFila(); }, 1900);
   }
 
   function checklist() {
@@ -346,6 +475,7 @@
       state.pendentes--;
       guardada.velha = true;
       carregar(true);
+      carregarMetas();
     }
   }
 
@@ -644,9 +774,10 @@
     if (event.target.id === "rotinaCabNome") state.cabTexto = event.target.value;
   });
   raiz.addEventListener("change", (event) => { if (event.target.id === "rotinaAddTurno") state.addTurno = event.target.value; });
-  if (ui.gestor) ui.gestor.addEventListener("change", () => { state.dados = null; state.foco = null; carregar(false); });
+  if (ui.gestor) ui.gestor.addEventListener("change", () => { state.dados = null; state.foco = null; carregar(false); carregarMetas(); });
 
   carregar(false);
+  carregarMetas();
   // "tudo em tempo real" (pedido do dono, 24/11/2026): busca as mudancas a cada 15 segundos e na hora em que a ficha
   // aberta em janela salva algo; ao voltar para a aba, atualiza tambem
   // ---------- arrastar clientes pelos 6 pontinhos: muda a ordem e o periodo (Manha, Tarde, Fechamento) ----------
@@ -706,7 +837,9 @@
 
   setInterval(() => { if (!document.hidden) carregar(true); }, 15000);
   // o Quadro (tarefas.js) avisa quando marca um item: a gamificacao do topo atualiza na hora
-  document.addEventListener("rotina-atualizar", () => carregar(true));
+  document.addEventListener("rotina-atualizar", () => { carregar(true); carregarMetas(); });
+  // Metas: o resumo volta a cada 60 s (pontos que chegam pelo tick, como pedidos de criativo e decisoes da Analise)
+  setInterval(() => { if (!document.hidden) carregarMetas(); }, 60000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) carregar(true); });
   window.Rotina.recarregarRotina = () => carregar(true);
 })();

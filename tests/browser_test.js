@@ -10,7 +10,9 @@ const RAIZ = path.resolve(__dirname, '..');
 const EDGE = process.env.EDGE_PATH || (process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : 'chromium');
 // Fora do Windows (nuvem, conteiner como root) o Chromium so abre sem a sandbox.
 const EXTRA_NAV = process.platform === 'win32' ? [] : ['--no-sandbox'];
-const PORTA = 8231;
+// PORTA_TESTE e PORTA_CDP trocam as portas (um Edge esquecido de outra rodada pode prender a 9362)
+const PORTA = Number(process.env.PORTA_TESTE || 8231);
+const CDP = Number(process.env.PORTA_CDP || 9362);
 const BASE = `http://127.0.0.1:${PORTA}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const EXT = ['-d', 'extension=pdo_sqlite', '-d', 'extension=sqlite3'];
@@ -106,12 +108,12 @@ echo json_encode(['gestor' => $g, 'pronto' => $pronto, 'semDia' => $semDia, 'ina
   const SEMANA = JSON.parse(seedSm.stdout.trim().split('\n').pop() || 'null');
   assert.ok(SEMANA && SEMANA.inativo > 0, 'minha semana semeada: ' + seedSm.stdout + seedSm.stderr);
   const php = spawn('php', [...EXT, '-S', `127.0.0.1:${PORTA}`, '-t', path.join(RAIZ, 'public'), path.join(RAIZ, 'public', 'router.php')], { env, stdio: 'ignore' });
-  const edge = spawn(EDGE, [...EXTRA_NAV, '--headless=new', '--remote-debugging-port=9362', '--window-size=1440,900', '--user-data-dir=' + path.join(dados, 'edge'), 'about:blank'], { stdio: 'ignore' });
+  const edge = spawn(EDGE, [...EXTRA_NAV, '--headless=new', `--remote-debugging-port=${CDP}`, '--window-size=1440,900', '--user-data-dir=' + path.join(dados, 'edge'), 'about:blank'], { stdio: 'ignore' });
   let ws;
   try {
     for (let i = 0; i < 50; i++) { try { await fetch(BASE + '/login', { redirect: 'manual' }); break; } catch { await sleep(200); } }
     let lista;
-    for (let i = 0; i < 40; i++) { try { lista = await (await fetch('http://127.0.0.1:9362/json')).json(); break; } catch { await sleep(250); } }
+    for (let i = 0; i < 40; i++) { try { lista = await (await fetch(`http://127.0.0.1:${CDP}/json`)).json(); break; } catch { await sleep(250); } }
     ws = new WebSocket(lista.find((t) => t.type === 'page').webSocketDebuggerUrl);
     await new Promise((r) => (ws.onopen = r));
     let id = 0; const pend = new Map(); const erros = [];
@@ -184,12 +186,14 @@ echo json_encode(['gestor' => $g, 'pronto' => $pronto, 'semDia' => $semDia, 'ina
     assert.equal(await ev("(() => { const i = document.querySelector('#rotinaChecklist .rotina-item'); return [...i.children].map(c => c.className).join('|'); })()"), 'rotina-item-texto|rotina-mais-wrap|rotina-concluir', 'checklist: tres pontinhos antes do concluir');
     assert.ok((await texto('#rotinaDias small')).endsWith('concluídos'), 'barra do dia: N de M concluidos');
     // visual Premium (gamificado) nos dois temas, sem o seletor antigo
-    assert.equal(await ev("document.documentElement.dataset.tema + '|' + getComputedStyle(document.querySelector('#rotinaDias .gamer-xp')).display + '|' + !!document.querySelector('#rotinaDias .gamer-anel') + '|' + !document.querySelector('[data-visual-toggle]')"), 'escuro|block|true|true', 'escuro e o visual Premium');
+    // o XP do dia deu lugar a faixa das Metas (14/12/2026): XP do mes e a escada de degraus
+    assert.ok(await esperar("!!document.querySelector('#rotinaDias #metasFaixa .metas-xp')"), 'faixa das Metas no topo');
+    assert.equal(await ev("document.documentElement.dataset.tema + '|' + getComputedStyle(document.querySelector('#rotinaDias #metasFaixa .metas-xp')).display + '|' + !!document.querySelector('#rotinaDias .gamer-anel') + '|' + !document.querySelector('[data-visual-toggle]')"), 'escuro|block|true|true', 'escuro e o visual Premium');
     // botao de tema roda: escuro -> neon (inspirado no GTA VI) -> claro -> escuro
     await clicar('.menu-acoes [data-theme-toggle]');
     assert.equal(await ev("document.documentElement.dataset.tema + '|' + getComputedStyle(document.body).backgroundImage.includes('gradient') + '|' + getComputedStyle(document.documentElement).getPropertyValue('--acento').trim()"), 'neon|true|#ff3ea5', 'tema Neon');
     await clicar('.menu-acoes [data-theme-toggle]');
-    assert.equal(await ev("document.documentElement.dataset.tema + '|' + getComputedStyle(document.querySelector('#rotinaDias .gamer-xp')).display"), 'claro|block', 'tema claro tambem no visual Premium (com XP)');
+    assert.equal(await ev("document.documentElement.dataset.tema + '|' + getComputedStyle(document.querySelector('#rotinaDias #metasFaixa .metas-xp')).display"), 'claro|block', 'tema claro tambem no visual Premium (com a faixa das Metas)');
     await clicar('.menu-acoes [data-theme-toggle]');
     assert.equal(await ev('document.documentElement.scrollHeight <= innerHeight + 1'), true, 'Rotina cabe na tela, sem barra de rolagem da pagina');
     // cabecalhos: tres pontinhos para editar o nome e mudar a cor
