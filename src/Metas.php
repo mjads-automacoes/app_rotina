@@ -67,6 +67,8 @@ final class Metas
         try {
             $this->passoCarteira($agora);
             $this->passoChurn($agora);
+            $this->passoPedidos($agora);
+            $this->passoDecisoes($agora);
             $this->passoFotoSituacao();
             $this->pdo->commit();
         } catch (Throwable $e) {
@@ -125,6 +127,200 @@ final class Metas
             'gestor_id' => $l['gestor_id'] === null ? null : (int) $l['gestor_id'], 'gestor_nome' => $l['gestor_nome'],
             'desde' => $l['desde'], 'mes' => $l['mes'],
         ], $linhas);
+    }
+
+    /** So admin. XP manual (positivo ou negativo) para um gestor, sempre com motivo. */
+    public function ajustar(array $actor, int $gestorId, int $xp, string $motivo, DateTimeImmutable $agora): void
+    {
+        if (($actor['papel'] ?? '') !== 'admin') {
+            throw new AcessoNegado('Só o admin ajusta o XP.');
+        }
+        $motivo = trim($motivo);
+        if ($motivo === '') {
+            throw new InvalidArgumentException('Escreva o motivo do ajuste.');
+        }
+        if (!in_array($gestorId, array_column($this->participantes(), 'id'), true)) {
+            throw new InvalidArgumentException('Esse gestor não participa das metas.');
+        }
+        $this->evento($gestorId, null, 'ajuste', 'ajuste:' . bin2hex(random_bytes(6)), $xp, $motivo, $agora, (int) $actor['id']);
+    }
+
+    /** Admin: pedidos de criativo recentes sem gestor ou sem cliente (nao pontuam ate vincular). */
+    public function pedidosSemVinculo(array $actor, DateTimeImmutable $agora): array
+    {
+        if (($actor['papel'] ?? '') !== 'admin') {
+            throw new AcessoNegado('Só o admin vê os pedidos sem vínculo.');
+        }
+        $desde = $agora->modify('first day of last month')->modify('-1 day')->format('Y-m-d');
+        $st = $this->pdo->prepare("SELECT id, cliente_nome, criado_em, tipo, campos FROM pedidos
+            WHERE agente = 'criativos' AND status <> 'cancelado' AND (solicitante_id IS NULL OR cliente_id IS NULL) AND criado_em >= ? ORDER BY criado_em, id");
+        $st->execute([$desde]);
+        $out = [];
+        foreach ($st->fetchAll() as $p) {
+            if (!in_array(substr(self::diaSp((string) $p['criado_em']), 0, 7), [$agora->format('Y-m'), $agora->modify('first day of last month')->format('Y-m')], true)) {
+                continue;
+            }
+            $campos = json_decode((string) $p['campos'], true);
+            $resumo = '';
+            foreach (is_array($campos) ? $campos : [] as $v) {
+                if (is_string($v) && trim($v) !== '') {
+                    $resumo = mb_substr(trim($v), 0, 120);
+                    break;
+                }
+            }
+            $out[] = ['id' => (int) $p['id'], 'codigo' => Pedidos::codigo((int) $p['id']), 'cliente_nome' => $p['cliente_nome'],
+                'criado_em' => $p['criado_em'], 'tipo' => $p['tipo'], 'campos_resumo' => $resumo];
+        }
+
+        return $out;
+    }
+
+    /** So admin. Liga um pedido a um gestor e a um cliente, para ele passar a pontuar. */
+    public function vincularPedido(array $actor, int $pedidoId, int $gestorId, int $clienteId): void
+    {
+        if (($actor['papel'] ?? '') !== 'admin') {
+            throw new AcessoNegado('Só o admin vincula pedidos.');
+        }
+        $st = $this->pdo->prepare("SELECT id FROM pedidos WHERE id = ? AND agente = 'criativos'");
+        $st->execute([$pedidoId]);
+        if (!$st->fetch()) {
+            throw new InvalidArgumentException('Pedido de criativo não encontrado.');
+        }
+        $st = $this->pdo->prepare('SELECT nome FROM clientes WHERE id = ?');
+        $st->execute([$clienteId]);
+        $cliente = $st->fetch();
+        if (!$cliente) {
+            throw new InvalidArgumentException('Cliente não encontrado.');
+        }
+        if (!in_array($gestorId, array_column($this->participantes(), 'id'), true)) {
+            throw new InvalidArgumentException('Esse gestor não participa das metas.');
+        }
+        $this->pdo->prepare('UPDATE pedidos SET solicitante_id = ?, cliente_id = ?, cliente_nome = ? WHERE id = ?')
+            ->execute([$gestorId, $clienteId, $cliente['nome'], $pedidoId]);
+    }
+
+    private static function diaSp(string $quando): string
+    {
+        try {
+            return (new DateTimeImmutable($quando))->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('Y-m-d');
+        } catch (Throwable) {
+            return substr($quando, 0, 10);
+        }
+    }
+
+    private function mesFechado(string $mes): bool
+    {
+        $st = $this->pdo->prepare('SELECT COUNT(*) FROM metas_meses WHERE mes = ?');
+        $st->execute([$mes]);
+
+        return (int) $st->fetchColumn() > 0;
+    }
+
+    private function contarPositivos(int $gestorId, string $tipo, string $de, string $ate, ?int $clienteId = null): int
+    {
+        $st = $this->pdo->prepare('SELECT COUNT(*) FROM metas_eventos WHERE gestor_id = ? AND tipo = ? AND xp > 0 AND dia BETWEEN ? AND ?' . ($clienteId !== null ? ' AND cliente_id = ?' : ''));
+        $st->execute($clienteId !== null ? [$gestorId, $tipo, $de, $ate, $clienteId] : [$gestorId, $tipo, $de, $ate]);
+
+        return (int) $st->fetchColumn();
+    }
+
+    private function existeEvento(string $tipo, string $ref): bool
+    {
+        $st = $this->pdo->prepare('SELECT COUNT(*) FROM metas_eventos WHERE tipo = ? AND ref = ?');
+        $st->execute([$tipo, $ref]);
+
+        return (int) $st->fetchColumn() > 0;
+    }
+
+    private function passoPedidos(DateTimeImmutable $agora): void
+    {
+        $ids = array_column($this->participantes(), 'id');
+        if ($ids === []) {
+            return;
+        }
+        $regras = $this->regras();
+        $meses = [$agora->format('Y-m'), $agora->modify('first day of last month')->format('Y-m')];
+        $desde = $agora->modify('first day of last month')->modify('-1 day')->format('Y-m-d');
+        $st = $this->pdo->prepare("SELECT id, cliente_id, cliente_nome, solicitante_id, status, criado_em FROM pedidos
+            WHERE agente = 'criativos' AND solicitante_id IS NOT NULL AND cliente_id IS NOT NULL AND criado_em >= ?");
+        $st->execute([$desde]);
+        $pedidos = [];
+        foreach ($st->fetchAll() as $p) {
+            $p['dia'] = self::diaSp((string) $p['criado_em']);
+            if (in_array((int) $p['solicitante_id'], $ids, true) && in_array(substr($p['dia'], 0, 7), $meses, true)) {
+                $pedidos[] = $p;
+            }
+        }
+        usort($pedidos, fn(array $a, array $b): int => [$a['dia'], (int) $a['id']] <=> [$b['dia'], (int) $b['id']]);
+
+        foreach ($pedidos as $p) {
+            $gestor = (int) $p['solicitante_id'];
+            $ref = 'pedido:' . $p['id'];
+            if ($p['status'] === 'cancelado') {
+                $st = $this->pdo->prepare("SELECT xp FROM metas_eventos WHERE tipo = 'pedido_criativo' AND ref = ?");
+                $st->execute([$ref]);
+                $xp = (int) $st->fetchColumn();
+                if ($xp > 0) {
+                    $this->evento($gestor, (int) $p['cliente_id'], 'pedido_cancelado', $ref, -$xp, 'Pedido cancelado · ' . $p['cliente_nome'], $agora, null);
+                }
+                continue;
+            }
+            if ($this->existeEvento('pedido_criativo', $ref)) {
+                continue;
+            }
+            $dia = $p['dia'];
+            if ($this->mesFechado(substr($dia, 0, 7))) {
+                $dia = $agora->format('Y-m-01');
+            }
+            $dt = new DateTimeImmutable($dia);
+            $seg = $dt->modify('monday this week')->format('Y-m-d');
+            $dom = $dt->modify('sunday this week')->format('Y-m-d');
+            $teto = (int) $regras['tetos']['pedido_criativo_semana'];
+            if ($this->contarPositivos($gestor, 'pedido_criativo', $seg, $dom) >= $teto) {
+                $this->evento($gestor, (int) $p['cliente_id'], 'pedido_criativo', $ref, 0, 'Pedido de criativo · ' . $p['cliente_nome'] . ' · teto da semana (' . $teto . ')', $agora, null, $dia);
+            } else {
+                $this->evento($gestor, (int) $p['cliente_id'], 'pedido_criativo', $ref, (int) $regras['xp']['pedido_criativo'], 'Pedido de criativo · ' . $p['cliente_nome'], $agora, null, $dia);
+            }
+        }
+    }
+
+    private function passoDecisoes(DateTimeImmutable $agora): void
+    {
+        $ids = array_column($this->participantes(), 'id');
+        if ($ids === []) {
+            return;
+        }
+        $regras = $this->regras();
+        $meses = [$agora->format('Y-m'), $agora->modify('first day of last month')->format('Y-m')];
+        $desde = $agora->modify('first day of last month')->modify('-1 day')->format('Y-m-d');
+        $st = $this->pdo->prepare("SELECT s.id, s.decidido_por, s.decidido_em, a.cliente_id, c.nome AS cliente_nome
+            FROM analise_sugestoes s JOIN analises a ON a.id = s.analise_id JOIN clientes c ON c.id = a.cliente_id
+            WHERE s.estado IN ('aprovada','pedida','feita') AND s.decidido_por IS NOT NULL AND s.decidido_em >= ?");
+        $st->execute([$desde]);
+        $linhas = [];
+        foreach ($st->fetchAll() as $s) {
+            $s['dia'] = self::diaSp((string) $s['decidido_em']);
+            if (in_array((int) $s['decidido_por'], $ids, true) && in_array(substr($s['dia'], 0, 7), $meses, true)) {
+                $linhas[] = $s;
+            }
+        }
+        usort($linhas, fn(array $a, array $b): int => [$a['decidido_em'], (int) $a['id']] <=> [$b['decidido_em'], (int) $b['id']]);
+
+        foreach ($linhas as $s) {
+            $ref = 'sugestao:' . $s['id'];
+            if ($this->existeEvento('decisao_analise', $ref)) {
+                continue;
+            }
+            $gestor = (int) $s['decidido_por'];
+            $cliente = (int) $s['cliente_id'];
+            $teto = (int) $regras['tetos']['decisao_analise_cliente_dia'];
+            $motivo = 'Decisão na Análise do dia · ' . $s['cliente_nome'];
+            if ($this->contarPositivos($gestor, 'decisao_analise', $s['dia'], $s['dia'], $cliente) >= $teto) {
+                $this->evento($gestor, $cliente, 'decisao_analise', $ref, 0, $motivo . ' · teto do dia (' . $teto . ')', $agora, null, $s['dia']);
+            } else {
+                $this->evento($gestor, $cliente, 'decisao_analise', $ref, (int) $regras['xp']['decisao_analise'], $motivo, $agora, null, $s['dia']);
+            }
+        }
     }
 
     private function idsComRotina(): array
@@ -194,10 +390,10 @@ final class Metas
             ON CONFLICT (cliente_id) DO UPDATE SET status = excluded.status, gestor_id = excluded.gestor_id');
     }
 
-    private function evento(int $gestorId, ?int $clienteId, string $tipo, string $ref, int $xp, string $motivo, DateTimeImmutable $agora, ?int $autorId): void
+    private function evento(int $gestorId, ?int $clienteId, string $tipo, string $ref, int $xp, string $motivo, DateTimeImmutable $agora, ?int $autorId, ?string $dia = null): void
     {
         $this->pdo->prepare('INSERT OR IGNORE INTO metas_eventos (gestor_id, cliente_id, tipo, ref, xp, motivo, dia, autor_id, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$gestorId, $clienteId, $tipo, $ref, $xp, $motivo, $agora->format('Y-m-d'), $autorId, $agora->format('Y-m-d H:i:s')]);
+            ->execute([$gestorId, $clienteId, $tipo, $ref, $xp, $motivo, $dia ?? $agora->format('Y-m-d'), $autorId, $agora->format('Y-m-d H:i:s')]);
     }
 
     private static function mesclar(array $base, array $novas): array
