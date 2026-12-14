@@ -70,6 +70,7 @@ final class Metas
             $this->passoPedidos($agora);
             $this->passoDecisoes($agora);
             $this->passoSemana100($agora);
+            $this->passoFechamento($agora);
             $this->passoFotoSituacao();
             $this->pdo->commit();
         } catch (Throwable $e) {
@@ -299,12 +300,11 @@ final class Metas
 
     private function passoSemana100(DateTimeImmutable $agora): void
     {
-        $hoje = $agora->format('Y-m-d');
-        $inicio = new DateTimeImmutable($agora->modify('first day of last month')->format('Y-m-d'));
-        $segunda = $inicio->format('N') === '1' ? $inicio : $inicio->modify('next monday');
+        // Roda todo minuto: so as 2 ultimas semanas fechadas (a que acabou no domingo e a anterior).
+        $ultima = (new DateTimeImmutable($agora->format('Y-m-d')))->modify('monday this week')->modify('-7 days');
         $xp = (int) $this->regras()['xp']['semana_100'];
         foreach (array_column($this->participantes(), 'id') as $gestor) {
-            for ($seg = $segunda; $seg->modify('+6 days')->format('Y-m-d') < $hoje; $seg = $seg->modify('+7 days')) {
+            foreach ([$ultima->modify('-7 days'), $ultima] as $seg) {
                 $s = $seg->format('Y-m-d');
                 $dom = $seg->modify('+6 days')->format('Y-m-d');
                 $ref = 'semana:' . $gestor . ':' . $s;
@@ -317,6 +317,209 @@ final class Metas
                 }
             }
         }
+    }
+
+    private const NOMES_DEGRAUS = ['bronze' => 'Bronze', 'prata' => 'Prata', 'ouro' => 'Ouro', 'diamante' => 'Diamante'];
+
+    /** Numeros do mes de um gestor: XP, carteira media, base do mes, degrau (com a trava da base). */
+    private function situacaoMes(int $gestorId, string $mes, DateTimeImmutable $agora, array $regras): array
+    {
+        $de = $mes . '-01';
+        $fim = (new DateTimeImmutable($de))->modify('last day of this month')->format('Y-m-d');
+        $st = $this->pdo->prepare('SELECT COALESCE(SUM(xp), 0) FROM metas_eventos WHERE gestor_id = ? AND dia BETWEEN ? AND ?');
+        $st->execute([$gestorId, $de, $fim]);
+        $xp = (int) $st->fetchColumn();
+        $st = $this->pdo->prepare('SELECT COUNT(*) FROM metas_carteira WHERE gestor_id = ? AND data BETWEEN ? AND ?');
+        $st->execute([$gestorId, $de, $fim]);
+        $linhas = (int) $st->fetchColumn();
+        $st = $this->pdo->prepare('SELECT COUNT(DISTINCT data) FROM metas_carteira WHERE data BETWEEN ? AND ?');
+        $st->execute([$de, $fim]);
+        $dias = (int) $st->fetchColumn();
+        $carteira = $dias === 0 ? 0.0 : round($linhas / $dias, 2);
+        $base = $this->base($gestorId, $de, min($fim, $agora->format('Y-m-d')), $agora);
+        $minima = (int) $regras['base_minima_pct'];
+
+        $degraus = [];
+        $atingidos = 0;
+        foreach (self::NOMES_DEGRAUS as $id => $nome) {
+            $limiar = (int) ceil(round((float) $regras['degraus'][$id] * $carteira, 6));
+            $ok = $carteira > 0 && $xp >= $limiar;
+            $atingidos += $ok ? 1 : 0;
+            $degraus[] = ['id' => $id, 'nome' => $nome, 'xp' => $limiar, 'atingido' => $ok];
+        }
+        $baseOk = $base['pct'] >= $minima;
+        $degrau = $atingidos > 0 && $baseOk ? $degraus[$atingidos - 1]['id'] : '';
+        $proximo = null;
+        if ($carteira > 0 && $atingidos < 4) {
+            $p = $degraus[$atingidos];
+            $proximo = ['id' => $p['id'], 'nome' => $p['nome'], 'falta' => $p['xp'] - $xp];
+        }
+
+        return ['xp' => $xp, 'carteira' => $carteira, 'sem_carteira' => $carteira <= 0, 'degraus' => $degraus, 'degrau' => $degrau,
+            'proximo' => $proximo, 'aguardando_base' => $atingidos > 0 && !$baseOk, 'base_mes' => (float) $base['pct'], 'fim' => $fim, 'de' => $de];
+    }
+
+    private function teveChurnOperacao(int $gestorId, string $mes): bool
+    {
+        $de = $mes . '-01';
+        $fim = (new DateTimeImmutable($de))->modify('last day of this month')->format('Y-m-d');
+        $st = $this->pdo->prepare("SELECT COUNT(*) FROM metas_churn WHERE estado = 'operacao' AND gestor_id = ? AND mes = ?");
+        $st->execute([$gestorId, $mes]);
+        if ((int) $st->fetchColumn() > 0) {
+            return true;
+        }
+        $st = $this->pdo->prepare("SELECT COUNT(*) FROM metas_eventos e JOIN metas_churn ch ON e.ref = 'churn:' || ch.id
+            WHERE e.tipo = 'churn_operacao' AND ch.estado = 'operacao' AND e.gestor_id = ? AND e.dia BETWEEN ? AND ?");
+        $st->execute([$gestorId, $de, $fim]);
+
+        return (int) $st->fetchColumn() > 0;
+    }
+
+    /** Fecha cada mes anterior ainda aberto: bonus sem churn e foto congelada em metas_meses. */
+    private function passoFechamento(DateTimeImmutable $agora): void
+    {
+        $atual = $agora->format('Y-m');
+        $meses = $this->pdo->query("SELECT DISTINCT substr(data, 1, 7) AS m FROM metas_carteira
+            UNION SELECT DISTINCT substr(dia, 1, 7) FROM metas_eventos ORDER BY 1")->fetchAll(PDO::FETCH_COLUMN);
+        $regras = $this->regras();
+        $inicioTeste = substr((string) $regras['inicio'], 0, 7);
+        foreach ($meses as $mes) {
+            if ($mes >= $atual) {
+                continue;
+            }
+            $de = $mes . '-01';
+            $fim = (new DateTimeImmutable($de))->modify('last day of this month')->format('Y-m-d');
+            foreach (array_column($this->participantes(), 'id') as $g) {
+                $g = (int) $g;
+                $st = $this->pdo->prepare('SELECT COUNT(*) FROM metas_meses WHERE mes = ? AND gestor_id = ?');
+                $st->execute([$mes, $g]);
+                if ((int) $st->fetchColumn() > 0) {
+                    continue;
+                }
+                $st = $this->pdo->prepare('SELECT (SELECT COUNT(*) FROM metas_carteira WHERE gestor_id = ? AND data BETWEEN ? AND ?)
+                    + (SELECT COUNT(*) FROM metas_eventos WHERE gestor_id = ? AND dia BETWEEN ? AND ?)');
+                $st->execute([$g, $de, $fim, $g, $de, $fim]);
+                if ((int) $st->fetchColumn() === 0) {
+                    continue;
+                }
+                $sit = $this->situacaoMes($g, $mes, $agora, $regras);
+                if ($sit['xp'] > 0 && !$this->teveChurnOperacao($g, $mes)) {
+                    $bonus = (int) round($sit['xp'] * (float) $regras['bonus_sem_churn_pct'] / 100);
+                    if ($bonus > 0) {
+                        $this->evento($g, null, 'mes_sem_churn', 'semchurn:' . $g . ':' . $mes, $bonus,
+                            'Mês sem churn de operação (+' . rtrim(rtrim(number_format((float) $regras['bonus_sem_churn_pct'], 2, '.', ''), '0'), '.') . '%)', $agora, null, $fim);
+                        $sit = $this->situacaoMes($g, $mes, $agora, $regras);
+                    }
+                }
+                $this->pdo->prepare('INSERT OR IGNORE INTO metas_meses (mes, gestor_id, xp, base_pct, carteira, degrau, teste, fechado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+                    ->execute([$mes, $g, $sit['xp'], $sit['base_mes'], $sit['carteira'], $sit['degrau'], $mes < $inicioTeste ? 1 : 0, $agora->format('Y-m-d H:i:s')]);
+            }
+        }
+    }
+
+    /** Gestor: sempre o proprio. Admin: o escolhido (obrigatorio). */
+    private function alvo(array $actor, ?int $gestorId): array
+    {
+        $papel = $actor['papel'] ?? '';
+        if ($papel === 'admin') {
+            if ($gestorId === null) {
+                throw new InvalidArgumentException('Escolha o gestor.');
+            }
+            $id = $gestorId;
+        } elseif ($papel === 'gestor') {
+            $id = (int) $actor['id'];
+        } else {
+            throw new AcessoNegado('Sem acesso às metas.');
+        }
+        $st = $this->pdo->prepare('SELECT id, nome FROM usuarios WHERE id = ?');
+        $st->execute([$id]);
+        $u = $st->fetch();
+        if (!$u) {
+            throw new InvalidArgumentException('Gestor não encontrado.');
+        }
+
+        return ['id' => (int) $u['id'], 'nome' => $u['nome']];
+    }
+
+    public function resumo(array $actor, ?int $gestorId, DateTimeImmutable $agora, int $desde = 0): array
+    {
+        $g = $this->alvo($actor, $gestorId);
+        $regras = $this->regras();
+        $mes = $agora->format('Y-m');
+        $sit = $this->situacaoMes($g['id'], $mes, $agora, $regras);
+        $hoje = $agora->format('Y-m-d');
+        $segunda = (new DateTimeImmutable($hoje))->modify('monday this week')->format('Y-m-d');
+        $semana = $this->base($g['id'], $segunda, $hoje, $agora);
+
+        $contar = fn(string $tipo): int => $this->contarPositivos($g['id'], $tipo, $sit['de'], $sit['fim']);
+        $st = $this->pdo->prepare("SELECT COUNT(*) FROM metas_churn WHERE estado = 'operacao' AND gestor_id = ? AND mes = ?");
+        $st->execute([$g['id'], $mes]);
+
+        $st = $this->pdo->prepare('SELECT COALESCE(MAX(id), 0) FROM metas_eventos WHERE gestor_id = ?');
+        $st->execute([$g['id']]);
+        $ultimo = (int) $st->fetchColumn();
+        $novos = [];
+        if ($desde > 0) {
+            $st = $this->pdo->prepare('SELECT id, xp, motivo FROM metas_eventos WHERE gestor_id = ? AND id > ? ORDER BY id LIMIT 5');
+            $st->execute([$g['id'], $desde]);
+            $novos = array_map(fn(array $e): array => ['id' => (int) $e['id'], 'xp' => (int) $e['xp'], 'motivo' => $e['motivo']], $st->fetchAll());
+        }
+
+        return [
+            'ligado' => (bool) $regras['ligado'], 'teste' => $mes < substr((string) $regras['inicio'], 0, 7), 'mes' => $mes,
+            'gestor' => $g, 'xp' => $sit['xp'], 'carteira' => $sit['carteira'], 'sem_carteira' => $sit['sem_carteira'],
+            'degraus' => $sit['degraus'], 'degrau' => $sit['degrau'], 'proximo' => $sit['proximo'],
+            'aguardando_base' => $sit['aguardando_base'], 'base_semana' => (float) $semana['pct'], 'base_mes' => $sit['base_mes'],
+            'base_minima' => (int) $regras['base_minima_pct'],
+            'contadores' => ['criativos' => $contar('pedido_criativo'), 'decisoes' => $contar('decisao_analise'), 'churn' => (int) $st->fetchColumn()],
+            'ultimo_evento_id' => $ultimo, 'novos' => $novos,
+        ];
+    }
+
+    /** Eventos do mes (YYYY-MM), do mais novo para o mais antigo. */
+    public function extrato(array $actor, ?int $gestorId, string $mes): array
+    {
+        $g = $this->alvo($actor, $gestorId);
+        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $mes)) {
+            throw new InvalidArgumentException('Mês inválido.');
+        }
+        $fim = (new DateTimeImmutable($mes . '-01'))->modify('last day of this month')->format('Y-m-d');
+        $st = $this->pdo->prepare('SELECT e.id, e.dia, c.nome AS cliente_nome, e.tipo, e.xp, e.motivo, u.nome AS autor_nome
+            FROM metas_eventos e LEFT JOIN clientes c ON c.id = e.cliente_id LEFT JOIN usuarios u ON u.id = e.autor_id
+            WHERE e.gestor_id = ? AND e.dia BETWEEN ? AND ? ORDER BY e.dia DESC, e.id DESC');
+        $st->execute([$g['id'], $mes . '-01', $fim]);
+
+        return array_map(fn(array $e): array => ['id' => (int) $e['id'], 'dia' => $e['dia'], 'cliente_nome' => $e['cliente_nome'],
+            'tipo' => $e['tipo'], 'xp' => (int) $e['xp'], 'motivo' => $e['motivo'], 'autor_nome' => $e['autor_nome']], $st->fetchAll());
+    }
+
+    /** Meses fechados do gestor, do mais recente para o mais antigo. */
+    public function historico(array $actor, ?int $gestorId): array
+    {
+        $g = $this->alvo($actor, $gestorId);
+        $st = $this->pdo->prepare('SELECT mes, xp, base_pct, carteira, degrau, teste, fechado_em FROM metas_meses WHERE gestor_id = ? ORDER BY mes DESC');
+        $st->execute([$g['id']]);
+
+        return array_map(fn(array $m): array => ['mes' => $m['mes'], 'xp' => (int) $m['xp'], 'base_pct' => (float) $m['base_pct'],
+            'carteira' => (float) $m['carteira'], 'degrau' => $m['degrau'], 'teste' => (bool) $m['teste'], 'fechado_em' => $m['fechado_em']], $st->fetchAll());
+    }
+
+    /** So admin: um resumo enxuto por participante. */
+    public function equipe(array $actor, DateTimeImmutable $agora): array
+    {
+        if (($actor['papel'] ?? '') !== 'admin') {
+            throw new AcessoNegado('Só o admin vê a equipe.');
+        }
+        $saida = [];
+        foreach ($this->participantes() as $p) {
+            $r = $this->resumo($actor, $p['id'], $agora);
+            $st = $this->pdo->prepare("SELECT COUNT(*) FROM metas_churn WHERE estado = 'pendente' AND gestor_id = ?");
+            $st->execute([$p['id']]);
+            $saida[] = ['id' => $p['id'], 'nome' => $p['nome'], 'xp' => $r['xp'], 'degrau' => $r['degrau'], 'base_mes' => $r['base_mes'],
+                'carteira' => $r['carteira'], 'pendencias_churn' => (int) $st->fetchColumn()];
+        }
+
+        return $saida;
     }
 
     private static function diaSp(string $quando): string

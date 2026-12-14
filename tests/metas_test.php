@@ -399,3 +399,160 @@ t('metas: semana 100% gera bônus uma vez', function (): void {
     eq([100, (int) $ana['id'], '2026-12-13', 'semana:' . $ana['id'] . ':2026-12-07'], [(int) $ev[0]['xp'], (int) $ev[0]['gestor_id'], $ev[0]['dia'], $ev[0]['ref']]);
     eq('Semana com 100% do obrigatório', $ev[0]['motivo']);
 });
+
+// Task 5: resumo, degraus, fechamento do mês e bônus sem churn.
+
+function metas_xp(Nucleo $n, int $gestor, int $xp, string $dia, string $ref = ''): void
+{
+    static $seq = 0;
+    $seq++;
+    $n->pdo->prepare("INSERT INTO metas_eventos (gestor_id, tipo, ref, xp, motivo, dia, criado_em) VALUES (?, 'ajuste', ?, ?, 'teste', ?, ?)")
+        ->execute([$gestor, $ref !== '' ? $ref : 'x' . $seq, $xp, $dia, $dia . ' 10:00:00']);
+}
+
+/** Carteira de N clientes no dia (ids ficticios) para o gestor. */
+function metas_carteira_n(Nucleo $n, int $gestor, int $qtd, string $dia, int $primeiro = 900): void
+{
+    $linhas = [];
+    for ($i = 0; $i < $qtd; $i++) {
+        $linhas[] = [$dia, $primeiro + $i, $gestor];
+    }
+    metas_carteira($n, $linhas);
+}
+
+t('metas: degrau proporcional à carteira', function (): void {
+    [$n, $admin, $ana] = cenario_auto();
+    $n->metas->salvarRegras($admin, ['base_minima_pct' => 0], new DateTimeImmutable('2026-12-14 10:00:00'));
+    metas_carteira_n($n, (int) $ana['id'], 10, '2026-12-10');
+    metas_xp($n, (int) $ana['id'], 1600, '2026-12-11');
+    $r = $n->metas->resumo($ana, null, new DateTimeImmutable('2026-12-14 12:00:00'));
+    eq(10.0, $r['carteira']);
+    eq(1600, $r['xp']);
+    eq('ouro', $r['degrau']);
+    eq(['diamante', 600], [$r['proximo']['id'], $r['proximo']['falta']]);
+    eq([true, true, true, false], array_column($r['degraus'], 'atingido'));
+    eq([600, 1100, 1600, 2200], array_column($r['degraus'], 'xp'));
+    eq(['Bronze', 'Prata', 'Ouro', 'Diamante'], array_column($r['degraus'], 'nome'));
+});
+
+t('metas: degrau travado pela base', function (): void {
+    [$n, , $ana] = cenario_auto();
+    metas_carteira_n($n, (int) $ana['id'], 10, '2026-12-10'); // 10 clientes sem novidade: base 0%
+    metas_xp($n, (int) $ana['id'], 1600, '2026-12-11');
+    $r = $n->metas->resumo($ana, null, new DateTimeImmutable('2026-12-14 12:00:00'));
+    eq(true, $r['base_mes'] < $r['base_minima']);
+    eq('', $r['degrau']);
+    eq(true, $r['aguardando_base']);
+    eq(true, $r['degraus'][2]['atingido']);
+});
+
+t('metas: carteira média com cliente que entrou no meio do mês', function (): void {
+    [$n, , $ana] = cenario_auto();
+    for ($d = 1; $d <= 10; $d++) {
+        $dia = sprintf('2026-12-%02d', $d);
+        metas_carteira_n($n, (int) $ana['id'], 2, $dia, 900);
+        if ($d > 5) {
+            metas_carteira_n($n, (int) $ana['id'], 1, $dia, 950);
+        }
+    }
+    $r = $n->metas->resumo($ana, null, new DateTimeImmutable('2026-12-14 12:00:00'));
+    eq(2.5, $r['carteira']);
+});
+
+t('metas: gestor sem carteira não quebra', function (): void {
+    [$n, , $ana, $beto] = cenario_auto();
+    metas_carteira_n($n, (int) $ana['id'], 3, '2026-12-10');
+    metas_xp($n, (int) $beto['id'], 500, '2026-12-11');
+    $r = $n->metas->resumo($beto, null, new DateTimeImmutable('2026-12-14 12:00:00'));
+    eq(0.0, $r['carteira']);
+    eq(true, $r['sem_carteira']);
+    eq('', $r['degrau']);
+    eq(null, $r['proximo']);
+    eq(false, $r['aguardando_base']);
+    eq(500, $r['xp']);
+    $vazio = new DateTimeImmutable('2026-12-14 12:00:00');
+    [$n2, , , $beto2] = cenario_auto();
+    eq(true, $n2->metas->resumo($beto2, null, $vazio)['sem_carteira']);
+});
+
+t('metas: fechamento do mês dá bônus sem churn e congela', function (): void {
+    [$n, , $ana] = cenario_auto();
+    $g = (int) $ana['id'];
+    metas_carteira_n($n, $g, 10, '2026-12-10');
+    metas_xp($n, $g, 1000, '2026-12-11');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-31 22:00:00'));
+    eq(0, (int) $n->pdo->query('SELECT COUNT(*) FROM metas_meses')->fetchColumn());
+    $n->metas->sincronizar(new DateTimeImmutable('2027-01-02 09:00:00'));
+    $n->metas->sincronizar(new DateTimeImmutable('2027-01-02 09:01:00'));
+    $b = $n->pdo->query("SELECT * FROM metas_eventos WHERE tipo = 'mes_sem_churn'")->fetchAll();
+    eq(1, count($b));
+    eq([100, '2026-12-31', 'semchurn:' . $g . ':2026-12', 'Mês sem churn de operação (+10%)'], [(int) $b[0]['xp'], $b[0]['dia'], $b[0]['ref'], $b[0]['motivo']]);
+    $m = $n->pdo->query("SELECT * FROM metas_meses WHERE gestor_id = $g")->fetchAll();
+    eq(1, count($m));
+    eq(['2026-12', 1100, 6.0, 1], [$m[0]['mes'], (int) $m[0]['xp'], (float) $m[0]['carteira'], (int) $m[0]['teste']]);
+    metas_xp($n, $g, 500, '2026-12-20');
+    $n->metas->sincronizar(new DateTimeImmutable('2027-01-03 09:00:00'));
+    eq(1100, (int) $n->pdo->query("SELECT xp FROM metas_meses WHERE gestor_id = $g")->fetchColumn());
+    $h = $n->metas->historico($ana, null);
+    eq(['2026-12', 1100], [$h[0]['mes'], $h[0]['xp']]);
+});
+
+t('metas: mês com churn de operação não ganha bônus', function (): void {
+    [$n, $admin, $ana, , $ids] = cenario_auto();
+    $g = (int) $ana['id'];
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-10 10:00:00'));
+    metas_status($n, $ids['bill'], 'churn');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-15 10:00:00'));
+    $n->metas->classificarChurn($admin, (int) $n->metas->pendenciasChurn($admin)[0]['id'], 'operacao', '', new DateTimeImmutable('2026-12-16 10:00:00'));
+    metas_xp($n, $g, 1000, '2026-12-11');
+    $n->metas->sincronizar(new DateTimeImmutable('2027-01-02 09:00:00'));
+    eq(0, (int) $n->pdo->query("SELECT COUNT(*) FROM metas_eventos WHERE tipo = 'mes_sem_churn'")->fetchColumn());
+    eq(500, (int) $n->pdo->query("SELECT xp FROM metas_meses WHERE gestor_id = $g AND mes = '2026-12'")->fetchColumn());
+});
+
+t('metas: dezembro de 2026 é temporada de teste', function (): void {
+    [$n, , $ana] = cenario_auto();
+    eq(true, $n->metas->resumo($ana, null, new DateTimeImmutable('2026-12-15 10:00:00'))['teste']);
+    eq(false, $n->metas->resumo($ana, null, new DateTimeImmutable('2027-01-05 10:00:00'))['teste']);
+});
+
+t('metas: gestor só vê o próprio resumo', function (): void {
+    [$n, $admin, $ana, $beto] = cenario_auto();
+    $agora = new DateTimeImmutable('2026-12-14 12:00:00');
+    eq($ana['id'], $n->metas->resumo($ana, (int) $beto['id'], $agora)['gestor']['id']);
+    eq($ana['id'], $n->metas->extrato($ana, (int) $beto['id'], '2026-12') === [] ? $ana['id'] : 0);
+    lanca(fn() => $n->metas->resumo($admin, null, $agora));
+    eq($beto['id'], $n->metas->resumo($admin, (int) $beto['id'], $agora)['gestor']['id']);
+    lanca(fn() => $n->metas->equipe($ana, $agora));
+});
+
+t('metas: novos eventos desde o último visto', function (): void {
+    [$n, , $ana] = cenario_auto();
+    $g = (int) $ana['id'];
+    $agora = new DateTimeImmutable('2026-12-14 12:00:00');
+    for ($i = 0; $i < 7; $i++) {
+        metas_xp($n, $g, 10 + $i, '2026-12-12');
+    }
+    $r = $n->metas->resumo($ana, null, $agora);
+    eq([], $r['novos']);
+    $ultimo = $r['ultimo_evento_id'];
+    eq(true, $ultimo > 0);
+    $r = $n->metas->resumo($ana, null, $agora, $ultimo - 2);
+    eq(2, count($r['novos']));
+    eq([$ultimo - 1, $ultimo], array_column($r['novos'], 'id'));
+    eq(5, count($n->metas->resumo($ana, null, $agora, 1)['novos']));
+    eq([], $n->metas->resumo($ana, null, $agora, $ultimo)['novos']);
+});
+
+t('metas: extrato do mês e equipe', function (): void {
+    [$n, $admin, $ana] = cenario_auto();
+    $agora = new DateTimeImmutable('2026-12-14 12:00:00');
+    metas_xp($n, (int) $ana['id'], 10, '2026-12-05');
+    metas_xp($n, (int) $ana['id'], 20, '2026-11-30');
+    $ex = $n->metas->extrato($ana, null, '2026-12');
+    eq(1, count($ex));
+    eq([10, '2026-12-05', 'teste'], [$ex[0]['xp'], $ex[0]['dia'], $ex[0]['motivo']]);
+    $eq = $n->metas->equipe($admin, $agora);
+    eq(['Ana', 'Beto'], array_column($eq, 'nome'));
+    eq([10, 0], [$eq[0]['xp'], $eq[0]['pendencias_churn']]);
+});
