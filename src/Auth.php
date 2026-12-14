@@ -99,14 +99,19 @@ final class Auth
     }
 
     /**
-     * Abas que a pessoa realmente abre: as marcadas na Equipe e, para todo gestor, Minhas metas (14/12/2026);
-     * quem esconde a aba enquanto as metas estão desligadas é o App (metasEscondida).
+     * Abas que a pessoa realmente abre: as marcadas na Equipe e, para gestor, Minhas metas é automática: aparece só para
+     * quem tem pelo menos 1 cliente ($u['tem_clientes'], que o App preenche) e some para quem não tem (social, videomaker),
+     * seja qual for a marcação. Quem esconde a aba enquanto as metas estão desligadas é o App (metasEscondida).
      */
     public static function abasEfetivas(array $u): array
     {
         $abas = self::abasDe($u);
+        if (($u['papel'] ?? '') !== 'gestor') {
+            return $abas;
+        }
+        $sem = array_values(array_diff($abas, ['metas']));
 
-        return ($u['papel'] ?? '') === 'gestor' && !in_array('metas', $abas, true) ? [...$abas, 'metas'] : $abas;
+        return !empty($u['tem_clientes']) ? [...$sem, 'metas'] : $sem;
     }
 
     public function definirAbas(int $id, array $abas): void

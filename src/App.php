@@ -96,10 +96,17 @@ final class App
             $this->n->esteira->novoCiclo($this->agora());
             $this->n->esteira->lembretes($this->agora());
             $this->n->sites->sincronizar($this->agora()); // Esteira de Sites: clientes com LP entram em "Confirmar"; fora do plano vão para "Não fazer"
-            $this->n->metas->sincronizar($this->agora()); // Metas dos gestores: foto da carteira, churn, pedidos, decisões e fechamento do mês
             Clientes::resetAcompanhamento($this->n->pdo, $this->agora());
         } catch (Throwable $e) {
             error_log('[rotina] tick falhou: ' . $e->getMessage());
+        }
+
+        // Metas dos gestores: foto da carteira, churn, pedidos, decisões e fechamento do mês. No máximo 1 vez por minuto
+        // e num try próprio: uma falha das metas não para o resto do sistema.
+        try {
+            $this->n->metas->sincronizarSeNecessario($this->agora());
+        } catch (Throwable $e) {
+            error_log('[rotina] metas falhou: ' . $e->getMessage());
         }
 
         // abas liberadas na Equipe (pedido do dono 01/12/2026): aba escondida = fora do menu e endereco bloqueado
@@ -278,8 +285,15 @@ final class App
     {
         $uid = (int) ($r->sessao->d['uid'] ?? 0);
         $u = $uid > 0 ? $this->n->auth->buscar($uid) : null;
+        if ($u === null || (int) $u['ativo'] !== 1) {
+            return null;
+        }
+        // Minhas metas só abre para gestor com pelo menos 1 cliente (social e videomaker também são papel gestor)
+        $st = $this->n->pdo->prepare('SELECT EXISTS (SELECT 1 FROM clientes WHERE gestor_id = ?)');
+        $st->execute([(int) $u['id']]);
+        $u['tem_clientes'] = (bool) $st->fetchColumn();
 
-        return $u !== null && (int) $u['ativo'] === 1 ? $u : null;
+        return $u;
     }
 
     private function csrfOk(Request $r): bool
@@ -344,7 +358,7 @@ final class App
             if ($this->metasEscondida($u)) {
                 return Response::redirect('/');
             }
-            $participantes = $u['papel'] === 'admin' ? $this->n->metas->participantes() : [];
+            $participantes = $u['papel'] === 'admin' ? $this->n->metas->participantesDoMes($this->agora()) : [];
 
             return $this->tela($r, $u, 'metas', ['participantes' => $participantes]);
         }

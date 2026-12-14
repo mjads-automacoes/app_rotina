@@ -51,7 +51,15 @@ usort($usuarios, static fn (array $a, array $b): int => [(int) $b['ativo'], $a['
         <?php else: ?><span class="membro-estado is-off">● Desativado</span><?php endif; ?>
       </div>
 
-      <?php $vistas = Auth::abasDe($x); ?>
+      <?php $vistas = Auth::abasDe($x);
+        // Minhas metas é automática para gestor: aparece só para quem tem clientes (14/12/2026)
+        $metasAuto = $x['papel'] === 'gestor';
+        if ($metasAuto) {
+            $vistas = array_values(array_diff($vistas, ['metas']));
+            if ((int) ($qtdClientes[$id] ?? 0) > 0) {
+                $vistas[] = 'metas';
+            }
+        } ?>
         <div class="membro-abas-chips" title="Abas que pode ver"><?php foreach (Auth::abasPossiveis($x) as $chaveAba): $rotuloAba = Auth::ABAS[$chaveAba][0]; ?><span class="<?= in_array($chaveAba, $vistas, true) ? '' : 'is-off' ?>"><?= e($rotuloAba) ?></span><?php endforeach; ?></div>
       <dl class="membro-numeros">
         <div><dt>Clientes</dt><dd><?= (int) ($qtdClientes[$id] ?? 0) ?></dd></div>
@@ -76,8 +84,8 @@ usort($usuarios, static fn (array $a, array $b): int => [(int) $b['ativo'], $a['
               <legend>Abas que pode ver</legend>
               <input type="hidden" name="abas_enviado" value="1">
               <?php $abasPessoa = Auth::abasDe($x); foreach (Auth::abasPossiveis($x) as $chaveAba): $rotuloAba = Auth::ABAS[$chaveAba][0]; ?>
-                <?php $travada = $eu && $chaveAba === 'equipe'; ?>
-                <label class="check"<?= $travada ? ' title="Fica sempre ligada no seu perfil, para você não perder o acesso"' : '' ?>><input type="checkbox" name="abas[]" value="<?= e($chaveAba) ?>" <?= in_array($chaveAba, $abasPessoa, true) || $travada ? 'checked' : '' ?><?= $travada ? ' disabled' : '' ?>> <?= e($rotuloAba) ?></label>
+                <?php $travada = $eu && $chaveAba === 'equipe'; $metasTravada = $metasAuto && $chaveAba === 'metas'; ?>
+                <label class="check"<?= $travada ? ' title="Fica sempre ligada no seu perfil, para você não perder o acesso"' : ($metasTravada ? ' title="Automática: aparece para gestores com pelo menos 1 cliente"' : '') ?>><input type="checkbox" name="abas[]" value="<?= e($chaveAba) ?>" <?= in_array($chaveAba, $abasPessoa, true) || $travada || $metasTravada ? 'checked' : '' ?><?= $travada || $metasTravada ? ' disabled' : '' ?>> <?= e($rotuloAba) ?><?= $metasTravada ? ' <small class="muted">(automática para gestores com clientes)</small>' : '' ?></label>
               <?php endforeach; ?>
               <small class="muted"><?= $eu ? 'No seu perfil, Equipe fica sempre ligada.' : 'Se mudar o nível de acesso, as abas voltam ao padrão do novo nível.' ?></small>
             </fieldset>

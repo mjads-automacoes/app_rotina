@@ -40,10 +40,18 @@ final class Metas
         $depois = self::mesclar($antes, $novas);
         self::validar($depois);
         $json = json_encode($depois, JSON_UNESCAPED_UNICODE);
-        $this->pdo->prepare("INSERT INTO configuracoes (chave, valor) VALUES ('metas_regras', ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor")
-            ->execute([$json]);
-        $this->pdo->prepare('INSERT INTO metas_regras_log (autor_id, antes, depois, criado_em) VALUES (?, ?, ?, ?)')
-            ->execute([(int) $actor['id'], json_encode($antes, JSON_UNESCAPED_UNICODE), $json, $agora->format('Y-m-d H:i:s')]);
+        $this->pdo->beginTransaction(); // regra e log juntos: ou os dois ficam, ou nenhum
+
+        try {
+            $this->pdo->prepare("INSERT INTO configuracoes (chave, valor) VALUES ('metas_regras', ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor")
+                ->execute([$json]);
+            $this->pdo->prepare('INSERT INTO metas_regras_log (autor_id, antes, depois, criado_em) VALUES (?, ?, ?, ?)')
+                ->execute([(int) $actor['id'], json_encode($antes, JSON_UNESCAPED_UNICODE), $json, $agora->format('Y-m-d H:i:s')]);
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
 
         return $depois;
     }
@@ -59,7 +67,37 @@ final class Metas
         return array_map(fn(array $u): array => ['id' => (int) $u['id'], 'nome' => $u['nome'], 'papel' => $u['papel']], $st->fetchAll());
     }
 
-    /** Passos diarios: foto da carteira, churn. (Tasks seguintes acrescentam passos aqui.) */
+    /**
+     * Quem aparece para o admin na Equipe e no seletor da aba: participantes com carteira ou eventos no mes
+     * (quem tem papel gestor mas nao tem clientes, como social e videomaker, fica de fora).
+     */
+    public function participantesDoMes(DateTimeImmutable $agora): array
+    {
+        $de = $agora->format('Y-m-01');
+        $fim = $agora->modify('last day of this month')->format('Y-m-d');
+        $st = $this->pdo->prepare('SELECT gestor_id FROM metas_carteira WHERE data BETWEEN ? AND ? UNION SELECT gestor_id FROM metas_eventos WHERE dia BETWEEN ? AND ?');
+        $st->execute([$de, $fim, $de, $fim]);
+        $com = array_flip(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)));
+
+        return array_values(array_filter($this->participantes(), fn(array $p): bool => isset($com[$p['id']])));
+    }
+
+    /** Roda a sincronizacao no maximo 1 vez por minuto (chamada a cada requisicao, como as automacoes). */
+    public function sincronizarSeNecessario(DateTimeImmutable $agora): bool
+    {
+        $ultimo = (int) ($this->pdo->query("SELECT valor FROM meta WHERE chave = 'metas_ultimo_sync'")->fetchColumn() ?: 0);
+        $passou = $agora->getTimestamp() - $ultimo;
+        if ($passou >= 0 && $passou < 60) {
+            return false;
+        }
+        $this->pdo->prepare("INSERT INTO meta (chave, valor) VALUES ('metas_ultimo_sync', ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor")
+            ->execute([(string) $agora->getTimestamp()]);
+        $this->sincronizar($agora);
+
+        return true;
+    }
+
+    /** Passos diarios: foto da carteira, churn, pedidos, decisoes, semana 100%, fechamento do mes e foto da situacao. */
     public function sincronizar(DateTimeImmutable $agora): void
     {
         $this->pdo->beginTransaction();
@@ -88,23 +126,26 @@ final class Metas
         if (!in_array($motivo, ['comercial', 'operacao'], true)) {
             throw new InvalidArgumentException('O motivo do churn é "comercial" ou "operação".');
         }
-        $st = $this->pdo->prepare('SELECT ch.*, c.nome AS cliente_nome, c.gestor_id AS gestor_atual FROM metas_churn ch JOIN clientes c ON c.id = ch.cliente_id WHERE ch.id = ?');
+        $st = $this->pdo->prepare('SELECT ch.*, c.nome AS cliente_nome FROM metas_churn ch JOIN clientes c ON c.id = ch.cliente_id WHERE ch.id = ?');
         $st->execute([$churnId]);
         $ch = $st->fetch();
         if (!$ch) {
             throw new InvalidArgumentException('Churn não encontrado.');
         }
-        if ($ch['estado'] !== 'pendente') {
-            throw new InvalidArgumentException('Esse churn já foi classificado.');
+        if ($motivo === 'operacao' && $ch['gestor_id'] === null) {
+            throw new InvalidArgumentException('Esse churn não tem gestor: classifique como comercial.');
         }
         $this->pdo->beginTransaction();
 
         try {
-            $this->pdo->prepare('UPDATE metas_churn SET estado = ?, observacao = ?, classificado_por = ?, classificado_em = ? WHERE id = ?')
-                ->execute([$motivo, trim($observacao), (int) $actor['id'], $agora->format('Y-m-d H:i:s'), $churnId]);
-            $gestor = $ch['gestor_id'] ?? $ch['gestor_atual'];
-            if ($motivo === 'operacao' && $gestor !== null) {
-                $this->evento((int) $gestor, (int) $ch['cliente_id'], 'churn_operacao', 'churn:' . $churnId,
+            // so classifica se ainda estiver pendente (dois admins ao mesmo tempo: o segundo recebe o erro)
+            $up = $this->pdo->prepare("UPDATE metas_churn SET estado = ?, observacao = ?, classificado_por = ?, classificado_em = ? WHERE id = ? AND estado = 'pendente'");
+            $up->execute([$motivo, trim($observacao), (int) $actor['id'], $agora->format('Y-m-d H:i:s'), $churnId]);
+            if ($up->rowCount() !== 1) {
+                throw new InvalidArgumentException('Esse churn já foi classificado.');
+            }
+            if ($motivo === 'operacao') {
+                $this->evento((int) $ch['gestor_id'], (int) $ch['cliente_id'], 'churn_operacao', 'churn:' . $churnId,
                     (int) $this->regras()['xp']['churn_operacao'], 'Churn de operação: ' . $ch['cliente_nome'], $agora, (int) $actor['id']);
             }
             $this->pdo->commit();
@@ -242,6 +283,9 @@ final class Metas
                 if ($dia < $de || empty($carteira[$dia])) {
                     continue;
                 }
+                // Limitacao conhecida (revisao final, item 13): Rotina::dia deixa de fora quem esta desligado AGORA, mesmo
+                // em dias passados. Depois que um cliente e desligado, a base das semanas antigas muda um pouco (afeta a
+                // reavaliacao da semana 100% e o fechamento do mes). Impacto baixo; fica documentado.
                 $semana ??= $this->rotina->dia($gestor, $seg)['semana'];
                 $itens = [];
                 foreach ($semana[$dia]['turnos'] ?? [] as $turno) {
@@ -319,7 +363,7 @@ final class Metas
                 }
                 $b = $this->base((int) $gestor, $s, $dom, $agora);
                 if ($b['devidos'] > 0 && $b['pct'] === 100.0) {
-                    $this->evento((int) $gestor, null, 'semana_100', $ref, $xp, 'Semana com 100% do obrigatório', $agora, null, $dom);
+                    $this->evento((int) $gestor, null, 'semana_100', $ref, $xp, 'Semana com 100% do obrigatório', $agora, null, $this->diaAberto($dom, $agora));
                 }
             }
         }
@@ -341,27 +385,28 @@ final class Metas
         $st = $this->pdo->prepare('SELECT COUNT(DISTINCT data) FROM metas_carteira WHERE data BETWEEN ? AND ?');
         $st->execute([$de, $fim]);
         $dias = (int) $st->fetchColumn();
-        $carteira = $dias === 0 ? 0.0 : round($linhas / $dias, 2);
+        $bruta = $dias === 0 ? 0.0 : $linhas / $dias; // sem arredondar para os limiares (1 XP nao vira degrau por causa do arredondamento)
+        $carteira = round($bruta, 2); // so para mostrar e guardar
         $base = $this->base($gestorId, $de, min($fim, $agora->format('Y-m-d')), $agora);
         $minima = (int) $regras['base_minima_pct'];
 
         $degraus = [];
         $atingidos = 0;
         foreach (self::NOMES_DEGRAUS as $id => $nome) {
-            $limiar = (int) ceil(round((float) $regras['degraus'][$id] * $carteira, 6));
-            $ok = $carteira > 0 && $xp >= $limiar;
+            $limiar = (int) ceil(round((float) $regras['degraus'][$id] * $bruta, 6));
+            $ok = $bruta > 0 && $xp >= $limiar;
             $atingidos += $ok ? 1 : 0;
             $degraus[] = ['id' => $id, 'nome' => $nome, 'xp' => $limiar, 'atingido' => $ok];
         }
         $baseOk = $base['pct'] >= $minima;
         $degrau = $atingidos > 0 && $baseOk ? $degraus[$atingidos - 1]['id'] : '';
         $proximo = null;
-        if ($carteira > 0 && $atingidos < 4) {
+        if ($bruta > 0 && $atingidos < 4) {
             $p = $degraus[$atingidos];
             $proximo = ['id' => $p['id'], 'nome' => $p['nome'], 'falta' => $p['xp'] - $xp];
         }
 
-        return ['xp' => $xp, 'carteira' => $carteira, 'sem_carteira' => $carteira <= 0, 'degraus' => $degraus, 'degrau' => $degrau,
+        return ['xp' => $xp, 'carteira' => $carteira, 'sem_carteira' => $bruta <= 0, 'degraus' => $degraus, 'degrau' => $degrau,
             'proximo' => $proximo, 'aguardando_base' => $atingidos > 0 && !$baseOk, 'base_mes' => (float) $base['pct'], 'fim' => $fim, 'de' => $de];
     }
 
@@ -381,31 +426,35 @@ final class Metas
         return (int) $st->fetchColumn() > 0;
     }
 
-    /** Fecha cada mes anterior ainda aberto: bonus sem churn e foto congelada em metas_meses. */
+    /**
+     * Fecha cada mes anterior ainda aberto: bonus sem churn e foto congelada em metas_meses.
+     * O mes M so fecha depois do domingo da semana que tem a ultima segunda de M (a novidade dessa semana conta em M
+     * e ainda pode ser feita ate o domingo). Olha so os ultimos 3 meses; mes sem nenhuma carteira nao fecha
+     * (ex.: novembro de 2026, antes da primeira foto). Quem fecha sao os gestores com carteira ou eventos no mes,
+     * mesmo que ja tenham sido desativados.
+     */
     private function passoFechamento(DateTimeImmutable $agora): void
     {
+        $hoje = $agora->format('Y-m-d');
         $atual = $agora->format('Y-m');
-        $meses = $this->pdo->query("SELECT DISTINCT substr(data, 1, 7) AS m FROM metas_carteira
-            UNION SELECT DISTINCT substr(dia, 1, 7) FROM metas_eventos ORDER BY 1")->fetchAll(PDO::FETCH_COLUMN);
+        $desde = (new DateTimeImmutable($agora->format('Y-m-01')))->modify('-3 months')->format('Y-m');
+        $st = $this->pdo->prepare("SELECT DISTINCT substr(data, 1, 7) AS m FROM metas_carteira WHERE data >= ? ORDER BY 1");
+        $st->execute([$desde . '-01']);
+        $meses = $st->fetchAll(PDO::FETCH_COLUMN);
         $regras = $this->regras();
         $inicioTeste = substr((string) $regras['inicio'], 0, 7);
         foreach ($meses as $mes) {
-            if ($mes >= $atual) {
+            if ($mes >= $atual || $hoje <= self::fimDaUltimaSemana($mes)) {
                 continue;
             }
             $de = $mes . '-01';
             $fim = (new DateTimeImmutable($de))->modify('last day of this month')->format('Y-m-d');
-            foreach (array_column($this->participantes(), 'id') as $g) {
-                $g = (int) $g;
+            $st = $this->pdo->prepare('SELECT gestor_id FROM metas_carteira WHERE data BETWEEN ? AND ? UNION SELECT gestor_id FROM metas_eventos WHERE dia BETWEEN ? AND ?');
+            $st->execute([$de, $fim, $de, $fim]);
+            foreach (array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)) as $g) {
                 $st = $this->pdo->prepare('SELECT COUNT(*) FROM metas_meses WHERE mes = ? AND gestor_id = ?');
                 $st->execute([$mes, $g]);
                 if ((int) $st->fetchColumn() > 0) {
-                    continue;
-                }
-                $st = $this->pdo->prepare('SELECT (SELECT COUNT(*) FROM metas_carteira WHERE gestor_id = ? AND data BETWEEN ? AND ?)
-                    + (SELECT COUNT(*) FROM metas_eventos WHERE gestor_id = ? AND dia BETWEEN ? AND ?)');
-                $st->execute([$g, $de, $fim, $g, $de, $fim]);
-                if ((int) $st->fetchColumn() === 0) {
                     continue;
                 }
                 $sit = $this->situacaoMes($g, $mes, $agora, $regras);
@@ -421,6 +470,18 @@ final class Metas
                     ->execute([$mes, $g, $sit['xp'], $sit['base_mes'], $sit['carteira'], $sit['degrau'], $mes < $inicioTeste ? 1 : 0, $agora->format('Y-m-d H:i:s')]);
             }
         }
+    }
+
+    /** Domingo da semana que tem a ultima segunda-feira do mes (YYYY-MM). */
+    private static function fimDaUltimaSemana(string $mes): string
+    {
+        return (new DateTimeImmutable($mes . '-01'))->modify('last day of this month')->modify('monday this week')->modify('+6 days')->format('Y-m-d');
+    }
+
+    /** Dia do evento, ou o 1o dia do mes atual se o mes desse dia ja foi fechado (o historico nao muda depois de fechado). */
+    private function diaAberto(string $dia, DateTimeImmutable $agora): string
+    {
+        return $this->mesFechado(substr($dia, 0, 7)) ? $agora->format('Y-m-01') : $dia;
     }
 
     /** Gestor: sempre o proprio. Admin: o escolhido (obrigatorio). */
@@ -511,19 +572,19 @@ final class Metas
             'carteira' => (float) $m['carteira'], 'degrau' => $m['degrau'], 'teste' => (bool) $m['teste'], 'fechado_em' => $m['fechado_em']], $st->fetchAll());
     }
 
-    /** So admin: um resumo enxuto por participante. */
+    /** So admin: um resumo enxuto por participante com carteira ou eventos no mes. */
     public function equipe(array $actor, DateTimeImmutable $agora): array
     {
         if (($actor['papel'] ?? '') !== 'admin') {
             throw new AcessoNegado('Só o admin vê a equipe.');
         }
         $saida = [];
-        foreach ($this->participantes() as $p) {
+        foreach ($this->participantesDoMes($agora) as $p) {
             $r = $this->resumo($actor, $p['id'], $agora);
             $st = $this->pdo->prepare("SELECT COUNT(*) FROM metas_churn WHERE estado = 'pendente' AND gestor_id = ?");
             $st->execute([$p['id']]);
             $saida[] = ['id' => $p['id'], 'nome' => $p['nome'], 'xp' => $r['xp'], 'degrau' => $r['degrau'], 'base_mes' => $r['base_mes'],
-                'carteira' => $r['carteira'], 'pendencias_churn' => (int) $st->fetchColumn()];
+                'aguardando_base' => $r['aguardando_base'], 'carteira' => $r['carteira'], 'pendencias_churn' => (int) $st->fetchColumn()];
         }
 
         return $saida;
@@ -571,8 +632,9 @@ final class Metas
         $regras = $this->regras();
         $meses = [$agora->format('Y-m'), $agora->modify('first day of last month')->format('Y-m')];
         $desde = $agora->modify('first day of last month')->modify('-1 day')->format('Y-m-d');
-        $st = $this->pdo->prepare("SELECT id, cliente_id, cliente_nome, solicitante_id, status, criado_em FROM pedidos
-            WHERE agente = 'criativos' AND solicitante_id IS NOT NULL AND cliente_id IS NOT NULL AND criado_em >= ?");
+        $st = $this->pdo->prepare("SELECT p.id, p.cliente_id, p.cliente_nome, p.solicitante_id, p.status, p.criado_em, c.gestor_id AS gestor_cliente
+            FROM pedidos p LEFT JOIN clientes c ON c.id = p.cliente_id
+            WHERE p.agente = 'criativos' AND p.solicitante_id IS NOT NULL AND p.cliente_id IS NOT NULL AND p.criado_em >= ?");
         $st->execute([$desde]);
         $pedidos = [];
         foreach ($st->fetchAll() as $p) {
@@ -587,20 +649,25 @@ final class Metas
             $gestor = (int) $p['solicitante_id'];
             $ref = 'pedido:' . $p['id'];
             if ($p['status'] === 'cancelado') {
-                $st = $this->pdo->prepare("SELECT xp FROM metas_eventos WHERE tipo = 'pedido_criativo' AND ref = ?");
+                $st = $this->pdo->prepare("SELECT xp, dia FROM metas_eventos WHERE tipo = 'pedido_criativo' AND ref = ?");
                 $st->execute([$ref]);
-                $xp = (int) $st->fetchColumn();
-                if ($xp > 0) {
-                    $this->evento($gestor, (int) $p['cliente_id'], 'pedido_cancelado', $ref, -$xp, 'Pedido cancelado · ' . $p['cliente_nome'], $agora, null);
+                $orig = $st->fetch();
+                // a devolucao fica no mes do pedido se ele ainda estiver aberto; senao, no mes atual. Limitacao: so pedidos
+                // criados no mes atual ou no anterior sao olhados (cancelar um pedido mais antigo nao devolve nada).
+                if ($orig && (int) $orig['xp'] > 0) {
+                    $this->evento($gestor, (int) $p['cliente_id'], 'pedido_cancelado', $ref, -(int) $orig['xp'], 'Pedido cancelado · ' . $p['cliente_nome'], $agora, null,
+                        $this->diaAberto(min((string) $orig['dia'], $agora->format('Y-m-d')), $agora));
                 }
                 continue;
             }
             if ($this->existeEvento('pedido_criativo', $ref)) {
                 continue;
             }
-            $dia = $p['dia'];
-            if ($this->mesFechado(substr($dia, 0, 7))) {
-                $dia = $agora->format('Y-m-01');
+            $dia = $this->diaAberto($p['dia'], $agora);
+            // so o gestor do cliente naquele dia pontua (carteira do dia; antes da primeira foto, o gestor atual do cliente)
+            if ($this->gestorDoCliente((int) $p['cliente_id'], $p['dia'], $p['gestor_cliente']) !== $gestor) {
+                $this->evento($gestor, (int) $p['cliente_id'], 'pedido_criativo', $ref, 0, 'Pedido de criativo · ' . $p['cliente_nome'] . ' · cliente de outro gestor', $agora, null, $dia);
+                continue;
             }
             $dt = new DateTimeImmutable($dia);
             $seg = $dt->modify('monday this week')->format('Y-m-d');
@@ -612,6 +679,19 @@ final class Metas
                 $this->evento($gestor, (int) $p['cliente_id'], 'pedido_criativo', $ref, (int) $regras['xp']['pedido_criativo'], 'Pedido de criativo · ' . $p['cliente_nome'], $agora, null, $dia);
             }
         }
+    }
+
+    /** Gestor do cliente no dia: o da carteira daquele dia; sem foto do cliente no dia, o gestor atual dele. */
+    private function gestorDoCliente(int $clienteId, string $dia, mixed $atual): ?int
+    {
+        $st = $this->pdo->prepare('SELECT gestor_id FROM metas_carteira WHERE data = ? AND cliente_id = ?');
+        $st->execute([$dia, $clienteId]);
+        $g = $st->fetchColumn();
+        if ($g === false) {
+            $g = $atual;
+        }
+
+        return $g === null ? null : (int) $g;
     }
 
     private function passoDecisoes(DateTimeImmutable $agora): void
@@ -645,11 +725,27 @@ final class Metas
             $cliente = (int) $s['cliente_id'];
             $teto = (int) $regras['tetos']['decisao_analise_cliente_dia'];
             $motivo = 'Decisão na Análise do dia · ' . $s['cliente_nome'];
-            if ($this->contarPositivos($gestor, 'decisao_analise', $s['dia'], $s['dia'], $cliente) >= $teto) {
-                $this->evento($gestor, $cliente, 'decisao_analise', $ref, 0, $motivo . ' · teto do dia (' . $teto . ')', $agora, null, $s['dia']);
+            $dia = $this->diaAberto($s['dia'], $agora);
+            if ($this->contarPositivos($gestor, 'decisao_analise', $dia, $dia, $cliente) >= $teto) {
+                $this->evento($gestor, $cliente, 'decisao_analise', $ref, 0, $motivo . ' · teto do dia (' . $teto . ')', $agora, null, $dia);
             } else {
-                $this->evento($gestor, $cliente, 'decisao_analise', $ref, (int) $regras['xp']['decisao_analise'], $motivo, $agora, null, $s['dia']);
+                $this->evento($gestor, $cliente, 'decisao_analise', $ref, (int) $regras['xp']['decisao_analise'], $motivo, $agora, null, $dia);
             }
+        }
+
+        // decisao desfeita (ou trocada por "ignorar") na Analise do dia: devolve o XP gravado, uma vez por sugestao.
+        // Refazer a decisao depois nao pontua de novo (o evento da sugestao ja existe), como no pedido cancelado.
+        $st = $this->pdo->prepare("SELECT e.ref, e.xp, e.dia, e.gestor_id, e.cliente_id, s.estado, c.nome AS cliente_nome
+            FROM metas_eventos e LEFT JOIN analise_sugestoes s ON 'sugestao:' || s.id = e.ref LEFT JOIN clientes c ON c.id = e.cliente_id
+            WHERE e.tipo = 'decisao_analise' AND e.xp > 0 AND e.dia >= ?
+              AND NOT EXISTS (SELECT 1 FROM metas_eventos d WHERE d.tipo = 'decisao_desfeita' AND d.ref = e.ref)");
+        $st->execute([$agora->modify('first day of last month')->format('Y-m-d')]);
+        foreach ($st->fetchAll() as $e) {
+            if (in_array($e['estado'], ['aprovada', 'pedida', 'feita'], true)) {
+                continue;
+            }
+            $this->evento((int) $e['gestor_id'], $e['cliente_id'] === null ? null : (int) $e['cliente_id'], 'decisao_desfeita', (string) $e['ref'], -(int) $e['xp'],
+                'Decisão desfeita na Análise do dia · ' . ($e['cliente_nome'] ?? ''), $agora, null, $this->diaAberto(min((string) $e['dia'], $agora->format('Y-m-d')), $agora));
         }
     }
 
@@ -685,20 +781,28 @@ final class Metas
         $mes = $agora->format('Y-m');
         $mesAnterior = $agora->modify('first day of last month')->format('Y-m');
         $linhas = $this->pdo->query('SELECT c.id, c.nome, c.status, c.gestor_id, s.status AS antes, s.gestor_id AS gestor_antes
-            FROM clientes c JOIN metas_situacao s ON s.cliente_id = c.id')->fetchAll();
+            FROM clientes c JOIN metas_situacao s ON s.cliente_id = c.id
+            WHERE c.status IS NOT s.status OR c.gestor_id IS NOT s.gestor_id')->fetchAll(); // so quem mudou desde a ultima foto
+        $participantes = array_column($this->participantes(), 'id');
+        $saidas = ['churn', 'inativo', 'desligado'];
+        $carteiraDe = $agora->modify('first day of last month')->format('Y-m-d');
 
         foreach ($linhas as $c) {
             $id = (int) $c['id'];
             $agoraRotina = in_array($c['status'], $comRotina, true);
-            $antesRotina = in_array($c['antes'], $comRotina, true);
-            $saida = $c['status'] === 'churn' || in_array($c['status'], ['inativo', 'desligado'], true);
 
-            if ($antesRotina && $c['antes'] !== 'churn' && $saida) {
-                $st = $this->pdo->prepare("SELECT COUNT(*) FROM metas_churn WHERE cliente_id = ? AND estado = 'pendente'");
-                $st->execute([$id]);
-                if ((int) $st->fetchColumn() === 0) {
+            // saida (churn, inativo ou desligado) vinda de qualquer coluna que nao seja saida, inclusive sem rotina
+            // (Ativo -> Novo -> Inativo nao escapa): abre pendencia se o cliente esteve na carteira de alguem no mes
+            // atual ou no anterior e o gestor de antes (o da ultima foto) participa das metas.
+            if (in_array($c['status'], $saidas, true) && !in_array($c['antes'], $saidas, true)
+                && $c['gestor_antes'] !== null && in_array((int) $c['gestor_antes'], $participantes, true)) {
+                $st = $this->pdo->prepare("SELECT (SELECT COUNT(*) FROM metas_carteira WHERE cliente_id = ? AND data >= ?),
+                    (SELECT COUNT(*) FROM metas_churn WHERE cliente_id = ? AND estado = 'pendente')");
+                $st->execute([$id, $carteiraDe, $id]);
+                [$naCarteira, $pendentes] = array_map('intval', $st->fetch(PDO::FETCH_NUM));
+                if ($naCarteira > 0 && $pendentes === 0) {
                     $this->pdo->prepare("INSERT INTO metas_churn (cliente_id, gestor_id, mes, desde, estado) VALUES (?, ?, ?, ?, 'pendente')")
-                        ->execute([$id, $c['gestor_antes'], $mes, $hoje]);
+                        ->execute([$id, (int) $c['gestor_antes'], $mes, $hoje]);
                 }
             } elseif ($agoraRotina && $c['status'] !== 'churn') {
                 $this->pdo->prepare("UPDATE metas_churn SET estado = 'cancelado' WHERE cliente_id = ? AND estado = 'pendente'")->execute([$id]);
@@ -707,8 +811,13 @@ final class Metas
                 $ultimo = $st->fetch();
                 if ($ultimo && $ultimo['estado'] === 'operacao' && in_array($ultimo['mes'], [$mes, $mesAnterior], true) && $ultimo['gestor_id'] !== null) {
                     $this->pdo->prepare("UPDATE metas_churn SET estado = 'desfeito' WHERE id = ?")->execute([(int) $ultimo['id']]);
-                    $this->evento((int) $ultimo['gestor_id'], $id, 'churn_desfeito', 'churn:' . $ultimo['id'],
-                        -(int) $this->regras()['xp']['churn_operacao'], 'Churn desfeito: ' . $c['nome'], $agora, null);
+                    // devolve o XP que foi tirado (gravado no evento), nunca o valor da regra de hoje
+                    $st = $this->pdo->prepare("SELECT xp FROM metas_eventos WHERE tipo = 'churn_operacao' AND ref = ?");
+                    $st->execute(['churn:' . $ultimo['id']]);
+                    $tirado = (int) $st->fetchColumn();
+                    if ($tirado !== 0) {
+                        $this->evento((int) $ultimo['gestor_id'], $id, 'churn_desfeito', 'churn:' . $ultimo['id'], -$tirado, 'Churn desfeito: ' . $c['nome'], $agora, null);
+                    }
                 }
             }
         }
@@ -717,7 +826,8 @@ final class Metas
     private function passoFotoSituacao(): void
     {
         $this->pdo->exec('INSERT INTO metas_situacao (cliente_id, status, gestor_id) SELECT id, status, gestor_id FROM clientes WHERE true
-            ON CONFLICT (cliente_id) DO UPDATE SET status = excluded.status, gestor_id = excluded.gestor_id');
+            ON CONFLICT (cliente_id) DO UPDATE SET status = excluded.status, gestor_id = excluded.gestor_id
+            WHERE metas_situacao.status IS NOT excluded.status OR metas_situacao.gestor_id IS NOT excluded.gestor_id'); // so grava o que mudou
     }
 
     private function evento(int $gestorId, ?int $clienteId, string $tipo, string $ref, int $xp, string $motivo, DateTimeImmutable $agora, ?int $autorId, ?string $dia = null): void
@@ -742,6 +852,11 @@ final class Metas
 
     private static function validar(array $r): void
     {
+        foreach (['xp' => 'XP', 'tetos' => 'tetos', 'degraus' => 'degraus'] as $grupo => $nome) {
+            if (!is_array($r[$grupo])) {
+                throw new InvalidArgumentException('Os valores de ' . $nome . ' são inválidos.');
+            }
+        }
         if (!is_bool($r['ligado'])) {
             throw new InvalidArgumentException('"Ligado" deve ser sim ou não.');
         }
@@ -750,11 +865,11 @@ final class Metas
             throw new InvalidArgumentException('A data de início deve estar no formato AAAA-MM-DD.');
         }
         foreach (['pedido_criativo', 'decisao_analise', 'semana_100'] as $k) {
-            if (!is_int($r['xp'][$k]) || $r['xp'][$k] < 0) {
+            if (!is_int($r['xp'][$k] ?? null) || $r['xp'][$k] < 0) {
                 throw new InvalidArgumentException('O XP de "' . $k . '" deve ser um número inteiro, zero ou mais.');
             }
         }
-        if (!is_int($r['xp']['churn_operacao']) || $r['xp']['churn_operacao'] > 0) {
+        if (!is_int($r['xp']['churn_operacao'] ?? null) || $r['xp']['churn_operacao'] > 0) {
             throw new InvalidArgumentException('O XP de churn por operação deve ser zero ou negativo.');
         }
         foreach ($r['tetos'] as $k => $v) {

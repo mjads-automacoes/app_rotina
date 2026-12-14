@@ -482,16 +482,21 @@ t('metas: fechamento do mês dá bônus sem churn e congela', function (): void 
     metas_xp($n, $g, 1000, '2026-12-11');
     $n->metas->sincronizar(new DateTimeImmutable('2026-12-31 22:00:00'));
     eq(0, (int) $n->pdo->query('SELECT COUNT(*) FROM metas_meses')->fetchColumn());
-    $n->metas->sincronizar(new DateTimeImmutable('2027-01-02 09:00:00'));
-    $n->metas->sincronizar(new DateTimeImmutable('2027-01-02 09:01:00'));
+    // a semana de 28/12 (última segunda de dezembro) vai até 03/01: dezembro só fecha no dia 04
+    $n->metas->sincronizar(new DateTimeImmutable('2027-01-03 23:00:00'));
+    eq(0, (int) $n->pdo->query('SELECT COUNT(*) FROM metas_meses')->fetchColumn());
+    $n->metas->sincronizar(new DateTimeImmutable('2027-01-04 09:00:00'));
+    $n->metas->sincronizar(new DateTimeImmutable('2027-01-04 09:01:00'));
     $b = $n->pdo->query("SELECT * FROM metas_eventos WHERE tipo = 'mes_sem_churn'")->fetchAll();
     eq(1, count($b));
     eq([100, '2026-12-31', 'semchurn:' . $g . ':2026-12', 'Mês sem churn de operação (+10%)'], [(int) $b[0]['xp'], $b[0]['dia'], $b[0]['ref'], $b[0]['motivo']]);
     $m = $n->pdo->query("SELECT * FROM metas_meses WHERE gestor_id = $g")->fetchAll();
     eq(1, count($m));
     eq(['2026-12', 1100, 6.0, 1], [$m[0]['mes'], (int) $m[0]['xp'], (float) $m[0]['carteira'], (int) $m[0]['teste']]);
+    // base congelada (nenhuma novidade feita: 0%) e, por isso, sem degrau mesmo com XP de Bronze (6 x 60 = 360)
+    eq([0.0, ''], [(float) $m[0]['base_pct'], $m[0]['degrau']]);
     metas_xp($n, $g, 500, '2026-12-20');
-    $n->metas->sincronizar(new DateTimeImmutable('2027-01-03 09:00:00'));
+    $n->metas->sincronizar(new DateTimeImmutable('2027-01-05 09:00:00'));
     eq(1100, (int) $n->pdo->query("SELECT xp FROM metas_meses WHERE gestor_id = $g")->fetchColumn());
     $h = $n->metas->historico($ana, null);
     eq(['2026-12', 1100], [$h[0]['mes'], $h[0]['xp']]);
@@ -505,7 +510,7 @@ t('metas: mês com churn de operação não ganha bônus', function (): void {
     $n->metas->sincronizar(new DateTimeImmutable('2026-12-15 10:00:00'));
     $n->metas->classificarChurn($admin, (int) $n->metas->pendenciasChurn($admin)[0]['id'], 'operacao', '', new DateTimeImmutable('2026-12-16 10:00:00'));
     metas_xp($n, $g, 1000, '2026-12-11');
-    $n->metas->sincronizar(new DateTimeImmutable('2027-01-02 09:00:00'));
+    $n->metas->sincronizar(new DateTimeImmutable('2027-01-04 09:00:00'));
     eq(0, (int) $n->pdo->query("SELECT COUNT(*) FROM metas_eventos WHERE tipo = 'mes_sem_churn'")->fetchColumn());
     eq(500, (int) $n->pdo->query("SELECT xp FROM metas_meses WHERE gestor_id = $g AND mes = '2026-12'")->fetchColumn());
     eq(1, $n->metas->resumo($ana, null, new DateTimeImmutable('2026-12-20 10:00:00'))['contadores']['churn']);
@@ -551,16 +556,19 @@ t('metas: novos eventos desde o último visto', function (): void {
 });
 
 t('metas: extrato do mês e equipe', function (): void {
-    [$n, $admin, $ana] = cenario_auto();
+    [$n, $admin, $ana, $beto] = cenario_auto();
     $agora = new DateTimeImmutable('2026-12-14 12:00:00');
     metas_xp($n, (int) $ana['id'], 10, '2026-12-05');
     metas_xp($n, (int) $ana['id'], 20, '2026-11-30');
     $ex = $n->metas->extrato($ana, null, '2026-12');
     eq(1, count($ex));
     eq([10, '2026-12-05', 'teste'], [$ex[0]['xp'], $ex[0]['dia'], $ex[0]['motivo']]);
+    // Beto ainda não tem carteira nem eventos no mês: fica fora da Equipe
+    eq(['Ana'], array_column($n->metas->equipe($admin, $agora), 'nome'));
+    metas_xp($n, (int) $beto['id'], 5, '2026-12-06');
     $eq = $n->metas->equipe($admin, $agora);
     eq(['Ana', 'Beto'], array_column($eq, 'nome'));
-    eq([10, 0], [$eq[0]['xp'], $eq[0]['pendencias_churn']]);
+    eq([10, 0, false], [$eq[0]['xp'], $eq[0]['pendencias_churn'], $eq[0]['aguardando_base']]);
 });
 
 // ---- HTTP: rotas e aba (Task 6) ----
@@ -570,8 +578,18 @@ function metas_id(PDO $pdo, string $email): int
     return (int) $pdo->query("SELECT id FROM usuarios WHERE email = '" . $email . "'")->fetchColumn();
 }
 
+/** Minhas metas só abre para gestor com cliente: dá 1 cliente a cada e-mail. */
+function metas_com_cliente(PDO $pdo, string ...$emails): void
+{
+    foreach ($emails as $email) {
+        $pdo->prepare("INSERT INTO clientes (nome, gestor_id, status, criado_em, atualizado_em) VALUES (?, ?, 'ativo', '2026-11-01 00:00:00', '2026-11-01 00:00:00')")
+            ->execute(['Cliente de ' . $email, metas_id($pdo, $email)]);
+    }
+}
+
 t('metas http: gestor recebe o próprio resumo e não vê o de outro', function (): void {
     [$app, $pdo, $admin, $ana, $beto] = cenario_http();
+    metas_com_cliente($pdo, 'ana@exemplo.com', 'beto@exemplo.com');
     api($app, $admin, '/api/metas/regras', ['ligado' => true]);
     $r = apiget($app, $ana, '/api/metas/resumo');
     eq(200, $r['status']);
@@ -590,6 +608,7 @@ t('metas http: gestor recebe o próprio resumo e não vê o de outro', function 
 
 t('metas http: desligado o gestor recebe só ligado=false', function (): void {
     [$app, $pdo, $admin, $ana] = cenario_http();
+    metas_com_cliente($pdo, 'ana@exemplo.com');
     $r = apiget($app, $ana, '/api/metas/resumo');
     eq(200, $r['status']);
     eq(false, $r['ligado']);
@@ -676,6 +695,7 @@ t('metas http: selo de churn pendente no menu em todas as páginas do admin; ges
 
 t('metas http: gestor com abas personalizadas recebe Minhas metas quando ligado', function (): void {
     [$app, $pdo, $admin, $ana] = cenario_http();
+    metas_com_cliente($pdo, 'ana@exemplo.com');
     $pdo->exec("UPDATE usuarios SET abas = 'rotina' WHERE email = 'ana@exemplo.com'");
     eq(302, req($app, $ana, 'GET', '/metas')->status);
     api($app, $admin, '/api/metas/regras', ['ligado' => true]);
@@ -684,4 +704,301 @@ t('metas http: gestor com abas personalizadas recebe Minhas metas quando ligado'
     api($app, $admin, '/api/metas/regras', ['ligado' => false]);
     eq(302, req($app, $ana, 'GET', '/metas')->status);
     ok(!str_contains(req($app, $ana, 'GET', '/')->body, 'Minhas metas'));
+});
+
+// ---- Onda de correções da revisão final (14/12/2026) ----
+
+t('metas: sincronização no máximo 1 vez por minuto (achado 1)', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    eq(true, $n->metas->sincronizarSeNecessario(new DateTimeImmutable('2026-12-14 10:00:00')));
+    metas_pedido($n, $ana, $ids['bill'], '2026-12-14T10:00:10-03:00');
+    eq(false, $n->metas->sincronizarSeNecessario(new DateTimeImmutable('2026-12-14 10:00:59')));
+    eq(0, (int) $n->pdo->query("SELECT COUNT(*) FROM metas_eventos WHERE tipo = 'pedido_criativo'")->fetchColumn());
+    eq(true, $n->metas->sincronizarSeNecessario(new DateTimeImmutable('2026-12-14 10:01:00')));
+    eq(1, (int) $n->pdo->query("SELECT COUNT(*) FROM metas_eventos WHERE tipo = 'pedido_criativo'")->fetchColumn());
+    // relógio que volta (troca de servidor, teste) não trava a sincronização
+    eq(true, $n->metas->sincronizarSeNecessario(new DateTimeImmutable('2026-12-14 09:00:00')));
+});
+
+t('metas: sincronizar sem nenhuma mudança não grava nada no banco (achado 1)', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    metas_pedido($n, $ana, $ids['bill'], '2026-12-14T09:00:00-03:00');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:00:00'));
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:01:00'));
+    $antes = (int) $n->pdo->query('SELECT total_changes()')->fetchColumn();
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:02:00'));
+    eq($antes, (int) $n->pdo->query('SELECT total_changes()')->fetchColumn());
+    metas_status($n, $ids['bill'], 'novo');
+    $antes = (int) $n->pdo->query('SELECT total_changes()')->fetchColumn();
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:03:00'));
+    eq($antes + 1, (int) $n->pdo->query('SELECT total_changes()')->fetchColumn(), 'só a linha do cliente que mudou');
+});
+
+t('metas http: falha nas metas não impede o reset do acompanhamento (achado 2)', function (): void {
+    [$app, $pdo, $admin] = cenario_http();
+    $pdo->exec("INSERT INTO configuracoes (chave, valor) VALUES ('metas_regras', '{\"xp\":\"quebrado\"}') ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor");
+    $pdo->exec("DELETE FROM meta WHERE chave IN ('reset_otimizacao', 'metas_ultimo_sync')");
+    $log = ini_set('error_log', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null');
+    $r = req($app, $admin, 'GET', '/');
+    ini_set('error_log', (string) $log);
+    eq(200, $r->status);
+    eq('2026-46', $pdo->query("SELECT valor FROM meta WHERE chave = 'reset_otimizacao'")->fetchColumn(), 'segunda-feira: o reset semanal rodou');
+});
+
+t('metas: o mês só fecha depois da semana da última segunda (achado 3)', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    metas_carteira($n, [['2027-03-29', $ids['bill'], $ana['id']]]);
+    metas_pedido($n, $ana, $ids['bill'], '2027-04-01T09:00:00-03:00'); // novidade da semana de 29/03, feita em abril
+    $n->metas->sincronizar(new DateTimeImmutable('2027-04-04 22:00:00'));
+    eq(0, (int) $n->pdo->query("SELECT COUNT(*) FROM metas_meses WHERE mes = '2027-03'")->fetchColumn());
+    $n->metas->sincronizar(new DateTimeImmutable('2027-04-05 08:00:00'));
+    eq(100.0, (float) $n->pdo->query("SELECT base_pct FROM metas_meses WHERE mes = '2027-03' AND gestor_id = " . (int) $ana['id'])->fetchColumn());
+});
+
+t('metas: Ativo, depois coluna sem rotina, depois Inativo ainda abre churn (achado 4)', function (): void {
+    [$n, $admin, $ana, , $ids] = cenario_auto();
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:00:00'));
+    metas_status($n, $ids['bill'], 'novo');
+    metas_status($n, $ids['pausado'], 'inativo'); // nunca esteve na carteira: não é churn
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-15 10:00:00'));
+    eq(0, count($n->metas->pendenciasChurn($admin)));
+    metas_status($n, $ids['bill'], 'inativo');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-16 10:00:00'));
+    $p = $n->metas->pendenciasChurn($admin);
+    eq(1, count($p));
+    eq([$ids['bill'], $ana['id']], [$p[0]['cliente_id'], $p[0]['gestor_id']]);
+});
+
+t('metas: desfazer churn devolve o XP tirado, não o da regra nova (achado 5)', function (): void {
+    [$n, $admin, , , $ids] = cenario_auto();
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:00:00'));
+    metas_status($n, $ids['bill'], 'churn');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-15 10:00:00'));
+    $n->metas->classificarChurn($admin, $n->metas->pendenciasChurn($admin)[0]['id'], 'operacao', '', new DateTimeImmutable('2026-12-15 11:00:00'));
+    $n->metas->salvarRegras($admin, ['xp' => ['churn_operacao' => -300]], new DateTimeImmutable('2026-12-15 12:00:00'));
+    metas_status($n, $ids['bill'], 'ativo');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-16 10:00:00'));
+    eq(500, (int) $n->pdo->query("SELECT xp FROM metas_eventos WHERE tipo = 'churn_desfeito'")->fetchColumn());
+    eq(0, (int) $n->pdo->query('SELECT SUM(xp) FROM metas_eventos')->fetchColumn());
+});
+
+t('metas: pedido de criativo só pontua para o gestor do cliente no dia (achado 6)', function (): void {
+    [$n, , $ana, $beto, $ids] = cenario_auto();
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:00:00')); // carteira de 14/12: BILL é da Ana
+    // o Beto pede para um cliente da Ana (pelo WhatsApp ou vínculo do admin o solicitante pode ser outro)
+    $doBeto = metas_pedido($n, $ana, $ids['bill'], '2026-12-14T11:00:00-03:00');
+    $n->pdo->prepare('UPDATE pedidos SET solicitante_id = ? WHERE id = ?')->execute([(int) $beto['id'], $doBeto]);
+    $daAna = metas_pedido($n, $ana, $ids['bill'], '2026-12-14T12:00:00-03:00');
+    metas_status($n, $ids['bill'], 'ativo', (int) $beto['id']); // depois a BILL passa para o Beto (pontua na sync de 15/12)
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-15 10:00:00')); // carteira de 15/12: BILL é do Beto
+    $betoDia15 = metas_pedido($n, $beto, $ids['bill'], '2026-12-15T11:00:00-03:00');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-15 12:00:00'));
+    $ev = fn(int $id): array => $n->pdo->query("SELECT xp, motivo, gestor_id FROM metas_eventos WHERE ref = 'pedido:$id'")->fetch();
+    eq(0, (int) $ev($doBeto)['xp']);
+    ok(str_contains($ev($doBeto)['motivo'], 'cliente de outro gestor'), $ev($doBeto)['motivo']);
+    eq([30, (int) $ana['id']], [(int) $ev($daAna)['xp'], (int) $ev($daAna)['gestor_id']]);
+    eq(30, (int) $ev($betoDia15)['xp']);
+    // antes da primeira foto vale o gestor atual do cliente
+    [$n2, , $ana2, $beto2, $ids2] = cenario_auto();
+    $p2 = metas_pedido($n2, $ana2, $ids2['lav'], '2026-12-10T09:00:00-03:00');
+    $n2->pdo->prepare('UPDATE pedidos SET solicitante_id = ? WHERE id = ?')->execute([(int) $beto2['id'], $p2]);
+    $n2->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:00:00'));
+    eq(0, (int) $n2->pdo->query("SELECT xp FROM metas_eventos WHERE tipo = 'pedido_criativo'")->fetchColumn());
+});
+
+t('metas: aba Minhas metas só para gestor com cliente (achado 7)', function (): void {
+    eq(false, in_array('metas', Auth::abasEfetivas(['papel' => 'gestor', 'abas' => null]), true));
+    eq(false, in_array('metas', Auth::abasEfetivas(['papel' => 'gestor', 'abas' => 'rotina,metas', 'tem_clientes' => false]), true));
+    eq(true, in_array('metas', Auth::abasEfetivas(['papel' => 'gestor', 'abas' => 'rotina', 'tem_clientes' => true]), true));
+    eq(true, in_array('metas', Auth::abasEfetivas(['papel' => 'admin', 'abas' => null]), true));
+});
+
+t('metas http: gestor sem cliente não vê Minhas metas; o seletor do admin lista só quem tem carteira ou eventos (achado 7)', function (): void {
+    [$app, $pdo, $admin, $ana, $beto] = cenario_http();
+    metas_com_cliente($pdo, 'ana@exemplo.com');
+    api($app, $admin, '/api/metas/regras', ['ligado' => true]);
+    eq(200, req($app, $ana, 'GET', '/metas')->status);
+    ok(str_contains(req($app, $ana, 'GET', '/')->body, 'href="/metas"'));
+    ok(!str_contains(req($app, $beto, 'GET', '/')->body, 'href="/metas"'), 'Beto (sem cliente) sem a aba');
+    eq(403, apiget($app, $beto, '/api/metas/resumo')['status']);
+    $anaId = metas_id($pdo, 'ana@exemplo.com');
+    $betoId = metas_id($pdo, 'beto@exemplo.com');
+    // a sincronização já tirou a foto da carteira de hoje: Ana tem carteira, Beto não
+    $html = req($app, $admin, 'GET', '/metas')->body;
+    ok(str_contains($html, '<option value="' . $anaId . '"'), 'Ana no seletor');
+    ok(!str_contains($html, '<option value="' . $betoId . '"'), 'Beto fora do seletor');
+    eq([$anaId], array_column(apiget($app, $admin, '/api/metas/admin')['equipe'], 'id'));
+});
+
+t('metas http: na Equipe, Minhas metas aparece marcada e travada para gestor (T6c)', function (): void {
+    [$app, $pdo, $admin] = cenario_http();
+    metas_com_cliente($pdo, 'ana@exemplo.com');
+    $html = req($app, $admin, 'GET', '/equipe')->body;
+    ok((bool) preg_match('#<input type="checkbox" name="abas\[\]" value="metas" checked disabled>[^<]*Minhas metas#', $html), 'caixa marcada e travada');
+    ok(str_contains($html, 'automática para gestores com clientes'));
+});
+
+t('metas: decisão e semana 100% atrasadas não entram em mês já fechado (achado 8 e T3a)', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    metas_carteira($n, [['2026-12-21', $ids['bill'], $ana['id']]]);
+    $n->metas->sincronizar(new DateTimeImmutable('2027-01-04 09:00:00'));
+    eq(1, (int) $n->pdo->query("SELECT COUNT(*) FROM metas_meses WHERE mes = '2026-12' AND gestor_id = " . (int) $ana['id'])->fetchColumn());
+    $xpDez = (int) $n->pdo->query("SELECT xp FROM metas_meses WHERE mes = '2026-12'")->fetchColumn();
+    // chegam depois do fechamento: uma decisão de 30/12, um pedido de 22/12 e, com ele, a semana de 21/12 fica 100%
+    metas_sugestao($n, $ids['lav'], '2026-12-30', 'otm', 'aprovada', (int) $ana['id'], '2026-12-30 10:00:00');
+    metas_pedido($n, $ana, $ids['bill'], '2026-12-22T09:00:00-03:00');
+    $n->metas->sincronizar(new DateTimeImmutable('2027-01-05 09:00:00'));
+    $dias = $n->pdo->query("SELECT tipo, dia FROM metas_eventos WHERE tipo IN ('decisao_analise', 'pedido_criativo', 'semana_100') ORDER BY tipo")->fetchAll(PDO::FETCH_KEY_PAIR);
+    eq(['decisao_analise' => '2027-01-01', 'pedido_criativo' => '2027-01-01', 'semana_100' => '2027-01-01'], $dias);
+    $soma = (int) $n->pdo->query("SELECT COALESCE(SUM(xp), 0) FROM metas_eventos WHERE gestor_id = " . (int) $ana['id'] . " AND dia BETWEEN '2026-12-01' AND '2026-12-31'")->fetchColumn();
+    eq($xpDez, $soma, 'extrato de dezembro igual ao histórico');
+});
+
+t('metas: dia do pedido no fuso de Brasília (T3a)', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    metas_pedido($n, $ana, $ids['bill'], '2026-12-15T01:30:00+00:00'); // 22h30 de 14/12 em Brasília
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-15 10:00:00'));
+    eq('2026-12-14', $n->pdo->query("SELECT dia FROM metas_eventos WHERE tipo = 'pedido_criativo'")->fetchColumn());
+});
+
+t('metas: decisão desfeita na Análise devolve o XP uma vez (achado 9)', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    $sid = metas_sugestao($n, $ids['bill'], '2026-12-14', 'otm', 'aprovada', (int) $ana['id'], '2026-12-14 09:00:00');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:00:00'));
+    $n->pdo->prepare("UPDATE analise_sugestoes SET estado = 'pendente', decidido_por = NULL, decidido_em = NULL WHERE id = ?")->execute([$sid]);
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 11:00:00'));
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 12:00:00'));
+    $d = $n->pdo->query("SELECT xp, dia, gestor_id FROM metas_eventos WHERE tipo = 'decisao_desfeita'")->fetchAll();
+    eq(1, count($d));
+    eq([-15, '2026-12-14', (int) $ana['id']], [(int) $d[0]['xp'], $d[0]['dia'], (int) $d[0]['gestor_id']]);
+    eq(0, (int) $n->pdo->query('SELECT SUM(xp) FROM metas_eventos')->fetchColumn());
+});
+
+t('metas: cancelamento devolve no mês do pedido se ainda aberto, senão no mês atual (achado 10)', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    $a = metas_pedido($n, $ana, $ids['bill'], '2026-12-30T09:00:00-03:00');
+    $b = metas_pedido($n, $ana, $ids['lav'], '2026-12-30T10:00:00-03:00');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-30 12:00:00'));
+    $n->pdo->prepare("UPDATE pedidos SET status = 'cancelado' WHERE id = ?")->execute([$a]);
+    $n->metas->sincronizar(new DateTimeImmutable('2027-01-02 09:00:00')); // dezembro ainda aberto
+    eq('2026-12-30', $n->pdo->query("SELECT dia FROM metas_eventos WHERE tipo = 'pedido_cancelado' AND ref = 'pedido:$a'")->fetchColumn());
+    $n->metas->sincronizar(new DateTimeImmutable('2027-01-04 09:00:00')); // fecha dezembro
+    $n->pdo->prepare("UPDATE pedidos SET status = 'cancelado' WHERE id = ?")->execute([$b]);
+    $n->metas->sincronizar(new DateTimeImmutable('2027-01-05 09:00:00'));
+    eq('2027-01-01', $n->pdo->query("SELECT dia FROM metas_eventos WHERE tipo = 'pedido_cancelado' AND ref = 'pedido:$b'")->fetchColumn());
+});
+
+t('metas: mês sem carteira não fecha e só os últimos 3 meses são olhados (achado 11, T5d)', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    metas_pedido($n, $ana, $ids['bill'], '2026-11-20T09:00:00-03:00');
+    metas_carteira($n, [['2026-08-10', $ids['bill'], $ana['id']]]);
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:00:00'));
+    eq(30, (int) $n->pdo->query("SELECT xp FROM metas_eventos WHERE tipo = 'pedido_criativo'")->fetchColumn());
+    eq(0, (int) $n->pdo->query('SELECT COUNT(*) FROM metas_meses')->fetchColumn());
+});
+
+t('metas: churn de cliente de quem não participa não abre pendência; operação sem gestor é recusada (achado 12, T2b)', function (): void {
+    [$n, $admin, , , $ids] = cenario_auto();
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:00:00'));
+    metas_status($n, $ids['bill'], 'ativo', (int) $admin['id']);
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-15 10:00:00'));
+    metas_status($n, $ids['bill'], 'churn');
+    $n->pdo->prepare('UPDATE clientes SET gestor_id = NULL WHERE id = ?')->execute([$ids['lav']]);
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-16 10:00:00'));
+    metas_status($n, $ids['lav'], 'inativo');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-17 10:00:00'));
+    eq(0, count($n->metas->pendenciasChurn($admin)));
+    $n->pdo->prepare("INSERT INTO metas_churn (cliente_id, gestor_id, mes, desde, estado) VALUES (?, NULL, '2026-12', '2026-12-17', 'pendente')")->execute([$ids['lav']]);
+    $id = (int) $n->pdo->lastInsertId();
+    lanca(fn() => $n->metas->classificarChurn($admin, $id, 'operacao', '', new DateTimeImmutable('2026-12-17 11:00:00')), 'comercial');
+    eq('pendente', $n->pdo->query("SELECT estado FROM metas_churn WHERE id = $id")->fetchColumn());
+    $n->metas->classificarChurn($admin, $id, 'comercial', '', new DateTimeImmutable('2026-12-17 11:00:00'));
+    eq(0, (int) $n->pdo->query("SELECT COUNT(*) FROM metas_eventos WHERE tipo = 'churn_operacao'")->fetchColumn());
+});
+
+t('metas: regras com grupos malformados e falha no log não mudam nada (T1a, T1c)', function (): void {
+    [$n, $admin] = nucleo_teste();
+    $agora = new DateTimeImmutable('2026-12-14 10:00:00');
+    foreach ([['xp' => 'abc'], ['tetos' => 5], ['degraus' => 'x'], ['xp' => [1, 2]]] as $ruim) {
+        $classe = '';
+
+        try {
+            $n->metas->salvarRegras($admin, $ruim, $agora);
+        } catch (Throwable $e) {
+            $classe = $e::class;
+        }
+        eq(InvalidArgumentException::class, $classe, json_encode($ruim));
+    }
+    $n->pdo->exec('DROP TABLE metas_regras_log');
+    lanca(fn() => $n->metas->salvarRegras($admin, ['xp' => ['pedido_criativo' => 99]], $agora));
+    eq(30, $n->metas->regras()['xp']['pedido_criativo']);
+});
+
+t('metas: classificar duas vezes é recusado sem lançar XP de novo (T2a)', function (): void {
+    [$n, $admin, , , $ids] = cenario_auto();
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:00:00'));
+    metas_status($n, $ids['bill'], 'churn');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-15 10:00:00'));
+    $id = $n->metas->pendenciasChurn($admin)[0]['id'];
+    $n->metas->classificarChurn($admin, $id, 'operacao', '', new DateTimeImmutable('2026-12-15 11:00:00'));
+    lanca(fn() => $n->metas->classificarChurn($admin, $id, 'comercial', '', new DateTimeImmutable('2026-12-15 11:01:00')), 'já foi classificado');
+    eq('operacao', $n->pdo->query("SELECT estado FROM metas_churn WHERE id = $id")->fetchColumn());
+    eq(1, (int) $n->pdo->query("SELECT COUNT(*) FROM metas_eventos WHERE tipo = 'churn_operacao'")->fetchColumn());
+});
+
+t('metas: Churn, volta para Ativo, Churn de novo abre nova pendência (T2d)', function (): void {
+    [$n, $admin, , , $ids] = cenario_auto();
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-14 10:00:00'));
+    metas_status($n, $ids['bill'], 'churn');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-15 10:00:00'));
+    metas_status($n, $ids['bill'], 'ativo');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-16 10:00:00'));
+    metas_status($n, $ids['bill'], 'churn');
+    $n->metas->sincronizar(new DateTimeImmutable('2026-12-17 10:00:00'));
+    eq(['cancelado', 'pendente'], $n->pdo->query('SELECT estado FROM metas_churn ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+    eq('2026-12-17', $n->metas->pendenciasChurn($admin)[0]['desde']);
+});
+
+t('metas: base exatamente na mínima (90%) libera o degrau; abaixo trava (T5a)', function (): void {
+    [$n, , $ana] = cenario_auto();
+    $clis = [];
+    for ($i = 0; $i < 10; $i++) {
+        $clis[] = $n->clientes->criar($ana, ['nome' => 'CLIENTE ' . $i, 'dias' => ['sexta'], 'turno' => 'manha']);
+    }
+    metas_carteira($n, array_map(fn($c) => ['2026-12-07', $c, $ana['id']], $clis));
+    $sug = [];
+    for ($i = 0; $i < 9; $i++) {
+        $sug[] = metas_sugestao($n, $clis[$i], '2026-12-08', 'otm', 'aprovada', (int) $ana['id'], '2026-12-08 10:00:00');
+    }
+    metas_xp($n, (int) $ana['id'], 600, '2026-12-08'); // Bronze com 10 clientes
+    $agora = new DateTimeImmutable('2026-12-14 12:00:00');
+    $r = $n->metas->resumo($ana, null, $agora);
+    eq([90.0, 'bronze', false], [$r['base_mes'], $r['degrau'], $r['aguardando_base']]);
+    $n->pdo->prepare("UPDATE analise_sugestoes SET estado = 'ignorada' WHERE id = ?")->execute([$sug[0]]);
+    $r = $n->metas->resumo($ana, null, $agora);
+    eq([80.0, '', true], [$r['base_mes'], $r['degrau'], $r['aguardando_base']]);
+});
+
+t('metas: limiar do degrau usa a carteira sem arredondar (T5b)', function (): void {
+    [$n, $admin, $ana] = cenario_auto();
+    $n->metas->salvarRegras($admin, ['base_minima_pct' => 0], new DateTimeImmutable('2026-12-14 10:00:00'));
+    metas_carteira_n($n, (int) $ana['id'], 4, '2026-12-08');
+    metas_carteira_n($n, (int) $ana['id'], 3, '2026-12-09');
+    metas_carteira_n($n, (int) $ana['id'], 3, '2026-12-10'); // 10/3 = 3,333… (mostrada 3,33)
+    metas_xp($n, (int) $ana['id'], 533, '2026-12-11'); // 160 x 3,33 = 532,8 → 533, mas 160 x 3,333… = 533,3 → 534
+    $r = $n->metas->resumo($ana, null, new DateTimeImmutable('2026-12-14 12:00:00'));
+    eq(3.33, $r['carteira']);
+    eq(534, $r['degraus'][2]['xp']);
+    eq('prata', $r['degrau']);
+});
+
+t('metas: mês de gestor desativado também fecha (T5e) e a equipe diz aguardando a base (T9a)', function (): void {
+    [$n, $admin, , $beto] = cenario_auto();
+    metas_carteira_n($n, (int) $beto['id'], 2, '2026-12-10');
+    metas_xp($n, (int) $beto['id'], 300, '2026-12-11');
+    $eq = $n->metas->equipe($admin, new DateTimeImmutable('2026-12-14 12:00:00'));
+    eq([true, ''], [$eq[array_search('Beto', array_column($eq, 'nome'), true)]['aguardando_base'], $eq[array_search('Beto', array_column($eq, 'nome'), true)]['degrau']]);
+    $n->pdo->prepare('UPDATE usuarios SET ativo = 0 WHERE id = ?')->execute([(int) $beto['id']]);
+    $n->metas->sincronizar(new DateTimeImmutable('2027-01-04 09:00:00'));
+    eq(1, (int) $n->pdo->query("SELECT COUNT(*) FROM metas_meses WHERE mes = '2026-12' AND gestor_id = " . (int) $beto['id'])->fetchColumn());
 });
