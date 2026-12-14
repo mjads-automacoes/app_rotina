@@ -80,5 +80,5 @@ t('v43: existe cliente_eventos com indice por tipo e data', function (): void {
     eq(['id', 'cliente_id', 'tipo', 'dia', 'motivo', 'autor_id', 'criado_em'], $cols);
     $idx = $n->pdo->query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_cliente_eventos_tipo'")->fetchColumn();
     eq(1, (int) $idx);
-    eq(43, (int) $n->pdo->query('PRAGMA user_version')->fetchColumn());
+    eq(Db::VERSAO, (int) $n->pdo->query('PRAGMA user_version')->fetchColumn());
 });

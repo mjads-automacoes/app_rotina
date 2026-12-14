@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 43; // Minha semana: registro de eventos da carteira (cliente_eventos): v43; Piloto da Análise do dia com a Victória: v42; Esteira social por semana + artes: v41; Pesquisa de satisfação do social: v40; Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
+    public const VERSAO = 44; // Metas dos gestores: v44; Minha semana: registro de eventos da carteira (cliente_eventos): v43; Piloto da Análise do dia com a Victória: v42; Esteira social por semana + artes: v41; Pesquisa de satisfação do social: v40; Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
 
     public static function open(string $caminho): PDO
     {
@@ -230,6 +230,11 @@ final class Db
                 self::v43($pdo);
             }
 
+            // Metas dos gestores: eventos de XP, carteira, churn e fechamento mensal (14/12/2026)
+            if ($atual < 44) {
+                self::v44($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -379,6 +384,65 @@ final class Db
         $abas[] = 'analise';
         $pdo->prepare("UPDATE usuarios SET abas = ? WHERE papel = 'gestor' AND nome = 'Gabrielly' AND abas IS NULL")
             ->execute([implode(',', array_values(array_unique($abas)))]);
+    }
+
+    /** v44 (14/12/2026, Metas dos gestores): XP, foto da carteira, situacao dos clientes, churn e meses fechados. */
+    private static function v44(PDO $pdo): void
+    {
+        $pdo->exec('CREATE TABLE IF NOT EXISTS metas_eventos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            gestor_id INTEGER NOT NULL,
+            cliente_id INTEGER,
+            tipo TEXT NOT NULL,
+            ref TEXT NOT NULL,
+            xp INTEGER NOT NULL,
+            motivo TEXT NOT NULL DEFAULT \'\',
+            dia TEXT NOT NULL,
+            autor_id INTEGER,
+            criado_em TEXT NOT NULL,
+            UNIQUE (tipo, ref)
+        )');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_metas_eventos_gestor_dia ON metas_eventos(gestor_id, dia)');
+        $pdo->exec('CREATE TABLE IF NOT EXISTS metas_carteira (
+            data TEXT,
+            cliente_id INTEGER,
+            gestor_id INTEGER NOT NULL,
+            PRIMARY KEY (data, cliente_id)
+        )');
+        $pdo->exec('CREATE TABLE IF NOT EXISTS metas_situacao (
+            cliente_id INTEGER PRIMARY KEY,
+            status TEXT NOT NULL,
+            gestor_id INTEGER
+        )');
+        $pdo->exec("CREATE TABLE IF NOT EXISTS metas_churn (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            cliente_id INTEGER NOT NULL,
+            gestor_id INTEGER,
+            mes TEXT NOT NULL,
+            desde TEXT NOT NULL,
+            estado TEXT NOT NULL CHECK (estado IN ('pendente','comercial','operacao','cancelado','desfeito')),
+            observacao TEXT NOT NULL DEFAULT '',
+            classificado_por INTEGER,
+            classificado_em TEXT
+        )");
+        $pdo->exec('CREATE TABLE IF NOT EXISTS metas_meses (
+            mes TEXT,
+            gestor_id INTEGER,
+            xp INTEGER NOT NULL,
+            base_pct REAL NOT NULL,
+            carteira REAL NOT NULL,
+            degrau TEXT NOT NULL,
+            teste INTEGER NOT NULL,
+            fechado_em TEXT NOT NULL,
+            PRIMARY KEY (mes, gestor_id)
+        )');
+        $pdo->exec('CREATE TABLE IF NOT EXISTS metas_regras_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            autor_id INTEGER NOT NULL,
+            antes TEXT NOT NULL,
+            depois TEXT NOT NULL,
+            criado_em TEXT NOT NULL
+        )');
     }
 
     /**
