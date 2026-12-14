@@ -104,7 +104,7 @@ final class App
 
         // abas liberadas na Equipe (pedido do dono 01/12/2026): aba escondida = fora do menu e endereco bloqueado
         $aba = self::abaDoCaminho($caminho);
-        $minhas = Auth::abasDe($u);
+        $minhas = Auth::abasEfetivas($u);
 
         // tarefas sao usadas pela Rotina e pela ficha do cliente: liberadas se uma das duas estiver
         // aba Esteira (02/12/2026): abre para quem tem pelo menos uma das duas esteiras

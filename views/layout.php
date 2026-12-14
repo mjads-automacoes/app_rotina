@@ -35,7 +35,7 @@ $menu['Sistema']['equipe'] = ['/equipe', 'Equipe', 'equipe'];
 
 // abas liberadas para a pessoa na Equipe (pedido do dono 01/12/2026): as outras saem do menu
 if ($usuario !== null) {
-    $liberadas = Auth::abasDe($usuario);
+    $liberadas = Auth::abasEfetivas($usuario);
     foreach ($menu as $grupo => $itens) {
         foreach (array_keys($itens) as $chave) {
             $semEsteira = $chave === 'esteira' && array_intersect(['designer', 'video_maker'], $liberadas) === [];

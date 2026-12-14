@@ -641,3 +641,15 @@ t('metas http: admin salva regras e classifica churn pela API', function (): voi
     eq(200, api($app, $admin, '/api/metas/ajuste', ['gestor_id' => $anaId, 'xp' => 15, 'motivo' => 'bônus'])['status']);
     eq(1, (int) $pdo->query("SELECT COUNT(*) FROM metas_eventos WHERE gestor_id = $anaId AND xp = 15")->fetchColumn());
 });
+
+t('metas http: gestor com abas personalizadas recebe Minhas metas quando ligado', function (): void {
+    [$app, $pdo, $admin, $ana] = cenario_http();
+    $pdo->exec("UPDATE usuarios SET abas = 'rotina' WHERE email = 'ana@exemplo.com'");
+    eq(302, req($app, $ana, 'GET', '/metas')->status);
+    api($app, $admin, '/api/metas/regras', ['ligado' => true]);
+    eq(200, req($app, $ana, 'GET', '/metas')->status);
+    ok(str_contains(req($app, $ana, 'GET', '/metas')->body, 'Minhas metas'));
+    api($app, $admin, '/api/metas/regras', ['ligado' => false]);
+    eq(302, req($app, $ana, 'GET', '/metas')->status);
+    ok(!str_contains(req($app, $ana, 'GET', '/')->body, 'Minhas metas'));
+});

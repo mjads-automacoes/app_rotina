@@ -98,6 +98,17 @@ final class Auth
         return array_values(array_intersect($possiveis, explode(',', (string) $u['abas'])));
     }
 
+    /**
+     * Abas que a pessoa realmente abre: as marcadas na Equipe e, para todo gestor, Minhas metas (14/12/2026);
+     * quem esconde a aba enquanto as metas estão desligadas é o App (metasEscondida).
+     */
+    public static function abasEfetivas(array $u): array
+    {
+        $abas = self::abasDe($u);
+
+        return ($u['papel'] ?? '') === 'gestor' && !in_array('metas', $abas, true) ? [...$abas, 'metas'] : $abas;
+    }
+
     public function definirAbas(int $id, array $abas): void
     {
         $abas = array_values(array_intersect(array_keys(self::ABAS), array_map('strval', $abas)));
