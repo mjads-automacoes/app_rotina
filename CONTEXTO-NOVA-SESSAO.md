@@ -568,3 +568,28 @@ Quatro protótipos animados em `public/prototipos/login-1..4.html` (+ `.css`/`.j
 1. Quadro vivo (kanban 3D com XP) · 2. Órbita dos agentes (núcleo R + 4 agentes) · 3. Semana da rotina (prisma Seg–Sex, sol dos turnos) · 4. Esteira da agência (linha isométrica).
 **Escolhido o 4 (11/12/2026) e aplicado no login real:** `views/login.php` é página inteira (fora do layout; `App::tela` devolve direto quando a view é `login`), com `public/assets/login.css` e `public/assets/login.js` (cópia do protótipo 4, envio de verdade, tema lido/gravado em `rotina_tema`; o Claro abre no Escuro porque o login só tem Escuro/Neon). Os contadores da cena (posts, pedidos, clientes) são decorativos, não vêm do banco.
 A pasta `public/prototipos/` foi apagada a pedido do dono (11/12/2026); os 4 protótipos ficam só no histórico do git.
+
+## 17. Metas dos gestores · etapa 1 · 14/12/2026
+
+Especificação: `docs/superpowers/specs/2026-12-14-metas-gestores-design.md`. Pedido do Guilherme: trocar o XP enfeite do topo da Rotina por metas de verdade, para recompensar o que evita o churn de operação (gestor atencioso e proativo). Meta **individual** (cada gestor contra a própria carteira, sem ranking), em degraus mensais Bronze, Prata, Ouro e Diamante. Nenhum valor em dinheiro aparece em tela nenhuma.
+
+- **Como pontua:** a "base" é a % do obrigatório cumprido na semana (rotina do cliente concluída nos dias programados + uma novidade por semana para cada cliente). Por cima, o XP de bônus. O degrau do mês só vale se a base média for de pelo menos 90%. Tudo o que o gestor marca sozinho tem teto, para não dar para subir só clicando.
+- **Churn:** cliente que vai para Churn abre uma pendência para o admin classificar como comercial (não mexe em XP) ou de operação (−500 XP e o mês perde o bônus sem churn). Só admin classifica. Churn desfeito devolve os −500.
+- **Código:** `src/Metas.php` (`$n->metas`), chamado a cada requisição por `Metas::sincronizar` (foto da carteira, churn, pedidos, decisões e fechamento do mês). Telas: faixa no topo da Rotina (`#metasFaixa`), aba **Minhas metas** (`GET /metas`, `public/assets/metas.js`, medalhão, extrato, meses fechados, comemoração ao subir de degrau) e o painel do admin (regras, pendências de churn, visão da equipe, pedidos sem vínculo, ajuste manual com motivo). API em `/api/metas/*`. Testes: `tests/metas_test.php` e `tests/metas_browser_test.js`.
+- **Banco v44** (tabelas novas, nada antigo mudou):
+  - `metas_eventos`: cada ponto de XP (gestor, cliente, tipo, ref, xp, motivo, dia). `UNIQUE (tipo, ref)` impede pontuar duas vezes a mesma coisa.
+  - `metas_carteira`: foto diária de qual cliente estava com qual gestor (chave data + cliente).
+  - `metas_situacao`: última situação conhecida de cada cliente, para perceber a entrada em Churn ou a saída da carteira.
+  - `metas_churn`: pendências e classificação (`pendente`, `comercial`, `operacao`, `cancelado`, `desfeito`), com observação e quem classificou.
+  - `metas_meses`: resultado fechado de cada mês por gestor (XP, base, carteira, degrau, se foi teste). Não muda depois, salvo ajuste manual do admin.
+  - `metas_regras_log`: quem mudou as regras, quando, antes e depois.
+- **Regras padrão** (`Metas::REGRAS_PADRAO`; o admin edita na tela e vale dali para frente; as salvas ficam em `configuracoes`, chave `metas_regras`):
+  - `ligado`: **false**. `inicio`: **2027-01-01**.
+  - XP: pedido de criativo **30**, decisão na Análise do dia **15**, semana com base 100% **100**, churn de operação **−500**.
+  - Tetos: **8** pedidos de criativo por semana; **1** decisão por cliente por dia.
+  - Bônus de mês sem churn de operação: **10%** do XP do mês. Base mínima para valer o degrau: **90%**.
+  - Degraus (XP por cliente no mês): Bronze **60**, Prata **110**, Ouro **160**, Diamante **220**.
+  - `admins_participantes`: vazio (admins não participam, salvo se ligados na tela de Regras).
+- **Interruptor `ligado` começa DESLIGADO.** Com ele desligado os gestores não veem faixa nem aba (só o admin abre a página e o painel). **Ligar é decisão do Guilherme**; nenhum agente liga sozinho. Vale a partir de 01/01/2027; antes disso, ligado, o restante de dezembro roda como "Temporada de teste", visível e zerado em 01/01.
+- **Etapa 2 pendente (plano separado):** a ponte do WhatsApp (VPS, por patch) mandar um evento por mensagem em grupo de cliente (contato de segunda e sexta, resposta em 2 horas úteis, áudios, conversa respondida, dia livre, detector de texto repetido). Hoje nada disso pontua; a base só usa o que a Rotina já sabe.
+- **Seed de demonstração** liga as metas (para os testes e prints); em produção o padrão é desligado.
