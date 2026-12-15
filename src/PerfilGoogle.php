@@ -164,7 +164,7 @@ final class PerfilGoogle
         }
     }
 
-    /** Prazo com as pausas, dias restantes e cor (verde 3+, amarelo 0 a 2, vermelho estourado, pausado). */
+    /** Prazo com as pausas, dias restantes e cor (verde 3+ dias úteis, amarelo 0 a 2, vermelho estourado, pausado). */
     public function prazo(array $e, DateTimeImmutable $agora): array
     {
         if (empty($e['prazo']) || in_array($e['coluna'], self::FINAIS, true)) {
@@ -177,7 +177,7 @@ final class PerfilGoogle
         if ($pausado) {
             $prazo = self::maisDiasUteis($prazo, self::dias((string) $e['pausado_desde'], $agora));
         }
-        $dias = (int) $hoje->diff($prazo)->format('%r%a');
+        $dias = $prazo >= $hoje ? self::diasUteisEntre($hoje, $prazo) : -self::diasUteisEntre($prazo, $hoje);
 
         return ['prazo' => $prazo->format('Y-m-d'), 'dias_restantes' => $dias, 'cor' => $pausado ? 'pausado' : ($dias < 0 ? 'vermelho' : ($dias <= 2 ? 'amarelo' : 'verde'))];
     }
@@ -489,12 +489,26 @@ final class PerfilGoogle
             'dias_restantes' => $p['dias_restantes'], 'cor' => $p['cor'], 'dominio_cliente' => (string) ($e['dominio'] ?? ''), 'extra' => $e['extra'], 'atualizado_em' => $e['atualizado_em']];
     }
 
+    /** Dias úteis da pausa: de pausado_desde até hoje (pausa de sexta a segunda = 1). */
     private static function dias(string $desde, DateTimeImmutable $agora): int
     {
         $a = new DateTimeImmutable(substr($desde, 0, 10));
         $b = new DateTimeImmutable($agora->format('Y-m-d'));
 
-        return max(0, (int) $a->diff($b)->format('%r%a'));
+        return $b > $a ? self::diasUteisEntre($a, $b) : 0;
+    }
+
+    /** Dias úteis (seg a sex) depois de $a até $b, incluindo $b. */
+    private static function diasUteisEntre(DateTimeImmutable $a, DateTimeImmutable $b): int
+    {
+        $n = 0;
+        for ($d = $a->modify('+1 day'); $d <= $b; $d = $d->modify('+1 day')) {
+            if ((int) $d->format('N') <= 5) {
+                $n++;
+            }
+        }
+
+        return $n;
     }
 
     private static function extra(string $json): array

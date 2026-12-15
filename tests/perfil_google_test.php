@@ -181,3 +181,44 @@ t('perfil google (aba): v46 libera a aba Google para quem já tem a Rotina; API 
     eq(true, in_array('google', Auth::abasDe($n->auth->buscar((int) $beto['id'])), true), 'quem tinha a Rotina ganha a aba');
     eq(true, in_array('google', Auth::abasDe($ana), true), 'padrão do gestor inclui a aba');
 });
+
+t('perfil google http: gestor com a aba Google usa os botões; a aba Gravações não abre o Google', function (): void {
+    $pdo = banco_teste();
+    $app = new App($pdo, static fn (): DateTimeImmutable => new DateTimeImmutable('2026-12-14 10:00', new DateTimeZone('America/Sao_Paulo')));
+    $n = Nucleo::montar($pdo);
+    $admin = $n->auth->buscar($n->auth->criar('Admin', 'admin@exemplo.com', 'senhaforte1', 'admin'));
+    $ana = $n->auth->buscar($n->auth->criar('Ana', 'ana@exemplo.com', 'senhaforte1', 'gestor'));
+    $beto = $n->auth->buscar($n->auth->criar('Beto', 'beto@exemplo.com', 'senhaforte1', 'gestor'));
+    $n->auth->definirAbas((int) $ana['id'], ['rotina', 'google']);
+    $n->auth->definirAbas((int) $beto['id'], ['rotina', 'gravacoes']);
+    $id = pg_com_proposta($n, $admin, $ana, 'Oficina Http');
+    $s = [];
+    foreach (['ana' => 'ana@exemplo.com', 'beto' => 'beto@exemplo.com'] as $quem => $email) {
+        $x = new Sessao();
+        $app->handle(new Request('GET', '/login', [], [], [], '10.0.0.1', $x));
+        $app->handle(new Request('POST', '/login', [], ['csrf' => (string) $x->d['csrf'], 'email' => $email, 'senha' => 'senhaforte1'], [], '10.0.0.1', $x));
+        $s[$quem] = $x;
+    }
+    $req = static function (Sessao $x, string $metodo, string $caminho, array $dados = []) use ($app): int {
+        return $app->handle(new Request($metodo, $caminho, $metodo === 'GET' ? $dados : [], $metodo === 'POST' ? $dados : [], ['X-CSRF-Token' => (string) $x->d['csrf']], '10.0.0.1', $x))->status;
+    };
+    eq(200, $req($s['ana'], 'GET', '/api/google'), 'Ana lê o quadro');
+    eq(200, $req($s['ana'], 'POST', '/api/google/' . $id . '/marcar_item', ['alvo' => 'descricao']), 'Ana marca item');
+    eq(200, $req($s['ana'], 'POST', '/api/google/' . $id . '/apliquei'), 'Ana aplica');
+    eq(403, $req($s['beto'], 'POST', '/api/google/' . $id . '/conferi'), 'Gravações não dá acesso ao Google');
+    eq(403, $req($s['ana'], 'POST', '/api/google/desconectar'), 'desconectar Google Agenda continua da aba Gravações');
+});
+
+t('perfil google: pausa de sexta a segunda conta 1 dia útil; dias restantes em dias úteis', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $c = pg_cliente($n, $ana, 'Fim de semana');
+    $n->onboarding->concluir($ana, $c, new DateTimeImmutable('2026-12-11 10:00')); // sexta, prazo qua 16/12
+    $id = $n->perfilGoogle->cartoes($admin)[0]['id'];
+    $g = $n->perfilGoogle->cartoes($admin, false, new DateTimeImmutable('2026-12-11 10:00'))[0];
+    eq([3, 'verde'], [$g['dias_restantes'], $g['cor']], 'sexta -> quarta = 3 dias úteis');
+    $n->perfilGoogle->moverEscritorio($id, 'falta_acesso', 'sem gerente', new DateTimeImmutable('2026-12-11 15:00'));
+    eq('2026-12-17', $n->perfilGoogle->cartoes($admin, false, new DateTimeImmutable('2026-12-14 09:00'))[0]['prazo_atual'], 'pausado de sexta a segunda: +1 dia útil');
+    $n->perfilGoogle->moverEscritorio($id, 'na_fila', 'acesso ok', new DateTimeImmutable('2026-12-14 09:00'));
+    $g = $n->perfilGoogle->cartoes($admin, false, new DateTimeImmutable('2026-12-14 09:00'))[0];
+    eq(['2026-12-17', 3], [$g['prazo'], $g['dias_restantes']]);
+});

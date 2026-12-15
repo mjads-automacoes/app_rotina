@@ -628,7 +628,7 @@ final class App
             str_starts_with($c, '/integracoes') || str_starts_with($c, '/importar') => 'integracoes',
             $c === '/equipe' || str_starts_with($c, '/equipe/') => 'equipe',
             $c === '/analise' || str_starts_with($c, '/api/analise') => 'analise', // Análise do dia
-            $c === '/gravacoes' || str_starts_with($c, '/api/gravacoes') || str_starts_with($c, '/google/') || str_starts_with($c, '/api/google/') => 'gravacoes', // Gravações com o videomaker (e a conexão com o Google Agenda)
+            $c === '/gravacoes' || str_starts_with($c, '/api/gravacoes') || str_starts_with($c, '/google/') || $c === '/api/google/desconectar' => 'gravacoes', // Gravações com o videomaker (e a conexão com o Google Agenda)
             $c === '/sites' || str_starts_with($c, '/api/sites') => 'sites', // Esteira de Sites
             $c === '/google' || str_starts_with($c, '/api/google') => 'google', // Perfil da Empresa no Google
             $c === '/metas' || str_starts_with($c, '/api/metas') => 'metas', // Metas dos gestores
