@@ -274,16 +274,18 @@ final class Pedidos
             }
         }
 
-        // entregues: o mais recente no topo; para aprovação: a entrega mais recente no topo (pedido do dono 15/12/2026);
+        // para aprovação e entregues: a entrega mais recente no topo (pedido do dono 15/12/2026);
         // as outras: atrasados primeiro (mais dias de atraso no topo), depois por prazo
+        $porEntrega = static fn (array $a, array $b): int => [$b['entregue_em'] ?: $b['atualizado_em'], $b['id']] <=> [$a['entregue_em'] ?: $a['atualizado_em'], $a['id']];
         foreach ($r['colunas'] as $k => &$ps) {
-            usort($ps, static fn (array $a, array $b): int => match ($k) {
-                'entregues' => strcmp((string) $b['atualizado_em'], (string) $a['atualizado_em']),
-                'aprovar' => [$b['entregue_em'] ?: $b['atualizado_em'], $b['id']] <=> [$a['entregue_em'] ?: $a['atualizado_em'], $a['id']],
-                default => [$b['dias_atraso'], (string) $a['prazo'], $a['id']] <=> [$a['dias_atraso'], (string) $b['prazo'], $b['id']],
-            });
+            usort($ps, in_array($k, ['aprovar', 'entregues'], true) ? $porEntrega
+                : static fn (array $a, array $b): int => [$b['dias_atraso'], (string) $a['prazo'], $a['id']] <=> [$a['dias_atraso'], (string) $b['prazo'], $b['id']]);
         }
         unset($ps);
+
+        if (in_array((string) ($f['ver'] ?? ''), ['entregues', 'cancelados'], true)) {
+            usort($r['lista'], $porEntrega);
+        }
 
         $r['setores'] = $setores;
         $r['solicitantes'] = array_keys($solicitantes);
