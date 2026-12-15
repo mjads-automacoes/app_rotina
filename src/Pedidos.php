@@ -221,9 +221,11 @@ final class Pedidos
             'resumo' => ['voce' => 0, 'atrasados' => 0, 'agente' => 0, 'entregues' => 0], 'solicitantes' => []];
 
         $midias = $this->midiasDosPedidos(array_column($todos, 'id'));
+        $entregas = $this->ultimasEntregas(array_column($todos, 'id'));
 
         foreach ($todos as $p) {
             $p['midias'] = $midias[$p['id']] ?? [];
+            $p['entregue_em'] = $entregas[$p['id']] ?? '';
             $aberto = !in_array($p['status'], self::FINAIS, true);
             $p['atrasado'] = $aberto && (string) $p['prazo'] < $hoje;
             $p['dias_atraso'] = $p['atrasado'] ? (int) (new DateTimeImmutable($hoje))->diff(new DateTimeImmutable((string) $p['prazo']))->days : 0;
@@ -272,11 +274,14 @@ final class Pedidos
             }
         }
 
-        // atrasados primeiro (mais dias de atraso no topo), depois por prazo
+        // entregues: o mais recente no topo; para aprovação: a entrega mais recente no topo (pedido do dono 15/12/2026);
+        // as outras: atrasados primeiro (mais dias de atraso no topo), depois por prazo
         foreach ($r['colunas'] as $k => &$ps) {
-            usort($ps, static fn (array $a, array $b): int => $k === 'entregues'
-                ? strcmp((string) $b['atualizado_em'], (string) $a['atualizado_em'])
-                : [$b['dias_atraso'], (string) $a['prazo'], $a['id']] <=> [$a['dias_atraso'], (string) $b['prazo'], $b['id']]);
+            usort($ps, static fn (array $a, array $b): int => match ($k) {
+                'entregues' => strcmp((string) $b['atualizado_em'], (string) $a['atualizado_em']),
+                'aprovar' => [$b['entregue_em'] ?: $b['atualizado_em'], $b['id']] <=> [$a['entregue_em'] ?: $a['atualizado_em'], $a['id']],
+                default => [$b['dias_atraso'], (string) $a['prazo'], $a['id']] <=> [$a['dias_atraso'], (string) $b['prazo'], $b['id']],
+            });
         }
         unset($ps);
 
@@ -590,6 +595,25 @@ final class Pedidos
     }
 
     /** Arquivos do Drive da entrega atual de cada pedido (a última entrega + o que foi anexado depois dela). */
+    /** Data da última entrega de cada pedido ([id => criado_em]); quem nunca foi entregue fica de fora. */
+    public function ultimasEntregas(array $ids): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        $r = [];
+
+        foreach (array_chunk($ids, 500) as $parte) {
+            $st = $this->pdo->prepare("SELECT pedido_id, MAX(criado_em) AS quando FROM pedido_eventos WHERE tipo = 'entrega' AND pedido_id IN ("
+                . implode(',', array_fill(0, count($parte), '?')) . ') GROUP BY pedido_id');
+            $st->execute($parte);
+
+            foreach ($st->fetchAll() as $e) {
+                $r[(int) $e['pedido_id']] = (string) $e['quando'];
+            }
+        }
+
+        return $r;
+    }
+
     public function midiasDosPedidos(array $ids): array
     {
         $ids = array_values(array_unique(array_map('intval', $ids)));

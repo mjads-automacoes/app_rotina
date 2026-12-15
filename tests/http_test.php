@@ -573,7 +573,7 @@ t('agentes: organizador por setor (tabela em Todos, quadro no setor) e aprovar/p
     eq(['abertos' => 3, 'atrasados' => 1, 'fila' => 0, 'falta' => 1, 'aprovar' => 2], array_intersect_key($org['setores']['criativos'], array_flip(['abertos', 'atrasados', 'aprovar', 'falta', 'fila'])));
     eq(1, $org['setores']['social_media']['fila']);
     $c = $n->pedidos->organizador($adm, ['setor' => 'criativos'], $hoje);
-    eq([$a1, $a2], array_column($c['colunas']['aprovar'], 'id'), 'atrasado primeiro');
+    eq([$a2, $a1], array_column($c['colunas']['aprovar'], 'id'), 'entrega mais recente primeiro (pedido do dono 15/12/2026)');
     eq(['voce' => 3, 'atrasados' => 1, 'agente' => 0, 'entregues' => 0], $c['resumo']);
     eq([$a1], array_column($n->pedidos->organizador($adm, ['setor' => 'criativos', 'urgentes' => '1'], $hoje)['colunas']['aprovar'], 'id'), 'so urgentes');
     $todos = req($app, $admin, 'GET', '/agentes')->body;
