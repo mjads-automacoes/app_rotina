@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 44; // Metas dos gestores: v44; Minha semana: registro de eventos da carteira (cliente_eventos): v43; Piloto da Análise do dia com a Victória: v42; Esteira social por semana + artes: v41; Pesquisa de satisfação do social: v40; Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
+    public const VERSAO = 45; // Análise do dia para todos os gestores: v45; Metas dos gestores: v44; Minha semana: registro de eventos da carteira (cliente_eventos): v43; Piloto da Análise do dia com a Victória: v42; Esteira social por semana + artes: v41; Pesquisa de satisfação do social: v40; Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
 
     public static function open(string $caminho): PDO
     {
@@ -235,6 +235,11 @@ final class Db
                 self::v44($pdo);
             }
 
+            // Análise do dia liberada para todos os gestores (15/12/2026)
+            if ($atual < 45) {
+                self::v45($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -384,6 +389,27 @@ final class Db
         $abas[] = 'analise';
         $pdo->prepare("UPDATE usuarios SET abas = ? WHERE papel = 'gestor' AND nome = 'Gabrielly' AND abas IS NULL")
             ->execute([implode(',', array_values(array_unique($abas)))]);
+    }
+
+    /**
+     * v45 (15/12/2026, pedido do dono): fim do piloto, a Analise do dia vale para todos os gestores de trafego. So entra
+     * para gestor com pelo menos 1 cliente (social e videomaker tambem sao papel gestor e ficam como estao). Sem lista
+     * de abas propria: padrao de gestor + Analise do dia; com lista propria: so ganha a Analise do dia.
+     */
+    private static function v45(PDO $pdo): void
+    {
+        $sel = $pdo->query("SELECT u.id, u.abas FROM usuarios u WHERE u.papel = 'gestor'
+            AND EXISTS (SELECT 1 FROM clientes c WHERE c.gestor_id = u.id)");
+        $upd = $pdo->prepare('UPDATE usuarios SET abas = ? WHERE id = ?');
+        foreach ($sel->fetchAll(PDO::FETCH_ASSOC) as $u) {
+            $abas = $u['abas'] === null || $u['abas'] === ''
+                ? Auth::abasDe(['papel' => 'gestor', 'abas' => null])
+                : explode(',', (string) $u['abas']);
+            if (!in_array('analise', $abas, true)) {
+                $abas[] = 'analise';
+                $upd->execute([implode(',', $abas), $u['id']]);
+            }
+        }
     }
 
     /** v44 (14/12/2026, Metas dos gestores): XP, foto da carteira, situacao dos clientes, churn e meses fechados. */

@@ -59,7 +59,7 @@ t('metas: participantes são gestores mais admins ligados', function (): void {
 
 t('metas: v44 cria as tabelas e churn recusa estado inválido', function (): void {
     [$n] = nucleo_teste();
-    eq(44, (int) $n->pdo->query('PRAGMA user_version')->fetchColumn());
+    eq(Db::VERSAO, (int) $n->pdo->query('PRAGMA user_version')->fetchColumn());
     foreach (['metas_eventos', 'metas_carteira', 'metas_situacao', 'metas_churn', 'metas_meses', 'metas_regras_log'] as $tabela) {
         eq(1, (int) $n->pdo->query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '" . $tabela . "'")->fetchColumn(), $tabela);
     }

@@ -82,3 +82,23 @@ t('v43: existe cliente_eventos com indice por tipo e data', function (): void {
     eq(1, (int) $idx);
     eq(Db::VERSAO, (int) $n->pdo->query('PRAGMA user_version')->fetchColumn());
 });
+
+t('v45: Analise do dia para todo gestor com cliente; lista propria so ganha a aba; social sem cliente nao muda', function (): void {
+    [$n, $admin, $ana, $beto] = nucleo_teste();
+    $c = $n->auth->buscar($n->auth->criar('Carla', 'carla@exemplo.com', 'senhaforte1', 'gestor'));
+    $d = $n->auth->buscar($n->auth->criar('Davi', 'davi@exemplo.com', 'senhaforte1', 'gestor'));
+    $n->clientes->criar($ana, ['nome' => 'CLIENTE ANA', 'dias' => ['segunda'], 'turno' => 'manha']);
+    $n->clientes->criar($beto, ['nome' => 'CLIENTE BETO', 'dias' => ['segunda'], 'turno' => 'manha']);
+    $n->clientes->criar($c, ['nome' => 'CLIENTE CARLA', 'dias' => ['segunda'], 'turno' => 'manha']);
+    $n->auth->definirAbas($ana['id'], ['rotina', 'clientes']);
+    $n->auth->definirAbas($beto['id'], ['rotina', 'analise']);
+    $n->auth->definirAbas($d['id'], ['designer']);
+    $n->pdo->exec('PRAGMA user_version = 44');
+    Db::migrate($n->pdo);
+    eq('rotina,clientes,analise', $n->auth->buscar($ana['id'])['abas'], 'lista propria ganha a Analise do dia');
+    eq('rotina,analise', $n->auth->buscar($beto['id'])['abas'], 'nao duplica');
+    $abasC = Auth::abasDe($n->auth->buscar((int) $c["id"]));
+    eq([], array_values(array_diff(Auth::abasDe(['papel' => 'gestor', 'abas' => null]), $abasC)), 'sem lista propria: mantem as padrao');
+    ok(in_array('analise', $abasC, true), 'e ganha a Analise do dia');
+    eq('designer', $n->auth->buscar($d['id'])['abas'], 'gestor sem cliente (social) nao muda');
+});
