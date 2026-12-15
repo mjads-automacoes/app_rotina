@@ -96,7 +96,7 @@ echo json_encode(['admin' => (int) $adm['id'], 'ana' => $ana, 'regras' => $n->me
       assert.ok(await esperar("location.pathname !== '/login'"), 'entrou como ' + email);
       assert.ok(await esperar("!!document.querySelector('.menu .marca')"), 'menu carregou (' + email + ' em ' + (await ev('location.href + " " + document.body.innerText.slice(0, 300)')) + ')');
     };
-    const sair = async () => { await ev("document.querySelector('form[action=\"/logout\"]').requestSubmit()"); assert.ok(await esperar("location.pathname === '/login'"), 'saiu'); };
+    const sair = async () => { await ir('/conta'); await ev("document.querySelector('form[action=\"/logout\"]').requestSubmit()"); assert.ok(await esperar("location.pathname === '/login'"), 'saiu'); };
     await send('Page.enable'); await send('Runtime.enable'); await send('Log.enable');
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 
@@ -108,6 +108,11 @@ echo json_encode(['admin' => (int) $adm['id'], 'ana' => $ana, 'regras' => $n->me
     const faixa = await texto('#metasFaixa');
     assert.ok(faixa.includes('XP no mês'), 'pílula de XP do mês: ' + faixa);
     assert.ok(faixa.includes('Obrigatório da semana:'), 'obrigatório da semana: ' + faixa);
+    // sem carteira (ex.: admin sem clientes): so o aviso; sem degraus nem obrigatorio (14/12/2026)
+    await ev(`(() => { const f0 = window.fetch; window.fetch = async (...a) => { const r = await f0(...a); if (String(a[0]).includes('/api/metas/resumo')) { const j = await r.clone().json(); j.sem_carteira = true; return new Response(JSON.stringify(j), { status: 200, headers: { 'Content-Type': 'application/json' } }); } return r; }; document.dispatchEvent(new Event('rotina-atualizar')); })()`);
+    assert.ok(await esperar("(() => { const f = document.getElementById('metasFaixa'), e = f && f.querySelector('.metas-escada'); return !!e && e.hidden && f.textContent.includes('Sem clientes na carteira') && !f.querySelector('.metas-base'); })()"), 'sem carteira: só o aviso, sem degraus nem obrigatório');
+    await ir('/');
+    assert.ok(await esperar("(() => { const e = document.querySelector('#metasFaixa .metas-escada'); return !!e && !e.hidden; })()"), 'com carteira os degraus voltam');
     assert.ok(faixa.includes('Temporada de teste'), 'selo de temporada de teste (dezembro): ' + faixa);
     assert.equal(await ev("document.querySelectorAll('#metasFaixa .metas-degrau').length"), 4, '4 degraus na escada');
     assert.equal(await ev("[...document.querySelectorAll('#metasFaixa .metas-degrau')].map(d => d.querySelector('.metas-medalha').textContent).join('')"), '🥉🥈🥇💎', 'medalhas na ordem');

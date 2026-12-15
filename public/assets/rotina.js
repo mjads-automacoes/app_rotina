@@ -230,7 +230,7 @@
     const xpNum = el("b", { text: numero(anterior ? anterior.xp : r.xp) });
     p.linha.replaceChildren(...[
       el("span", { class: "metas-xp", title: "XP somado no mês" }, [el("span", { text: "⚡ ", "aria-hidden": "true" }), xpNum, el("span", { text: " XP no mês" })]),
-      el("span", { class: "metas-base" + (base >= r.base_minima ? " is-ok" : ""), title: "Mínimo para valer o degrau: " + r.base_minima + "%" },
+      r.sem_carteira ? null : el("span", { class: "metas-base" + (base >= r.base_minima ? " is-ok" : ""), title: "Mínimo para valer o degrau: " + r.base_minima + "%" },
         [el("span", { text: "Obrigatório da semana: " }), el("b", { text: base + "%" }), base >= r.base_minima ? el("span", { text: " ✅" }) : null].filter(Boolean)),
       r.teste ? el("span", { class: "metas-selo", text: "Temporada de teste" }) : null,
       !r.ligado ? el("span", { class: "metas-selo is-off", text: "Desligada para os gestores" }) : null,
@@ -238,6 +238,8 @@
       r.aguardando_base ? el("span", { class: "metas-aviso", text: "Aguardando a base (mín. " + r.base_minima + "%)" }) : null,
     ].filter(Boolean));
 
+    // sem clientes na carteira nao ha degrau a alcancar: so o aviso, sem a escada
+    p.escada.hidden = !!r.sem_carteira;
     // escada: posicao de cada degrau proporcional ao limiar; a barra enche ate o XP do mes
     const max = Math.max(0, ...r.degraus.map((x) => x.xp));
     const pos = r.degraus.map((x, i) => (max > 0 ? Math.max(8, (x.xp / max) * 96) : POS_FIXA[i] || 96));

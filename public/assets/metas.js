@@ -117,7 +117,7 @@
 
     const info = el("div", { class: "metas-info" }, [
       el("div", {}, [el("span", { class: "metas-xp metas-xp-grande" }, [el("span", { "aria-hidden": "true", text: "⚡ " }), xpNum, el("span", { text: " XP no mês" })])]),
-      falta, base, selos.length ? el("div", { class: "metas-selos" }, selos) : null, contadores, degraus,
+      falta, r.sem_carteira ? null : base, selos.length ? el("div", { class: "metas-selos" }, selos) : null, contadores, r.sem_carteira ? null : degraus,
     ]);
     return el("section", { class: "cartao metas-medalhao is-" + (atual ? atual.id : "nenhum"), "aria-label": "Degrau do mês" }, [el("div", { class: "metas-brilho", "aria-hidden": "true" }), anel, info]);
   }
