@@ -593,3 +593,11 @@ Especificação: `docs/superpowers/specs/2026-12-14-metas-gestores-design.md`. P
 - **Interruptor `ligado` começa DESLIGADO.** Com ele desligado os gestores não veem faixa nem aba (só o admin abre a página e o painel). **Ligar é decisão do Guilherme**; nenhum agente liga sozinho. Vale a partir de 01/01/2027; antes disso, ligado, o restante de dezembro roda como "Temporada de teste", visível e zerado em 01/01.
 - **Etapa 2 pendente (plano separado):** a ponte do WhatsApp (VPS, por patch) mandar um evento por mensagem em grupo de cliente (contato de segunda e sexta, resposta em 2 horas úteis, áudios, conversa respondida, dia livre, detector de texto repetido). Hoje nada disso pontua; a base só usa o que a Rotina já sabe.
 - **Seed de demonstração** liga as metas (para os testes e prints); em produção o padrão é desligado.
+
+## 18. Perfil da Empresa no Google · fase 1 · 15/12/2026
+- **Aba "Perfil Google"** (`/google`, `views/google.php`, `public/assets/google.js`, `src/PerfilGoogle.php`): esteira tipo `google` na tabela `esteira`. Colunas: Na fila → Falta acesso (pausa o prazo) → Proposta pronta → Aplicando → Otimizado, e Não fazer. Prazo de 3 dias úteis; pausa e dias restantes contados em dias úteis.
+- **Entrada:** `Onboarding::concluir` cria o cartão e a tarefa "OTIMIZAR PERFIL GOOGLE - <cliente>" para o gestor (origem `perfil-google:<id>`, não trava a ativação). Admin põe cliente antigo pela barra da aba ("Pôr na esteira"). Cliente desligado/inativo vai para Não fazer no tick.
+- **Gestor** (só os próprios clientes): marca item, Copiar, "Apliquei no Google" (→ Aplicando), "Conferi" (→ Otimizado), "Não fazer" (com motivo), responde pendência. Nome, categoria principal e endereço são sempre manuais.
+- **MCP** (só chave `escritorio`): `listar_google`, `google_mover`, `google_proposta`, `google_pendencias`, `google_respostas`, `google_marcar_tratado`.
+- **Banco v46:** só acrescenta `google` às abas gravadas de quem tem `rotina`. `abaDoCaminho`: `/api/google/desconectar` continua da aba Gravações (Google Agenda); o resto de `/google` e `/api/google` é da aba Google.
+- Fase 2 (API do Google, avaliações) depende da liberação do acesso à API pedida pelo dono. Plano em `Escritório de agente/docs/superpowers/plans/2026-12-14-perfil-google.md`.
