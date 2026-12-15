@@ -47,7 +47,10 @@ t('perfil google: cliente antigo não entra sozinho; por_na_esteira só para adm
     $n->perfilGoogle->sincronizar(new DateTimeImmutable('2026-12-15 10:00'));
     eq([], $n->perfilGoogle->cartoes($admin), 'sincronizar não adiciona antigos');
     lanca(fn () => $n->perfilGoogle->porNaEsteira($ana, $c, new DateTimeImmutable('2026-12-15 10:00')), 'administrador');
+    eq(['Antigo'], array_column($n->perfilGoogle->foraDaEsteira($admin), 'nome'));
+    eq([], $n->perfilGoogle->foraDaEsteira($ana), 'gestor não recebe a lista');
     $n->perfilGoogle->porNaEsteira($admin, $c, new DateTimeImmutable('2026-12-15 10:00'));
+    eq([], $n->perfilGoogle->foraDaEsteira($admin), 'quem entrou sai da lista');
     $g = $n->perfilGoogle->cartoes($admin);
     eq(['na_fila', '2026-12-18'], [$g[0]['coluna'], $g[0]['prazo']]);
 });
@@ -136,4 +139,45 @@ t('perfil google: pendência respondida pelo gestor vira resposta para o escrit�
     eq(['responder_pendencia', 'Seg a sex 8h às 18h'], [$r[0]['acao'], $r[0]['texto']]);
     $n->perfilGoogle->marcarTratado($id, $r[0]['id']);
     eq([], $n->perfilGoogle->respostas());
+});
+
+t('perfil google (MCP): o escritório lista, grava proposta e pendências, move e trata respostas; outros agentes não veem', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $c = pg_cliente($n, $ana, 'Via MCP');
+    $n->onboarding->concluir($ana, $c, new DateTimeImmutable('2026-12-11 10:00'));
+    $chamar = fn (string $ag, string $f, array $a = []): array => $n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => $f, 'arguments' => $a]], $ag)['result'];
+    $json = fn (array $r): array => json_decode($r['content'][0]['text'], true);
+    $nomes = array_column($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], 'escritorio')['result']['tools'], 'name');
+    foreach (['listar_google', 'google_mover', 'google_proposta', 'google_pendencias', 'google_respostas', 'google_marcar_tratado'] as $f) {
+        ok(in_array($f, $nomes, true), "escritório vê $f");
+    }
+    ok(!in_array('listar_google', array_column($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], 'dev_sites')['result']['tools'], 'name'), true), 'dev_sites não vê');
+    ok($chamar('social_media', 'listar_google')['isError'] ?? false, 'social_media não usa');
+    $l = $json($chamar('escritorio', 'listar_google'))['perfis'];
+    eq(['Via MCP', 'na_fila'], [$l[0]['cliente_nome'], $l[0]['coluna']]);
+    $id = $l[0]['id'];
+    ok($chamar('escritorio', 'google_mover', ['id' => $id, 'coluna' => 'aplicando'])['isError'] ?? false, 'coluna do gestor recusada');
+    ok($chamar('escritorio', 'google_proposta', ['id' => $id, 'itens' => [['id' => 'nome', 'titulo' => 'Nome', 'texto' => 'x', 'modo' => 'api']]])['isError'] ?? false, 'nome pela API recusado');
+    eq(2, $json($chamar('escritorio', 'google_proposta', ['id' => $id, 'itens' => [
+        ['id' => 'descricao', 'titulo' => 'Descrição', 'texto' => 'Oficina em Birigui.', 'modo' => 'api'],
+        ['id' => 'fotos', 'titulo' => 'Fotos para subir', 'texto' => 'Fachada (Drive/fachada.jpg)', 'modo' => 'manual'],
+    ]]))['itens']);
+    $chamar('escritorio', 'google_pendencias', ['id' => $id, 'pendencias' => [['texto' => 'Horário de funcionamento (dias e horas)', 'quem' => 'gestor']]]);
+    eq('proposta', $json($chamar('escritorio', 'google_mover', ['id' => $id, 'coluna' => 'proposta', 'nota' => 'proposta pronta']))['coluna']);
+    $card = $json($chamar('escritorio', 'listar_google', ['coluna' => 'proposta']))['perfis'][0];
+    eq([2, 1], [count($card['extra']['proposta']), count($card['extra']['pendencias'])]);
+    $n->perfilGoogle->acaoGestor($ana, $id, 'apliquei');
+    $r = $json($chamar('escritorio', 'google_respostas'))['respostas'];
+    eq('apliquei', $r[0]['acao']);
+    $chamar('escritorio', 'google_marcar_tratado', ['id' => $id, 'item' => $r[0]['id']]);
+    eq([], $json($chamar('escritorio', 'google_respostas'))['respostas']);
+});
+
+t('perfil google (aba): v46 libera a aba Google para quem já tem a Rotina; API do gestor só nos clientes dele', function (): void {
+    [$n, $admin, $ana, $beto] = nucleo_teste();
+    $n->auth->definirAbas((int) $beto['id'], ['rotina', 'sites']);
+    $n->pdo->exec('PRAGMA user_version = 45');
+    Db::migrate($n->pdo);
+    eq(true, in_array('google', Auth::abasDe($n->auth->buscar((int) $beto['id'])), true), 'quem tinha a Rotina ganha a aba');
+    eq(true, in_array('google', Auth::abasDe($ana), true), 'padrão do gestor inclui a aba');
 });

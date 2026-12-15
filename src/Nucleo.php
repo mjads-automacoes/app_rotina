@@ -52,7 +52,7 @@ final class Nucleo
             'client_secret' => (string) rotina_config('google_client_secret'),
             'url_publica' => (string) rotina_config('url_publica'),
         ], $transporteGoogle);
-        $this->mcp = new Mcp($pdo, $this->pedidos, $this->clientes, $this->importacao, $this->esteira, $this->analise, $this->gravacoes, $this->sites, $this->pesquisas, $this->semana); // Gravações e Sites: o Mcp recebe as classes
+        $this->mcp = new Mcp($pdo, $this->pedidos, $this->clientes, $this->importacao, $this->esteira, $this->analise, $this->gravacoes, $this->sites, $this->pesquisas, $this->semana, $this->perfilGoogle); // Gravações e Sites: o Mcp recebe as classes
     }
 
     /** $transporteGoogle e $cfgGoogle: só os testes passam (transporte falso e config do Google). */

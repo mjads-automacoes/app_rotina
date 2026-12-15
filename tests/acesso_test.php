@@ -14,7 +14,7 @@ t('v35: Guilherme (admin) passa a ver todas as abas; outros usuarios nao mudam',
     $gu = $n->auth->buscar($g);
     eq(null, $gu['abas'], 'lista salva apagada');
     ok(in_array('analise', Auth::abasDe($gu), true), 've a aba Analise do dia');
-    eq('rotina,sites', $n->auth->buscar($ana['id'])['abas'], 'gestora nao muda (a v39 so acrescenta a aba Sites)');
+    eq('rotina,sites,google', $n->auth->buscar($ana['id'])['abas'], 'gestora nao muda (a v39 e a v45 so acrescentam as abas Sites e Perfil Google)');
 });
 
 t('v36: Brender Kennidy (admin) passa a ver todas as abas; outros usuarios nao mudam', function (): void {
@@ -27,7 +27,7 @@ t('v36: Brender Kennidy (admin) passa a ver todas as abas; outros usuarios nao m
     $bu = $n->auth->buscar($b);
     eq(null, $bu['abas'], 'lista salva apagada');
     ok(in_array('analise', Auth::abasDe($bu), true), 've a aba Analise do dia');
-    eq('rotina,sites', $n->auth->buscar($ana['id'])['abas'], 'gestora nao muda (a v39 so acrescenta a aba Sites)');
+    eq('rotina,sites,google', $n->auth->buscar($ana['id'])['abas'], 'gestora nao muda (a v39 e a v45 so acrescentam as abas Sites e Perfil Google)');
 });
 
 t('v37: Gabrielly (gestora) ganha a aba Analise do dia e mantem as padrao; outros gestores nao mudam', function (): void {
@@ -66,7 +66,7 @@ t('v39: quem tem a aba Rotina ganha a aba Sites; quem nao tem, nao', function ()
     $n->auth->definirAbas($beto['id'], ['designer']);
     $n->pdo->exec('PRAGMA user_version = 38');
     Db::migrate($n->pdo);
-    eq('rotina,clientes,sites', $n->auth->buscar($ana['id'])['abas']);
+    eq('rotina,clientes,sites,google', $n->auth->buscar($ana['id'])['abas'], 'v45 acrescenta a aba Perfil Google');
     eq('designer', $n->auth->buscar($beto['id'])['abas']);
     ok(in_array('sites', Auth::abasDe($n->auth->buscar($ana['id'])), true), 'a aba Sites existe para a gestora');
 });
@@ -95,8 +95,8 @@ t('v45: Analise do dia para todo gestor com cliente; lista propria so ganha a ab
     $n->auth->definirAbas($d['id'], ['designer']);
     $n->pdo->exec('PRAGMA user_version = 44');
     Db::migrate($n->pdo);
-    eq('rotina,clientes,analise', $n->auth->buscar($ana['id'])['abas'], 'lista propria ganha a Analise do dia');
-    eq('rotina,analise', $n->auth->buscar($beto['id'])['abas'], 'nao duplica');
+    eq('rotina,clientes,analise,google', $n->auth->buscar($ana['id'])['abas'], 'lista propria ganha a Analise do dia (e a v46, o Perfil Google)');
+    eq('rotina,analise,google', $n->auth->buscar($beto['id'])['abas'], 'nao duplica');
     $abasC = Auth::abasDe($n->auth->buscar((int) $c["id"]));
     eq([], array_values(array_diff(Auth::abasDe(['papel' => 'gestor', 'abas' => null]), $abasC)), 'sem lista propria: mantem as padrao');
     ok(in_array('analise', $abasC, true), 'e ganha a Analise do dia');

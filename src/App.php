@@ -369,6 +369,11 @@ final class App
             return $this->tela($r, $u, 'sites', ['hoje' => $this->agora()->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('Y-m-d')]);
         }
 
+        // Perfil da Empresa no Google (15/12/2026): a tela é montada pelo google.js a partir de /api/google
+        if ($caminho === '/google' && $r->metodo === 'GET') {
+            return $this->tela($r, $u, 'google', ['hoje' => $this->agora()->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('Y-m-d')]);
+        }
+
         // Gravações com o videomaker (09/12/2026): a tela é montada pelo gravacoes.js a partir de /api/gravacoes
         if ($caminho === '/gravacoes' && $r->metodo === 'GET') {
             return $this->tela($r, $u, 'gravacoes', ['hoje' => $this->agora()->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('Y-m-d')]);
@@ -625,6 +630,7 @@ final class App
             $c === '/analise' || str_starts_with($c, '/api/analise') => 'analise', // Análise do dia
             $c === '/gravacoes' || str_starts_with($c, '/api/gravacoes') || str_starts_with($c, '/google/') || str_starts_with($c, '/api/google/') => 'gravacoes', // Gravações com o videomaker (e a conexão com o Google Agenda)
             $c === '/sites' || str_starts_with($c, '/api/sites') => 'sites', // Esteira de Sites
+            $c === '/google' || str_starts_with($c, '/api/google') => 'google', // Perfil da Empresa no Google
             $c === '/metas' || str_starts_with($c, '/api/metas') => 'metas', // Metas dos gestores
             default => null,
         };
@@ -1108,6 +1114,19 @@ final class App
 
         if ($post && preg_match('#^/api/sites/(\d+)/([a-z_]+)$#', $caminho, $m)) {
             return $ok(['site' => $n->sites->acaoGestor($u, (int) $m[1], $m[2], (string) ($p['texto'] ?? ''), isset($p['pendencia']) ? (string) $p['pendencia'] : null, $this->agora())]);
+        }
+
+        // ---- Perfil da Empresa no Google (15/12/2026): cartões do gestor (ou todos, para o admin), os botões e o "pôr na esteira" do admin
+        if ($caminho === '/api/google' && $get) {
+            return $ok(['cartoes' => $n->perfilGoogle->cartoes($u, !empty($r->query['todos']), $this->agora()), 'colunas' => PerfilGoogle::COLUNAS, 'fora' => $n->perfilGoogle->foraDaEsteira($u)]);
+        }
+
+        if ($post && $caminho === '/api/google/por_na_esteira') {
+            return $ok(['id' => $n->perfilGoogle->porNaEsteira($u, (int) ($p['cliente_id'] ?? 0), $this->agora())]);
+        }
+
+        if ($post && preg_match('#^/api/google/(\d+)/([a-z_]+)$#', $caminho, $m)) {
+            return $ok(['perfil' => $n->perfilGoogle->acaoGestor($u, (int) $m[1], $m[2], (string) ($p['texto'] ?? ''), isset($p['alvo']) ? (string) $p['alvo'] : null, $this->agora())]);
         }
 
         // ---- Gravações com o videomaker (09/12/2026): turnos, pedidos, confirmar/recusar e cancelar

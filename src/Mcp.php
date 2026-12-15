@@ -18,7 +18,7 @@ final class Mcp
     private const URL_PESQUISA = 'https://rotina.whatsredirect.pro/pesquisa/'; // mesma base fixa de Gravacoes
     public const GESTOR_TRAFEGO = 'gestor_trafego'; // Análise do dia
 
-    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre, private ?Esteira $esteira = null, private ?Analise $analise = null, private ?Gravacoes $gravacoes = null, private ?Sites $sites = null, private ?PesquisasSocial $pesquisas = null, private ?Semana $semana = null)
+    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre, private ?Esteira $esteira = null, private ?Analise $analise = null, private ?Gravacoes $gravacoes = null, private ?Sites $sites = null, private ?PesquisasSocial $pesquisas = null, private ?Semana $semana = null, private ?PerfilGoogle $perfilGoogle = null)
     {
     }
 
@@ -238,6 +238,22 @@ final class Mcp
                 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer', 'description' => 'id do site'], 'item' => ['type' => 'string', 'description' => 'id da ação']], 'required' => ['id', 'item']]],
         ] : [];
 
+        // Perfil da Empresa no Google (15/12/2026): só a chave geral do Escritório; o gestor aplica e confere pelos botões na tela
+        $google = $agente === self::ESCRITORIO && $this->perfilGoogle !== null ? [
+            ['name' => 'listar_google', 'title' => 'Perfis para otimizar (Perfil Google)', 'description' => 'Cartões da esteira do Perfil da Empresa no Google que o escritório trabalha (sem Otimizado e Não fazer), do prazo mais curto ao mais longo, com proposta, pendências, ações do gestor e o que a Rotina sabe do cliente.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['coluna' => ['type' => 'string', 'enum' => array_column(PerfilGoogle::COLUNAS, 'id')]]], 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'google_mover', 'title' => 'Mover perfil', 'description' => 'Move o cartão para uma coluna do escritório (' . implode(', ', PerfilGoogle::DO_ESCRITORIO) . '). "Proposta pronta" só com a proposta gravada; "Otimizado" só depois do Apliquei do gestor. "Falta acesso" pausa o prazo.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'coluna' => ['type' => 'string', 'enum' => PerfilGoogle::DO_ESCRITORIO], 'nota' => ['type' => 'string', 'description' => 'O que foi feito (aparece na linha do tempo).']], 'required' => ['id', 'coluna']]],
+            ['name' => 'google_proposta', 'title' => 'Gravar a proposta do perfil', 'description' => 'Troca a proposta inteira (o gestor vê item a item, com Copiar e caixinha de feito). Ids: ' . implode(', ', PerfilGoogle::ITENS) . '. Nome, categoria_principal e endereco são sempre modo manual. Item com o mesmo texto mantém o feito.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'itens' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['id' => ['type' => 'string', 'enum' => PerfilGoogle::ITENS], 'titulo' => ['type' => 'string'], 'texto' => ['type' => 'string'], 'modo' => ['type' => 'string', 'enum' => ['api', 'manual']]], 'required' => ['id', 'titulo', 'texto', 'modo']]]], 'required' => ['id', 'itens']]],
+            ['name' => 'google_pendencias', 'title' => 'Pendências do perfil', 'description' => 'Troca a lista do que falta (o gestor responde no cartão). Item com o mesmo texto mantém a resposta (reabrir: true quando a resposta não resolveu); lista vazia = nada falta.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'pendencias' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['texto' => ['type' => 'string'], 'quem' => ['type' => 'string', 'enum' => ['gestor', 'guilherme']], 'reabrir' => ['type' => 'boolean']], 'required' => ['texto']]]], 'required' => ['id', 'pendencias']]],
+            ['name' => 'google_respostas', 'title' => 'O que o gestor fez no perfil', 'description' => 'Botões que o gestor apertou (apliquei, conferi, não fazer com o motivo) e respostas de pendência ainda não tratadas. Trate cada uma e chame google_marcar_tratado.',
+                'inputSchema' => ['type' => 'object', 'properties' => (object) []], 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'google_marcar_tratado', 'title' => 'Marcar como tratado (perfil)', 'description' => 'Depois de tratar uma ação ou resposta do gestor (id que veio em google_respostas).',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer', 'description' => 'id do cartão'], 'item' => ['type' => 'string', 'description' => 'id da ação']], 'required' => ['id', 'item']]],
+        ] : [];
+
         $whats = ['name' => 'registrar_pedido_whatsapp', 'title' => 'Registrar pedido do WhatsApp', 'description' => 'Lança na Rotina um pedido que chegou pelo WhatsApp, para aparecer na aba Agentes (fila, aprovação, entregues). Serve também para pedidos antigos: informe o status e a data. Cliente só é vinculado se o nome bater com um cadastrado.',
             'inputSchema' => ['type' => 'object', 'properties' => ($geral ? ['agente' => ['type' => 'string', 'enum' => $agentes, 'description' => 'Agente que vai fazer.']] : []) + [
                 'pedido' => ['type' => 'string', 'description' => 'O que foi pedido, como veio no WhatsApp.'],
@@ -250,7 +266,7 @@ final class Mcp
                 'status' => ['type' => 'string', 'enum' => ['a_fazer', 'fazendo', 'para_aprovacao', 'concluido'], 'description' => 'Situação atual (padrão: a_fazer).'],
             ], 'required' => $geral ? ['agente', 'pedido'] : ['pedido']]];
 
-        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$esteira, ...$sites, ...$extras, ...$this->ferramentasAnalise($agente), ...$this->ferramentasGravacoes($agente)];
+        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$esteira, ...$sites, ...$google, ...$extras, ...$this->ferramentasAnalise($agente), ...$this->ferramentasGravacoes($agente)];
     }
 
     private function ferramentasPedidos(array $idPedido, bool $geral, array $agentes): array
@@ -457,6 +473,16 @@ final class Mcp
         return $fn($this->sites);
     }
 
+    /** Ferramentas do Perfil Google: so a chave geral do Escritorio. */
+    private function soGoogle(string $agente, callable $fn): array
+    {
+        if ($agente !== self::ESCRITORIO || $this->perfilGoogle === null) {
+            throw new InvalidArgumentException('Ferramenta só da chave geral do Escritório.');
+        }
+
+        return $fn($this->perfilGoogle);
+    }
+
     /** Ferramentas da Esteira de Social Media: so o agente de Social Media e o Escritorio. */
     private function soSocial(string $agente, callable $fn): array
     {
@@ -527,6 +553,13 @@ final class Mcp
                 'site_pendencias' => $this->soSites($agente, fn (Sites $s): array => $s->pendencias((int) ($args['id'] ?? 0), is_array($args['pendencias'] ?? null) ? $args['pendencias'] : [])),
                 'site_respostas' => $this->soSites($agente, fn (Sites $s): array => ['respostas' => $s->respostas()]),
                 'site_marcar_tratado' => $this->soSites($agente, fn (Sites $s): array => $s->marcarTratado((int) ($args['id'] ?? 0), (string) ($args['item'] ?? ''))),
+                // Perfil da Empresa no Google
+                'listar_google' => $this->soGoogle($agente, fn (PerfilGoogle $g): array => ['perfis' => $g->paraEscritorio(isset($args['coluna']) ? (string) $args['coluna'] : null)]),
+                'google_mover' => $this->soGoogle($agente, fn (PerfilGoogle $g): array => $g->moverEscritorio((int) ($args['id'] ?? 0), (string) ($args['coluna'] ?? ''), (string) ($args['nota'] ?? ''))),
+                'google_proposta' => $this->soGoogle($agente, fn (PerfilGoogle $g): array => $g->proposta((int) ($args['id'] ?? 0), is_array($args['itens'] ?? null) ? $args['itens'] : [])),
+                'google_pendencias' => $this->soGoogle($agente, fn (PerfilGoogle $g): array => $g->pendencias((int) ($args['id'] ?? 0), is_array($args['pendencias'] ?? null) ? $args['pendencias'] : [])),
+                'google_respostas' => $this->soGoogle($agente, fn (PerfilGoogle $g): array => ['respostas' => $g->respostas()]),
+                'google_marcar_tratado' => $this->soGoogle($agente, fn (PerfilGoogle $g): array => $g->marcarTratado((int) ($args['id'] ?? 0), (string) ($args['item'] ?? ''))),
                 // Análise do dia
                 'listar_clientes' => $this->soAnalise($agente, fn (Analise $a): array => ['clientes' => $a->clientes()]),
                 'listar_clientes_do_dia' => $this->soAnalise($agente, function (Analise $a) use ($args): array {

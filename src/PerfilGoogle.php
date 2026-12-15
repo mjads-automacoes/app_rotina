@@ -137,6 +137,17 @@ final class PerfilGoogle
         return $this->adicionar($clienteId, $agora, 'Posto na esteira por ' . ($actor['nome'] ?? 'administrador') . ' (cliente antigo).');
     }
 
+    /** Para o botão do administrador: clientes ativos que ainda não têm cartão (nome e id). */
+    public function foraDaEsteira(array $actor): array
+    {
+        if (($actor['papel'] ?? '') !== 'admin') {
+            return [];
+        }
+
+        return $this->pdo->query("SELECT c.id, c.nome FROM clientes c WHERE c.status NOT IN ('desligado', 'inativo')
+            AND NOT EXISTS (SELECT 1 FROM esteira e WHERE e.tipo = 'google' AND e.cliente_id = c.id) ORDER BY c.nome COLLATE NOCASE")->fetchAll();
+    }
+
     /** Roda no tick: cliente desligado ou inativo vai para "Não fazer". Não adiciona ninguém (só clientes novos entram, pelo onboarding). */
     public function sincronizar(?DateTimeImmutable $agora = null): void
     {

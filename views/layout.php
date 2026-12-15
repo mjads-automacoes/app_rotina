@@ -21,6 +21,8 @@ $menu = [
         'gravacoes' => ['/gravacoes', 'Gravações', 'video'],
         // Esteira de Sites (09/12/2026): site automático em até 7 dias, com os botões do gestor
         'sites' => ['/sites', 'Sites', 'elo'],
+        // Perfil da Empresa no Google (15/12/2026): otimização pronta; o gestor aplica e confere
+        'google' => ['/google', 'Perfil Google', 'busca'],
         // Metas dos gestores (14/12/2026): XP, degraus e extrato; fica escondida do gestor enquanto as metas estiverem desligadas
         'metas' => ['/metas', 'Minhas metas', 'medalha'],
     ],
@@ -57,6 +59,7 @@ $scriptsDaPagina = ['onboarding' => ['onboarding.js'], 'esteira' => ['esteira.js
 $scriptsDaPagina = $ativo === 'analise' ? ['analise.js'] : $scriptsDaPagina; // Análise do dia
 $scriptsDaPagina = $ativo === 'gravacoes' ? ['gravacoes.js'] : $scriptsDaPagina; // Gravações
 $scriptsDaPagina = $ativo === 'sites' ? ['sites.js'] : $scriptsDaPagina; // Esteira de Sites
+$scriptsDaPagina = $ativo === 'google' ? ['google.js'] : $scriptsDaPagina; // Perfil Google
 $scriptsDaPagina = $ativo === 'metas' ? ['metas-comum.js', 'metas.js'] : $scriptsDaPagina; // Minhas metas (metas-comum.js: medalhas e festa, iguais na Rotina)
 $scriptsDaPagina = $ativo === 'semana' ? ['semana.js'] : $scriptsDaPagina; // Minha semana
 $ativoMenu = $ativo === 'semana' ? 'rotina' : $ativoMenu; // Minha semana fica dentro da aba Rotina
