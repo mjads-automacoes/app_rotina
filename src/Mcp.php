@@ -283,7 +283,14 @@ final class Mcp
                 'status' => ['type' => 'string', 'enum' => ['a_fazer', 'fazendo', 'para_aprovacao', 'concluido'], 'description' => 'Situação atual (padrão: a_fazer).'],
             ], 'required' => $geral ? ['agente', 'pedido'] : ['pedido']]];
 
-        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$esteira, ...$sites, ...$google, ...$onboarding, ...$extras, ...$this->ferramentasAnalise($agente), ...$this->ferramentasGravacoes($agente)];
+        $retorno = $geral ? [['name' => 'atualizar_pedido_whatsapp', 'title' => 'Retorno do WhatsApp num pedido', 'description' => 'Lança num pedido que JÁ EXISTE o que a equipe mandou pelo WhatsApp. resposta = responde a pergunta do escritório (pedido em "Falta informação"; volta para a fila). ajuste = pede mudança no que foi entregue (Para aprovação ou Concluído; vai para "Ajuste"). complemento = informação a mais (link, foto, detalhe) num pedido ainda não entregue. Fica na linha do tempo com o nome de quem mandou.',
+            'inputSchema' => ['type' => 'object', 'properties' => $idPedido + [
+                'acao' => ['type' => 'string', 'enum' => ['resposta', 'ajuste', 'complemento']],
+                'texto' => ['type' => 'string', 'description' => 'O que a pessoa disse, com as palavras dela (e links/caminhos dos anexos).'],
+                'quem' => ['type' => 'string', 'description' => 'Nome de quem mandou no WhatsApp.'],
+            ], 'required' => ['pedido', 'acao', 'texto', 'quem']]]] : [];
+
+        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$retorno, ...$esteira, ...$sites, ...$google, ...$onboarding, ...$extras, ...$this->ferramentasAnalise($agente), ...$this->ferramentasGravacoes($agente)];
     }
 
     private function ferramentasPedidos(array $idPedido, bool $geral, array $agentes): array
@@ -576,6 +583,20 @@ final class Mcp
 
                     return ['ok' => true, 'pedido' => $p['codigo'], 'status' => $p['status'], 'cliente' => $p['cliente_nome'], 'cliente_vinculado' => $p['cliente_id'] !== null];
                 })(),
+                'atualizar_pedido_whatsapp' => $geral ? $this->acao($agente, $args, function (int $id) use ($args): array {
+                    $quem = trim((string) ($args['quem'] ?? ''));
+                    $usuario = null;
+                    try {
+                        $u = $quem !== '' ? $this->pessoaPorNome($quem) : null;
+                        if ($u !== null) {
+                            [$quem, $usuario] = [(string) $u['nome'], (int) $u['id']];
+                        }
+                    } catch (Throwable) {
+                        // nome fora da Rotina ou ambíguo: fica o nome como veio do WhatsApp
+                    }
+
+                    return ['registrado' => $this->pedidos->retornoWhatsapp($id, (string) ($args['acao'] ?? ''), (string) ($args['texto'] ?? ''), $quem, $usuario)];
+                }) : throw new RuntimeException('Ferramenta desconhecida: atualizar_pedido_whatsapp'),
                 'listar_posts_do_dia' => $this->soSocial($agente, function () use ($args): array {
                     try {
                         $this->esteira?->novoCiclo(new DateTimeImmutable('now', new DateTimeZone('America/Sao_Paulo')));

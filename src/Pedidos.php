@@ -491,6 +491,65 @@ final class Pedidos
         $this->evento($id, ['nome' => $agente], 'status', trim($texto) !== '' ? trim($texto) : 'Agente começou.');
     }
 
+    /**
+     * Retorno do gestor pelo WhatsApp num pedido que já existe (o Diretor lança; 16/12/2026).
+     * resposta: só em "falta informação" e volta para a fila (a_fazer, a rodada pega logo).
+     * ajuste: depois da entrega (para aprovação ou concluído) e vai para "Ajuste".
+     * complemento: informação a mais num pedido aberto; em "falta informação" também destrava.
+     * Devolve o tipo de evento gravado.
+     */
+    public function retornoWhatsapp(int $id, string $acao, string $texto, string $quem, ?int $usuarioId = null): string
+    {
+        $p = $this->buscar($id);
+        $this->exigirTexto($texto, 'Escreva o que a pessoa mandou no WhatsApp.');
+        $autor = ['nome' => (trim($quem) !== '' ? trim($quem) : 'Equipe') . ' (pelo WhatsApp)', 'id' => $usuarioId];
+        $st = $p['status'];
+
+        if ($st === 'cancelado') {
+            throw new InvalidArgumentException('Pedido cancelado: para retomar, registre um pedido novo.');
+        }
+
+        if ($acao === 'resposta') {
+            if ($st !== 'falta_informacao') {
+                throw new InvalidArgumentException('Este pedido não está esperando resposta (situação: ' . (self::STATUS[$st] ?? $st) . '). Use complemento' . ($st === 'para_aprovacao' || $st === 'concluido' ? ' ou ajuste.' : '.'));
+            }
+
+            $this->mudar($id, 'a_fazer');
+            $this->evento($id, $autor, 'resposta', trim($texto));
+
+            return 'resposta';
+        }
+
+        if ($acao === 'ajuste') {
+            if ($st !== 'para_aprovacao' && $st !== 'concluido') {
+                throw new InvalidArgumentException('Ainda não houve entrega neste pedido (situação: ' . (self::STATUS[$st] ?? $st) . '). Use complemento' . ($st === 'falta_informacao' ? ' ou resposta.' : '.'));
+            }
+
+            $this->mudar($id, 'ajuste');
+            $this->evento($id, $autor, 'ajuste', trim($texto));
+
+            return 'ajuste';
+        }
+
+        if ($acao === 'complemento') {
+            if ($st === 'para_aprovacao' || $st === 'concluido') {
+                throw new InvalidArgumentException('O pedido já foi entregue: para mudar a entrega, use ajuste.');
+            }
+
+            if ($st === 'falta_informacao') {
+                $this->mudar($id, 'a_fazer');
+            } else {
+                $this->pdo->prepare('UPDATE pedidos SET atualizado_em = ? WHERE id = ?')->execute([date(DATE_ATOM), $id]);
+            }
+
+            $this->evento($id, $autor, 'comentario', trim($texto));
+
+            return 'comentario';
+        }
+
+        throw new InvalidArgumentException('Ação inválida: use resposta, ajuste ou complemento.');
+    }
+
     /** Falta informacao: a pergunta aparece no pedido para o solicitante responder. */
     public function agentePerguntar(int $id, string $pergunta, string $agente): void
     {
