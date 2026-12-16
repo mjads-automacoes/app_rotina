@@ -17,7 +17,7 @@ $cor = static fn (string $a): string => (string) (Pedidos::PERSONAGENS[$a]['cor'
 $totalAbertos = array_sum(array_column($org['setores'], 'abertos'));
 $tituloPedido = static fn (array $p): string => $p['origem'] === 'whatsapp' && $p['tipo'] === 'outro' && ($p['campos']['descricao'] ?? '') !== ''
     ? mb_strimwidth((string) $p['campos']['descricao'], 0, 70, '…') : (string) $p['tipo_nome'];
-$podeDecidir = static fn (array $p): bool => $admin || (int) ($p['aprovador_id'] ?? 0) === (int) $usuario['id'];
+$podeDecidir = static fn (array $p): bool => Pedidos::podeDecidir($usuario, $p);
 
 $cartao = static function (array $p, string $coluna) use ($csrf, $aqui, $tituloPedido, $podeDecidir, $setor): string {
     ob_start(); ?>

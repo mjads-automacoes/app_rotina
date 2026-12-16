@@ -140,7 +140,7 @@ final class Pedidos
             $onde[] = "p.status NOT IN ('concluido', 'cancelado')";
         }
 
-        $st = $this->pdo->prepare('SELECT p.*, u.nome AS solicitante_nome FROM pedidos p LEFT JOIN clientes c ON c.id = p.cliente_id LEFT JOIN usuarios u ON u.id = p.solicitante_id
+        $st = $this->pdo->prepare('SELECT p.*, u.nome AS solicitante_nome, c.gestor_id AS cliente_gestor_id FROM pedidos p LEFT JOIN clientes c ON c.id = p.cliente_id LEFT JOIN usuarios u ON u.id = p.solicitante_id
             WHERE ' . implode(' AND ', $onde) . " ORDER BY CASE p.status WHEN 'falta_informacao' THEN 0 WHEN 'para_aprovacao' THEN 1 WHEN 'ajuste' THEN 2 WHEN 'fazendo' THEN 3 WHEN 'a_fazer' THEN 4 ELSE 5 END, p.prazo, p.id DESC LIMIT 500");
         $st->execute($args);
 
@@ -359,11 +359,22 @@ final class Pedidos
         $this->evento($id, $actor, 'resposta', trim($texto));
     }
 
-    /** Aprovar, pedir ajuste ou cancelar. So quem aprova (o proprio solicitante) ve e usa. */
+    /**
+     * Quem pode aprovar ou pedir ajuste: o admin, quem aprova o pedido (quem pediu) e o gestor do cliente.
+     * O gestor do cliente entrou em 16/12/2026 (pedido do dono): pedido do WhatsApp sem aprovador ficava sem botoes.
+     */
+    public static function podeDecidir(array $actor, array $p): bool
+    {
+        $eu = (int) $actor['id'];
+
+        return $actor['papel'] === 'admin' || ($eu > 0 && ((int) ($p['aprovador_id'] ?? 0) === $eu || (int) ($p['cliente_gestor_id'] ?? 0) === $eu));
+    }
+
+    /** Aprovar, pedir ajuste ou cancelar. Quem aprova, o gestor do cliente e o admin veem e usam. */
     public function decidir(array $actor, int $id, string $acao, string $texto = ''): void
     {
         $p = $this->obter($actor, $id);
-        $aprovador = (int) $p['aprovador_id'] === (int) $actor['id'] || $actor['papel'] === 'admin';
+        $aprovador = self::podeDecidir($actor, $p);
 
         if (in_array($p['status'], self::FINAIS, true)) {
             throw new InvalidArgumentException('Este pedido já foi encerrado.');
@@ -463,9 +474,7 @@ final class Pedidos
 
         // quem pediu: se o nome for de alguem da equipe, essa pessoa e a solicitante e aprova (como na Rotina)
         $quem = trim((string) ($d['solicitante'] ?? ''));
-        $st = $this->pdo->prepare('SELECT id FROM usuarios WHERE nome = ? COLLATE NOCASE AND ativo = 1 LIMIT 1');
-        $st->execute([$quem]);
-        $usuario = $quem !== '' ? $st->fetchColumn() : false;
+        $usuario = $this->pessoaDoWhatsapp($quem) ?? false;
 
         $campos = ['descricao' => mb_substr($descricao, 0, 20000), 'whatsapp_de' => mb_substr($quem, 0, 120)];
         $this->pdo->prepare('INSERT INTO pedidos (agente, tipo, cliente_id, cliente_nome, prioridade, prazo, solicitante_id, aprovador_id, status, campos, origem, criado_em, atualizado_em)
@@ -791,7 +800,7 @@ final class Pedidos
 
     private function buscar(int $id): array
     {
-        $st = $this->pdo->prepare('SELECT p.*, u.nome AS solicitante_nome FROM pedidos p LEFT JOIN usuarios u ON u.id = p.solicitante_id WHERE p.id = ?');
+        $st = $this->pdo->prepare('SELECT p.*, u.nome AS solicitante_nome, c.gestor_id AS cliente_gestor_id FROM pedidos p LEFT JOIN clientes c ON c.id = p.cliente_id LEFT JOIN usuarios u ON u.id = p.solicitante_id WHERE p.id = ?');
         $st->execute([$id]);
         $p = $st->fetch();
 
@@ -800,6 +809,44 @@ final class Pedidos
         }
 
         return $this->formatar($p);
+    }
+
+    /**
+     * Pessoa da equipe pelo nome que veio do WhatsApp (16/12/2026): sem acento, sem "Gestor(a)" na frente.
+     * Nome inteiro unico vence; senao o primeiro nome precisa ser unico. Na duvida, ninguem (nunca adivinhar).
+     */
+    private function pessoaDoWhatsapp(string $nome): ?int
+    {
+        $limpa = static function (string $s): string {
+            $s = mb_strtolower(trim($s));
+            $s = strtr($s, ['á' => 'a', 'à' => 'a', 'ã' => 'a', 'â' => 'a', 'é' => 'e', 'ê' => 'e', 'í' => 'i', 'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ú' => 'u', 'ü' => 'u', 'ç' => 'c']);
+
+            return trim((string) preg_replace('/\s+/', ' ', (string) preg_replace('/[^a-z0-9 ]/', ' ', $s)));
+        };
+        $alvo = (string) preg_replace('/^(gestora?|designer|social media) /', '', $limpa($nome));
+
+        if ($alvo === '') {
+            return null;
+        }
+
+        $inteiros = [];
+        $primeiros = [];
+
+        foreach ($this->pdo->query('SELECT id, nome FROM usuarios WHERE ativo = 1')->fetchAll() as $u) {
+            $completo = $limpa((string) $u['nome']);
+
+            if ($completo === $alvo) {
+                $inteiros[] = (int) $u['id'];
+            } elseif (explode(' ', $completo)[0] === $alvo || explode(' ', $alvo)[0] === $completo) {
+                $primeiros[] = (int) $u['id'];
+            }
+        }
+
+        if (count($inteiros) === 1) {
+            return $inteiros[0];
+        }
+
+        return $inteiros === [] && count($primeiros) === 1 ? $primeiros[0] : null;
     }
 
     private function formatar(array $p): array

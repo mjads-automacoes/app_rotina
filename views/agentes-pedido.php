@@ -41,7 +41,7 @@ $valorTexto = static function (string $campo, mixed $v) use (&$valorTexto, $nome
     }
     return implode(' · ', $partes);
 };
-$souAprovador = (int) $p['aprovador_id'] === (int) $usuario['id'] || $usuario['papel'] === 'admin';
+$souAprovador = Pedidos::podeDecidir($usuario, $p);
 $souSolicitante = (int) $p['solicitante_id'] === (int) $usuario['id'];
 $aberto = !in_array($p['status'], ['concluido', 'cancelado'], true);
 $rotuloEvento = ['criado' => 'Pedido enviado', 'status' => 'Status', 'pergunta' => 'Pergunta do agente', 'resposta' => 'Resposta', 'entrega' => 'Entrega', 'ajuste' => 'Ajuste pedido', 'aprovado' => 'Aprovado', 'cancelado' => 'Cancelado', 'comentario' => 'Comentário', 'anexo' => 'Arquivos anexados'];
