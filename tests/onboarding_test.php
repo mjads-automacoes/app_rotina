@@ -14,10 +14,10 @@ t('onboarding feito: cria as tarefas do inicio para o gestor; LP pede site; ao c
     eq(['lp' => false, 'social' => true, 'video' => true], Onboarding::caminhos('Tráfego + Videomaker + Social Media'));
     lanca(fn () => $n->onboarding->concluir($beto, $c, $agora));
     $criadas = $n->onboarding->concluir($ana, $c, $agora);
-    eq(['RESOLVER ACESSOS - OFICINA TESTE', 'PREPARAR KICKOFF - OFICINA TESTE', 'SOLICITAR CRIATIVO - OFICINA TESTE', 'ANALISAR CLIENTE - OFICINA TESTE', 'SOLICITAR SITE - OFICINA TESTE', 'OTIMIZAR PERFIL GOOGLE - OFICINA TESTE'], $criadas);
+    eq(['RESOLVER ACESSOS - OFICINA TESTE', 'PREPARAR KICKOFF - OFICINA TESTE', 'ANALISAR CLIENTE - OFICINA TESTE', 'OTIMIZAR PERFIL GOOGLE - OFICINA TESTE'], $criadas);
     lanca(fn () => $n->onboarding->concluir($ana, $c, $agora), 'já foi');
     $tarefas = $n->tarefas->listar($admin, ['cliente_id' => $c], 50);
-    eq(6, count($tarefas));
+    eq(4, count($tarefas), 'sem SOLICITAR CRIATIVO e SOLICITAR SITE (16/12/2026)');
     $google = array_values(array_filter($tarefas, static fn (array $t): bool => str_starts_with((string) $t['titulo'], 'OTIMIZAR PERFIL GOOGLE')));
     eq(1, count($google), 'lembrete do Perfil Google');
     $tarefas = array_values(array_filter($tarefas, static fn (array $t): bool => !str_starts_with((string) $t['titulo'], 'OTIMIZAR PERFIL GOOGLE')));
@@ -26,7 +26,7 @@ t('onboarding feito: cria as tarefas do inicio para o gestor; LP pede site; ao c
     // conclui todas: o cliente entra na rotina
     foreach ($tarefas as $i => $t) {
         $n->tarefas->moverPorTipo($ana, (int) $t['id'], 'fechado');
-        if ($i < 4) {
+        if ($i < 2) {
             eq([], $n->clientes->buscar($admin, $c)['dias'], 'so depois da ultima');
         }
     }
@@ -57,7 +57,7 @@ t('aba Onboarding: Agendar (novos sem data) -> Agendado (com data) -> Feito (cri
     $n->onboarding->concluir($ana, $a, $agora);
     $q = $n->onboarding->quadro($ana, $agora);
     eq(['Novo A'], array_column($q['feito'], 'nome'));
-    eq([4, 0, false], [$q['feito'][0]['tarefas'], $q['feito'][0]['feitas'], $q['feito'][0]['concluido']]);
+    eq([3, 0, false], [$q['feito'][0]['tarefas'], $q['feito'][0]['feitas'], $q['feito'][0]['concluido']]);
     eq([], $n->onboarding->quadro($ana, $agora->modify('+31 days'))['feito'], 'Feito mostra so os ultimos 30 dias');
     $n->onboarding->agendar($ana, $b, '2026-12-05');
     $n->onboarding->agendar($ana, $b, '');

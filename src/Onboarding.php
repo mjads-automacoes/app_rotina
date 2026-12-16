@@ -5,14 +5,21 @@ declare(strict_types=1);
 /**
  * "Onboarding feito" (mapa do dono, 02/12/2026): ao clicar na ficha, nascem para o gestor do cliente as tarefas do inicio,
  * a depender do entregavel (todos tem Trafego):
- * - todos: Resolver acessos, Preparar kickoff, Solicitar criativo, Analisar cliente;
- * - "Completo" ou com "LP": + Solicitar site;
+ * - todos: Resolver acessos, Preparar kickoff, Analisar cliente (+ Otimizar perfil Google, que nao segura o cliente como Novo);
+ * - criativo e site nao viram mais tarefa (16/12/2026): o escritorio produz sozinho (rodada de producao e Esteira de Sites);
+ * Cartao de onboarding (16/12/2026): cliente novo nasce com a marca em_onboarding = 1 (fica so nesta aba), recebe as anotacoes
+ * da reuniao e a leitura do escritorio; ao clicar "Onboarding feito" perde a marca e aparece em Clientes.
  * - "Completo" ou com "Social Media" / com "Video Maker": ficam marcados para as esteiras (partes 2 e 3 do projeto).
  * Quando todas essas tarefas sao concluidas, o cliente ganha um dia (o mais vazio do gestor) e passa a fazer parte da rotina.
  */
 final class Onboarding
 {
     public const TAREFAS = ['acessos' => 'RESOLVER ACESSOS', 'kickoff' => 'PREPARAR KICKOFF', 'criativo' => 'SOLICITAR CRIATIVO', 'analisar' => 'ANALISAR CLIENTE', 'site' => 'SOLICITAR SITE', 'google' => 'OTIMIZAR PERFIL GOOGLE'];
+
+    /** Campos que o escritorio extrai das anotacoes (bloco 2 do cartao). */
+    public const CAMPOS_LEITURA = ['oferta', 'servicos', 'publico', 'diferenciais', 'regiao', 'horario', 'tom', 'concorrentes', 'objetivo'];
+
+    private const EXTRAS_CARTAO = ['whatsapp_comercial', 'dominio', 'meta_conta_id', 'google_ads_id'];
 
     public function __construct(private PDO $pdo, private Tarefas $tarefas, private Clientes $clientes, private ?Esteira $esteira = null, private ?Sites $sites = null, private ?PerfilGoogle $perfilGoogle = null)
     {
@@ -42,7 +49,7 @@ final class Onboarding
         $nomes = array_column($this->pdo->query('SELECT id, nome FROM usuarios')->fetchAll(), 'nome', 'id');
         $limite = $agora->modify('-30 days')->format(DATE_ATOM);
 
-        foreach ($this->clientes->listar($actor) as $c) {
+        foreach ($this->clientes->listar($actor, null, true) as $c) {
             if ($c['status'] === 'desligado') {
                 continue;
             }
@@ -50,7 +57,8 @@ final class Onboarding
             $id = (int) $c['id'];
             $feito = $this->estado($id);
             $agenda = $this->agenda($id);
-            $item = ['id' => $id, 'nome' => (string) $c['nome'], 'gestor' => (string) ($nomes[$c['gestor_id']] ?? 'Sem responsável'), 'data' => $agenda];
+            $item = ['id' => $id, 'nome' => (string) $c['nome'], 'gestor' => (string) ($nomes[$c['gestor_id']] ?? 'Sem responsável'), 'data' => $agenda,
+                'em_onboarding' => (int) $c['em_onboarding'] === 1, 'lendo' => self::lendo($c['onboarding'])];
 
             if ($feito !== null) {
                 if ((string) $feito['feito_em'] < $limite) {
@@ -71,6 +79,181 @@ final class Onboarding
         usort($r['agendado'], static fn (array $a, array $b): int => strcmp((string) $a['data'], (string) $b['data']));
 
         return $r;
+    }
+
+    /** Nome comparavel: sem acento, minusculas, espacos colapsados. */
+    public static function chaveNome(string $nome): string
+    {
+        $mapa = ['á' => 'a', 'à' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a', 'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e', 'í' => 'i', 'ì' => 'i', 'î' => 'i', 'ï' => 'i',
+            'ó' => 'o', 'ò' => 'o', 'ô' => 'o', 'õ' => 'o', 'ö' => 'o', 'ú' => 'u', 'ù' => 'u', 'û' => 'u', 'ü' => 'u', 'ç' => 'c', 'ñ' => 'n'];
+
+        return trim((string) preg_replace('/\s+/u', ' ', strtr(mb_strtolower($nome), $mapa)));
+    }
+
+    private function exigirObrigatorios(string $nome, int $gestorId, string $entregaveis, string $orcamento): void
+    {
+        if (trim($nome) === '') {
+            throw new InvalidArgumentException('Informe o nome do cliente.');
+        }
+
+        if ($gestorId <= 0) {
+            throw new InvalidArgumentException('Escolha o gestor do cliente.');
+        }
+
+        if (!in_array($entregaveis, array_map('strval', array_column($this->clientes->entregaveis(), 'id')), true)) {
+            throw new InvalidArgumentException('Escolha o plano (entregáveis) do cliente.');
+        }
+
+        if (!preg_match('/[1-9]/', $orcamento)) {
+            throw new InvalidArgumentException('Informe o orçamento de anúncios (em reais).');
+        }
+    }
+
+    /**
+     * Cartao novo na aba Onboarding (criado na Rotina ou pelo WhatsApp). Gestor cria so para si; admin escolhe o gestor.
+     * Nome repetido: reaproveita o cliente que ainda nao teve onboarding; recusa quem ja teve.
+     */
+    public function novoCartao(array $actor, array $dados): array
+    {
+        $nome = trim((string) ($dados['nome'] ?? ''));
+        $gestorId = $actor['papel'] === 'admin' ? (int) ($dados['gestor_id'] ?? 0) : (int) $actor['id'];
+        $entregaveis = trim((string) ($dados['entregaveis'] ?? ''));
+        $orcamento = trim((string) ($dados['orcamento'] ?? ''));
+        $notas = trim((string) ($dados['notas'] ?? ''));
+        $this->exigirObrigatorios($nome, $gestorId, $entregaveis, $orcamento);
+
+        $chave = self::chaveNome($nome);
+        $todos = $this->pdo->query("SELECT id, nome, gestor_id, entregaveis, orcamento, onboarding FROM clientes WHERE status <> 'desligado'")->fetchAll();
+
+        foreach ($todos as $c) {
+            if (self::chaveNome((string) $c['nome']) !== $chave) {
+                continue;
+            }
+
+            $id = (int) $c['id'];
+            $dono = (int) $c['gestor_id'];
+
+            if ($this->estado($id) !== null || ($actor['papel'] !== 'admin' && $dono > 0 && $dono !== (int) $actor['id'])) {
+                throw new InvalidArgumentException('Já existe o cliente ' . $c['nome'] . ' (id ' . $id . ').');
+            }
+
+            $ob = json_decode((string) $c['onboarding'], true);
+            $ob = is_array($ob) ? $ob : [];
+
+            if ($notas !== '' && trim((string) ($ob['notas'] ?? '')) === '') {
+                $ob['notas'] = $notas;
+                $ob['notas_em'] = date(DATE_ATOM);
+            }
+
+            $this->pdo->prepare("UPDATE clientes SET em_onboarding = 1, gestor_id = COALESCE(gestor_id, ?),
+                entregaveis = CASE WHEN entregaveis = '' THEN ? ELSE entregaveis END, orcamento = CASE WHEN orcamento = '' THEN ? ELSE orcamento END,
+                onboarding = ?, atualizado_em = ? WHERE id = ?")
+                ->execute([$gestorId, $entregaveis, mb_substr($orcamento, 0, 60), json_encode($ob, JSON_UNESCAPED_UNICODE), date(DATE_ATOM), $id]);
+
+            return ['id' => $id, 'reaproveitado' => true];
+        }
+
+        $id = $this->clientes->criar($actor, ['nome' => $nome, 'gestor_id' => $gestorId, 'status' => 'novo', 'entregaveis' => $entregaveis, 'orcamento' => $orcamento]);
+        $ob = $notas !== '' ? ['notas' => $notas, 'notas_em' => date(DATE_ATOM)] : [];
+        $this->pdo->prepare('UPDATE clientes SET em_onboarding = 1, onboarding = ? WHERE id = ?')->execute([json_encode($ob ?: new stdClass(), JSON_UNESCAPED_UNICODE), $id]);
+
+        return ['id' => $id, 'reaproveitado' => false];
+    }
+
+    /** Ha anotacoes que o escritorio ainda nao leu (ou mudaram depois da leitura). */
+    public static function lendo(array $ob): bool
+    {
+        if (trim((string) ($ob['notas'] ?? '')) === '') {
+            return false;
+        }
+
+        $lidaEm = $ob['leitura']['lida_em'] ?? null;
+
+        return !is_array($ob['leitura'] ?? null) || empty($lidaEm) || (string) $lidaEm < (string) ($ob['notas_em'] ?? '');
+    }
+
+    /** Tudo que o cartao mostra. */
+    public function cartao(array $actor, int $id): array
+    {
+        $c = $this->clientes->buscar($actor, $id);
+        $ob = $c['onboarding'];
+        $gestor = $this->pdo->prepare('SELECT nome FROM usuarios WHERE id = ?');
+        $gestor->execute([(int) $c['gestor_id']]);
+        $planos = array_column($this->clientes->entregaveis(), 'nome', 'id');
+
+        return ['id' => $id, 'nome' => (string) $c['nome'], 'gestor' => (string) ($gestor->fetchColumn() ?: 'Sem responsável'), 'gestor_id' => (int) $c['gestor_id'],
+            'entregavel' => (string) ($planos[$c['entregaveis']] ?? ''), 'orcamento' => (string) $c['orcamento'], 'data' => $this->agenda($id),
+            'em_onboarding' => (int) $c['em_onboarding'] === 1, 'feito' => $this->estado($id) !== null,
+            'whatsapp_comercial' => (string) ($c['whatsapp_comercial'] ?? ''), 'dominio' => (string) ($c['dominio'] ?? ''),
+            'meta_conta_id' => (string) ($c['meta_conta_id'] ?? ''), 'google_ads_id' => (string) ($c['google_ads_id'] ?? ''),
+            'drive' => (string) ($ob['drive'] ?? ''), 'instagram' => (string) ($ob['instagram'] ?? ''), 'notas' => (string) ($ob['notas'] ?? ''),
+            'leitura' => is_array($ob['leitura'] ?? null) ? $ob['leitura'] : null, 'corrigidos' => array_values((array) ($ob['corrigidos'] ?? [])),
+            'lendo' => self::lendo($ob)];
+    }
+
+    /** Salva o que a equipe escreveu no cartao (anotacoes, links, contas, correcoes da leitura, respostas do que falta). */
+    public function salvarCartao(array $actor, int $id, array $dados): array
+    {
+        $c = $this->clientes->buscar($actor, $id);
+        $extras = array_intersect_key($dados, array_flip(self::EXTRAS_CARTAO));
+
+        if ($extras !== []) {
+            $this->clientes->atualizar($actor, $id, array_map(static fn ($v): string => trim((string) $v), $extras));
+        }
+
+        $ob = $c['onboarding'];
+
+        if (array_key_exists('notas', $dados)) {
+            $notas = mb_substr(trim((string) $dados['notas']), 0, 30000);
+
+            if ($notas !== (string) ($ob['notas'] ?? '')) {
+                $ob['notas'] = $notas;
+                $ob['notas_em'] = date(DATE_ATOM);
+            }
+        }
+
+        foreach (['drive', 'instagram'] as $k) {
+            if (array_key_exists($k, $dados)) {
+                $ob[$k] = mb_substr(trim((string) $dados[$k]), 0, 300);
+            }
+        }
+
+        if (is_array($dados['campos'] ?? null)) {
+            $leitura = is_array($ob['leitura'] ?? null) ? $ob['leitura'] : ['campos' => [], 'falta' => [], 'boas_vindas' => '', 'lida_em' => null];
+            $corrigidos = (array) ($ob['corrigidos'] ?? []);
+
+            foreach ($dados['campos'] as $k => $v) {
+                if (!in_array($k, self::CAMPOS_LEITURA, true)) {
+                    continue;
+                }
+
+                $v = mb_substr(trim((string) $v), 0, 2000);
+
+                if ($v !== (string) ($leitura['campos'][$k] ?? '')) {
+                    $leitura['campos'][$k] = $v;
+                    $corrigidos[] = $k;
+                }
+            }
+
+            $ob['leitura'] = $leitura;
+            $ob['corrigidos'] = array_values(array_unique($corrigidos));
+        }
+
+        if (is_array($dados['falta_resolver'] ?? null) && is_array($ob['leitura']['falta'] ?? null)) {
+            foreach ($dados['falta_resolver'] as $r) {
+                foreach ($ob['leitura']['falta'] as $i => $f) {
+                    if (self::chaveNome((string) ($f['texto'] ?? '')) === self::chaveNome((string) ($r['texto'] ?? ''))) {
+                        $ob['leitura']['falta'][$i]['resolvido'] = true;
+                        $ob['leitura']['falta'][$i]['resposta'] = mb_substr(trim((string) ($r['resposta'] ?? '')), 0, 1000);
+                    }
+                }
+            }
+        }
+
+        $this->pdo->prepare('UPDATE clientes SET onboarding = ?, atualizado_em = ? WHERE id = ?')
+            ->execute([json_encode($ob ?: new stdClass(), JSON_UNESCAPED_UNICODE), date(DATE_ATOM), $id]);
+
+        return $this->cartao($actor, $id);
     }
 
     /** Data e hora da 1a reuniao (Y-m-d\TH:i) ou null. */
@@ -125,11 +308,17 @@ final class Onboarding
             throw new InvalidArgumentException('O onboarding deste cliente já foi marcado como feito.');
         }
 
+        // cartao de onboarding: so sai da aba com o basico preenchido
+        if ((int) $c['em_onboarding'] === 1) {
+            $this->exigirObrigatorios((string) $c['nome'], (int) $c['gestor_id'], (string) $c['entregaveis'], (string) $c['orcamento']);
+        }
+
         $nomes = array_column($this->clientes->entregaveis(), 'nome', 'id');
         $entregavel = (string) ($nomes[$c['entregaveis'] ?? ''] ?? '');
         $cam = self::caminhos($entregavel);
         // Perfil Google (15/12/2026): todo cliente novo, qualquer plano
-        $chaves = ['acessos', 'kickoff', 'criativo', 'analisar', ...($cam['lp'] ? ['site'] : []), ...($this->perfilGoogle !== null ? ['google'] : [])];
+        // sem SOLICITAR CRIATIVO e SOLICITAR SITE desde 16/12/2026: o escritorio produz sozinho
+        $chaves = ['acessos', 'kickoff', 'analisar', ...($this->perfilGoogle !== null ? ['google'] : [])];
         $lista = (int) $this->pdo->query('SELECT MIN(id) FROM listas')->fetchColumn();
         $hoje = $agora->format('Y-m-d');
         $criadas = [];
@@ -154,6 +343,9 @@ final class Onboarding
             'tarefas' => array_values(array_diff($chaves, ['google'])),
             'esteira_social' => $cam['social'], 'esteira_video' => $cam['video'], 'concluido_em' => null,
         ], JSON_UNESCAPED_UNICODE)]);
+
+        // sai da aba Onboarding e aparece em Clientes (continua "Novo" ate as tarefas do inicio terminarem)
+        $this->pdo->prepare('UPDATE clientes SET em_onboarding = 0 WHERE id = ?')->execute([$clienteId]);
 
         // "Completo" ou com "Social Media": entra na Esteira de Social Media, em Re-Branding (cliente novo)
         if ($cam['social'] && $this->esteira !== null) {

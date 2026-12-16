@@ -51,3 +51,74 @@ t('v47: em onboarding (mesmo ativo) fica fora da Minha semana, da carteira das M
     $busca = ocart_mcp($n, Mcp::ESCRITORIO, 'buscar_cliente', ['nome' => 'BILL'])['structuredContent'];
     eq([], array_column(is_array($busca['clientes'] ?? null) ? $busca['clientes'] : $busca, 'id'), 'fora do buscar_cliente');
 });
+
+function ocart_plano(Nucleo $n, string $nome = 'Tráfego + LP'): string
+{
+    return (string) array_column($n->clientes->entregaveis(), 'id', 'nome')[$nome];
+}
+
+t('novo cartão: obrigatórios; gestor cria só para si; admin escolhe o gestor', function (): void {
+    [$n, $admin, $ana, $beto] = nucleo_teste();
+    $plano = ocart_plano($n);
+    lanca(fn () => $n->onboarding->novoCartao($ana, ['nome' => 'Padaria', 'entregaveis' => $plano]), 'orçamento');
+    lanca(fn () => $n->onboarding->novoCartao($ana, ['nome' => 'Padaria', 'orcamento' => '1500']), 'plano');
+    lanca(fn () => $n->onboarding->novoCartao($ana, ['nome' => ' ', 'entregaveis' => $plano, 'orcamento' => '1500']), 'nome');
+    lanca(fn () => $n->onboarding->novoCartao($ana, ['nome' => 'Padaria', 'entregaveis' => $plano, 'orcamento' => 'a combinar']), 'orçamento');
+    $r = $n->onboarding->novoCartao($ana, ['nome' => 'Padaria do Zé', 'entregaveis' => $plano, 'orcamento' => 'R$ 1.500', 'gestor_id' => $beto['id'], 'notas' => 'Reunião: pão francês']);
+    eq(false, $r['reaproveitado']);
+    $c = $n->clientes->buscar($admin, $r['id']);
+    eq([(int) $ana['id'], 1, 'novo', $plano], [$c['gestor_id'], $c['em_onboarding'], $c['status'], $c['entregaveis']], 'gestor vira ela mesma');
+    eq('Reunião: pão francês', $c['onboarding']['notas']);
+    lanca(fn () => $n->onboarding->novoCartao($admin, ['nome' => 'Sem gestor', 'entregaveis' => $plano, 'orcamento' => '900']), 'gestor');
+    $r2 = $n->onboarding->novoCartao($admin, ['nome' => 'Oficina Beto', 'entregaveis' => $plano, 'orcamento' => '900', 'gestor_id' => $beto['id']]);
+    eq((int) $beto['id'], $n->clientes->buscar($admin, $r2['id'])['gestor_id'], 'admin escolhe');
+    eq([], array_column($n->clientes->listar($ana), 'id'), 'fora de Clientes');
+    eq(['Padaria do Zé'], array_column($n->onboarding->quadro($ana, new DateTimeImmutable('2026-12-16 09:00'))['agendar'], 'nome'), 'na aba Onboarding');
+});
+
+t('novo cartão: nome repetido reaproveita quem não teve onboarding e recusa quem já teve', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $plano = ocart_plano($n);
+    $velho = $n->clientes->criar($ana, ['nome' => 'Padaria São João', 'status' => 'novo']);
+    $r = $n->onboarding->novoCartao($ana, ['nome' => 'padaria sao  joao', 'entregaveis' => $plano, 'orcamento' => '1500']);
+    eq([$velho, true], [$r['id'], $r['reaproveitado']]);
+    $c = $n->clientes->buscar($ana, $velho);
+    eq([1, 'Padaria São João', $plano, '1500'], [$c['em_onboarding'], $c['nome'], $c['entregaveis'], $c['orcamento']], 'marca e completa só o vazio');
+    $n->onboarding->concluir($ana, $velho, new DateTimeImmutable('2026-12-16 09:00'));
+    lanca(fn () => $n->onboarding->novoCartao($ana, ['nome' => 'PADARIA SÃO JOÃO', 'entregaveis' => $plano, 'orcamento' => '1500']), 'Já existe o cliente');
+    eq('padaria sao joao', Onboarding::chaveNome('  Padaria   SÃO João '));
+});
+
+t('salvar cartão: notas novas deixam o cartão "lendo"; correção entra em corrigidos; gestor de outro não acha', function (): void {
+    [$n, $admin, $ana, $beto] = nucleo_teste();
+    $id = $n->onboarding->novoCartao($ana, ['nome' => 'Clínica Sol', 'entregaveis' => ocart_plano($n), 'orcamento' => '2000'])['id'];
+    $c = $n->onboarding->cartao($ana, $id);
+    eq([false, '', null], [$c['lendo'], $c['notas'], $c['leitura']], 'sem notas: nada a ler');
+    $c = $n->onboarding->salvarCartao($ana, $id, ['notas' => 'Clínica de estética no centro', 'instagram' => '@clinicasol', 'drive' => 'https://drive.google.com/x',
+        'whatsapp_comercial' => '18 99999-0000', 'meta_conta_id' => 'act_123456']);
+    eq([true, '@clinicasol', 'https://drive.google.com/x', '18 99999-0000', 'act_123456'], [$c['lendo'], $c['instagram'], $c['drive'], $c['whatsapp_comercial'], $c['meta_conta_id']]);
+    lanca(fn () => $n->onboarding->salvarCartao($ana, $id, ['google_ads_id' => '12']), 'Google Ads');
+    $c = $n->onboarding->salvarCartao($ana, $id, ['campos' => ['oferta' => 'Limpeza de pele R$ 120']]);
+    eq(['oferta'], $c['corrigidos']);
+    eq('Limpeza de pele R$ 120', $c['leitura']['campos']['oferta']);
+    lanca(fn () => $n->onboarding->salvarCartao($beto, $id, ['notas' => 'x']), 'não encontrado');
+    lanca(fn () => $n->onboarding->cartao($beto, $id), 'não encontrado');
+});
+
+t('onboarding feito: tira a marca; exige obrigatórios só de quem tem a marca; sem SOLICITAR CRIATIVO nem SOLICITAR SITE', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $agora = new DateTimeImmutable('2026-12-16 09:00');
+    $id = $n->onboarding->novoCartao($ana, ['nome' => 'Pet Feliz', 'entregaveis' => ocart_plano($n), 'orcamento' => '1000'])['id'];
+    $n->pdo->prepare("UPDATE clientes SET orcamento = '' WHERE id = ?")->execute([$id]);
+    lanca(fn () => $n->onboarding->concluir($ana, $id, $agora), 'orçamento');
+    $n->pdo->prepare("UPDATE clientes SET orcamento = '1000' WHERE id = ?")->execute([$id]);
+    $criadas = $n->onboarding->concluir($ana, $id, $agora);
+    eq(['RESOLVER ACESSOS - PET FELIZ', 'PREPARAR KICKOFF - PET FELIZ', 'ANALISAR CLIENTE - PET FELIZ', 'OTIMIZAR PERFIL GOOGLE - PET FELIZ'], $criadas);
+    $c = $n->clientes->buscar($ana, $id);
+    eq([0, 'novo'], [$c['em_onboarding'], $c['status']]);
+    eq([$id], array_column($n->clientes->listar($ana), 'id'), 'agora aparece em Clientes');
+    lanca(fn () => $n->onboarding->concluir($ana, $id, $agora), 'já foi');
+    // cliente antigo (sem a marca) segue sem exigir orçamento
+    $velho = $n->clientes->criar($ana, ['nome' => 'Velho', 'status' => 'novo']);
+    eq(3, count(array_filter($n->onboarding->concluir($ana, $velho, $agora), fn ($t) => !str_starts_with($t, 'OTIMIZAR'))), 'acessos, kickoff, analisar');
+});
