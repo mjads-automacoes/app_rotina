@@ -414,7 +414,7 @@ t('esteira social MCP: entregar_post com arte_base64 salva a arte; arte inválid
     $c = $n->esteira->cartoes($admin, 'social')[0];
     eq(['em_producao', null], [$c['coluna'], $c['arte_id']], 'nada mudou');
     $r = mcp_social($n, 'social_media', 'entregar_post', ['id' => $id, 'link_arte' => 'https://drive.exemplo.com/a', 'legenda' => 'L', 'arte_base64' => PNG_1X1]);
-    eq('2026-12-07', $r['semana'] ?? null);
+    eq((new DateTimeImmutable('monday this week'))->format('Y-m-d'), $r['semana'] ?? null, 'semana atual (o teste não depende mais da data em que roda)');
     $c = $n->esteira->cartoes($admin, 'social')[0];
     eq('aprovacao', $c['coluna']);
     ok($c['arte_id'] !== null && $c['arte_v'] !== null, 'arte_id e arte_v');

@@ -72,6 +72,7 @@ $ativoMenu = $ativo === 'semana' ? 'rotina' : $ativoMenu; // Minha semana fica d
   <meta name="color-scheme" content="dark light">
   <title><?= $publico ? 'MJ ADS' : e($app) ?></title>
   <script src="<?= e(asset('theme.js')) ?>"></script>
+  <link rel="icon" type="image/svg+xml" href="<?= e(asset('favicon.svg')) ?>">
   <link rel="stylesheet" href="<?= e(asset('app.css')) ?>">
 <?php if ($publico): ?>
   <link rel="stylesheet" href="<?= e(asset('pesquisa.css')) ?>">
@@ -81,12 +82,12 @@ $ativoMenu = $ativo === 'semana' ? 'rotina' : $ativoMenu; // Minha semana fica d
 <?php if ($usuario !== null && !$embutido): ?>
   <header class="topo-movel">
     <button class="btn btn-icone" type="button" data-menu-toggle aria-label="Abrir menu"><?= icone('menu') ?></button>
-    <span class="marca"><?= e($app) ?></span>
+    <span class="marca"><?= logo_rotina('logo-rotina marca-logo-svg') ?><span><?= e($app) ?> <b class="marca-ads">ADS</b></span></span>
     <button class="btn btn-icone" type="button" data-theme-toggle aria-label="Trocar tema"><span class="prox-neon" title="Tema Neon">🌴</span><span class="so-escuro prox-claro"><?= icone('sol') ?></span><span class="so-claro"><?= icone('lua') ?></span></button>
   </header>
   <div class="cortina" data-menu-toggle></div>
   <aside class="menu" id="menu">
-    <div class="marca menu-marca"><span class="marca-logo"><?= e(mb_strtoupper(mb_substr($app, 0, 1))) ?></span><span class="menu-rotulo"><?= e($app) ?></span><button class="btn btn-icone menu-recolher" type="button" data-menu-recolher title="Recolher menu" aria-label="Recolher menu"><?= icone('recolher') ?></button></div>
+    <div class="marca menu-marca"><span class="marca-logo"><?= logo_rotina() ?></span><span class="menu-rotulo"><?= e($app) ?> <b class="marca-ads">ADS</b></span><button class="btn btn-icone menu-recolher" type="button" data-menu-recolher title="Recolher menu" aria-label="Recolher menu"><?= icone('recolher') ?></button></div>
     <nav aria-label="Principal">
       <?php foreach ($menu as $grupo => $itens): ?>
         <p class="menu-grupo"><?= e($grupo) ?></p>
@@ -112,7 +113,7 @@ $ativoMenu = $ativo === 'semana' ? 'rotina' : $ativoMenu; // Minha semana fica d
 <?php endif; ?>
   <main class="conteudo">
     <?php if ($usuario === null && !$embutido && !$publico): ?>
-      <div class="marca marca-centro"><span class="marca-logo"><?= e(mb_strtoupper(mb_substr($app, 0, 1))) ?></span><span><?= e($app) ?></span></div>
+      <div class="marca marca-centro"><span class="marca-logo"><?= logo_rotina() ?></span><span><?= e($app) ?> <b class="marca-ads">ADS</b></span></div>
       <div class="login-tema"><button class="btn btn-icone" type="button" data-theme-toggle aria-label="Trocar tema"><span class="prox-neon" title="Tema Neon">🌴</span><span class="so-escuro prox-claro"><?= icone('sol') ?></span><span class="so-claro"><?= icone('lua') ?></span></button></div>
     <?php endif; ?>
     <?php if ($flash): ?><div class="aviso aviso-<?= $flash['tipo'] === 'ok' ? 'ok' : 'erro' ?>" data-notificacao="<?= $flash['tipo'] === 'ok' ? 'ok' : 'erro' ?>" role="status"><?= e((string) $flash['msg']) ?></div><?php endif; ?>

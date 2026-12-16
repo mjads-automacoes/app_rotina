@@ -165,6 +165,30 @@ function icone(string $nome): string
     return '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($i[$nome] ?? '') . '</svg>';
 }
 
+/**
+ * Logo da Rotina ADS (identidade enviada pelo dono 16/12/2026): calendario com o check e o arco.
+ * As cores vem do tema (--logo-a/--logo-b no CSS); cada chamada usa um id proprio de gradiente
+ * para nao sumir quando outra copia estiver escondida (display: none).
+ */
+function logo_rotina(string $classe = 'logo-rotina'): string
+{
+    static $n = 0;
+    $id = 'lr' . (++$n);
+    $g = 'url(#' . $id . ')';
+
+    return '<svg class="' . e($classe) . '" viewBox="0 0 64 64" aria-hidden="true" focusable="false">'
+        . '<defs><linearGradient id="' . $id . '" gradientUnits="userSpaceOnUse" x1="6" y1="12" x2="58" y2="52"><stop offset="0" class="lr-a"/><stop offset="1" class="lr-b"/></linearGradient></defs>'
+        . '<g transform="rotate(-6 30 32)">'
+        . '<rect x="8.5" y="15" width="38" height="33" rx="8.5" fill="none" stroke="' . $g . '" stroke-width="5.6"/>'
+        . '<path d="M19.5 31.5l6.6 6.6L37.5 26.4" fill="none" stroke="' . $g . '" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round"/>'
+        . '<rect class="lr-anel" x="16" y="7" width="6" height="13" rx="3" fill="' . $g . '"/>'
+        . '<rect class="lr-anel" x="24.5" y="7" width="6" height="13" rx="3" fill="' . $g . '"/>'
+        . '<rect class="lr-anel" x="33" y="7" width="6" height="13" rx="3" fill="' . $g . '"/>'
+        . '</g>'
+        . '<path d="M10 57.5C31 59 52 48.5 57 34c2-5.8.2-10-3.6-12 1.4 3.4 1.5 7-.1 10.8C48.6 44 31.6 53.8 10 57.5z" fill="' . $g . '"/>'
+        . '</svg>';
+}
+
 /** Logos coloridas das plataformas de anuncio (so Google e Meta). */
 function logo_plataforma(string $chave): string
 {

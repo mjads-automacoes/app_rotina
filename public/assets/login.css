@@ -401,3 +401,15 @@ body {
   }
   .cartao.entrando .cartao-barra { transform: scaleX(1); }
 }
+
+/* ============ Identidade Rotina ADS (16/12/2026): logo calendario + check, cor conforme o tema ============ */
+:root { --logo-a: #e3f25e; --logo-b: #9db021; --logo-brilho: rgba(180, 198, 46, 0.55); }
+:root[data-tema="neon"] { --logo-a: #9b30ff; --logo-b: #ff1f8f; --logo-brilho: rgba(255, 31, 143, 0.6); }
+.lr-a { stop-color: var(--logo-a); }
+.lr-b { stop-color: var(--logo-b); }
+.logo { border-radius: 0; background: none; box-shadow: none; width: 64px; height: 64px; }
+.logo::after { display: none; }
+.logo-rotina { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 10px var(--logo-brilho)); }
+.marca-ads { background: linear-gradient(90deg, var(--logo-a), var(--logo-b)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.marca-sub { text-transform: uppercase; letter-spacing: 0.16em; font-size: 11.5px; }
+@media (max-width: 720px) { .logo { width: 54px; height: 54px; } }

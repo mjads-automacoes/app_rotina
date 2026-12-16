@@ -11,6 +11,7 @@ $aviso = $erro !== '' ? ['erro', $erro] : ($flash ? [$flash['tipo'] === 'ok' ? '
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title><?= e($app) ?> · Entrar</title>
+<link rel="icon" type="image/svg+xml" href="<?= e(asset('favicon.svg')) ?>">
 <link rel="stylesheet" href="<?= e(asset('login.css')) ?>">
 <script src="<?= e(asset('login.js')) ?>" defer></script>
 </head>
@@ -35,10 +36,10 @@ $aviso = $erro !== '' ? ['erro', $erro] : ($flash ? [$flash['tipo'] === 'ok' ? '
   <section id="cartao" class="cartao" aria-labelledby="cartao-titulo">
     <div class="cartao-barra" aria-hidden="true"></div>
     <div class="marca">
-      <span class="logo" aria-hidden="true"><span class="logo-letra"><?= e(mb_strtoupper(mb_substr($app, 0, 1))) ?></span></span>
+      <span class="logo" aria-hidden="true"><?= logo_rotina() ?></span>
       <div class="marca-textos">
-        <h1 id="cartao-titulo" class="marca-nome"><?= e($app) ?></h1>
-        <p class="marca-sub">Entre para acompanhar a esteira da agência.</p>
+        <h1 id="cartao-titulo" class="marca-nome"><?= e($app) ?> <span class="marca-ads">ADS</span></h1>
+        <p class="marca-sub">Gestão diária de tarefas</p>
       </div>
     </div>
 

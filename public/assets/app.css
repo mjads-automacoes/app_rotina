@@ -2617,3 +2617,17 @@ button.org-midia:hover, button.org-midia:focus-visible { border-color: var(--ace
 .google-item-topo label { display: flex; align-items: center; gap: 6px; font-weight: 700; flex: 1; min-width: 0; }
 .google-item-texto { margin: 0; white-space: pre-wrap; word-break: break-word; max-height: 9em; overflow: auto; }
 .google-modo { font-size: 0.72rem; color: var(--muted); white-space: nowrap; }
+
+/* ============ Identidade Rotina ADS (16/12/2026): logo calendario + check, cor conforme o tema ============ */
+:root { --logo-a: #e3f25e; --logo-b: #9db021; --logo-brilho: rgba(180, 198, 46, 0.45); }
+:root[data-tema=claro] { --logo-a: #a6bb1f; --logo-b: #5f6c0f; --logo-brilho: rgba(120, 140, 20, 0.25); }
+:root[data-tema=neon] { --logo-a: #9b30ff; --logo-b: #ff1f8f; --logo-brilho: rgba(255, 31, 143, 0.55); }
+.lr-a { stop-color: var(--logo-a); }
+.lr-b { stop-color: var(--logo-b); }
+.logo-rotina { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 6px var(--logo-brilho)); }
+:root .marca-logo, :root[data-tema=neon] .marca-logo { width: 36px; height: 36px; border-radius: 0; background: none; box-shadow: none; }
+.marca-ads { font-weight: 800; background: linear-gradient(90deg, var(--logo-a), var(--logo-b)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+:root[data-tema=neon] .marca span:last-child { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: inherit; }
+.topo-movel .marca { gap: 8px; }
+.topo-movel .marca .logo-rotina { width: 28px; height: 28px; }
+.marca .menu-rotulo, .marca-centro span { white-space: nowrap; }

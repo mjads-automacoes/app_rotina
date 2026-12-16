@@ -150,7 +150,7 @@ echo json_encode(['gestor' => $g, 'pronto' => $pronto, 'semDia' => $semDia, 'ina
     await ev("document.querySelector('form').requestSubmit()");
     assert.ok(await esperar("location.pathname === '/'"), 'entrou');
     assert.ok(await esperar("!!document.querySelector('.menu .marca')"), 'menu carregou');
-    assert.equal(await texto('.menu .marca'), 'RRotina', 'nome do produto (logo + nome) vem da configuracao');
+    assert.equal(await texto('.menu .marca'), 'Rotina ADS', 'nome do produto (logo + nome) vem da configuracao');
     // a Rotina abre no Quadro (02/12/2026); a tela antiga do dia (testada abaixo) fica em /#dia
     assert.ok(await esperar("!document.getElementById('tarefas').hidden && document.getElementById('painelRotina').hidden"), 'Rotina abre no Quadro');
     await ir('/?r=' + Date.now() + '#dia');

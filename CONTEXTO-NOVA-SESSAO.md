@@ -601,3 +601,6 @@ Especificação: `docs/superpowers/specs/2026-12-14-metas-gestores-design.md`. P
 - **MCP** (só chave `escritorio`): `listar_google`, `google_mover`, `google_proposta`, `google_pendencias`, `google_respostas`, `google_marcar_tratado`.
 - **Banco v46:** só acrescenta `google` às abas gravadas de quem tem `rotina`. `abaDoCaminho`: `/api/google/desconectar` continua da aba Gravações (Google Agenda); o resto de `/google` e `/api/google` é da aba Google.
 - Fase 2 (API do Google, avaliações) depende da liberação do acesso à API pedida pelo dono. Plano em `Escritório de agente/docs/superpowers/plans/2026-12-14-perfil-google.md`.
+
+## Identidade visual Rotina ADS · 16/12/2026
+O dono mandou a identidade (calendário com ✓ e arco, nome "Rotina ADS", "Gestão diária de tarefas") e aprovou a prévia. `logo_rotina()` em `src/Http.php` gera o SVG (id de gradiente único por chamada); as cores vêm de `--logo-a/--logo-b` por tema: Escuro = lima, Claro = lima escuro, Neon = roxo→rosa (as cores originais). Aparece no menu, no topo do celular, no login (`views/login.php`, cores em `login.css`) e como favicon (`public/assets/favicon.svg`, cores originais). "ADS" é fixo depois do `app_name`. Corrigido também `tests/esteira_test.php`, que esperava a semana fixa 2026-12-07 (agora usa a segunda-feira da semana atual).
