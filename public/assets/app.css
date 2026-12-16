@@ -2644,3 +2644,11 @@ button.org-midia:hover, button.org-midia:focus-visible { border-color: var(--ace
 .onb-texto { white-space: pre-wrap; margin: 0; padding: 10px; border-radius: 8px; background: var(--campo); font: inherit; }
 button.onb-abrir { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; color: inherit; font: inherit; font-weight: 700; }
 button.onb-abrir:hover { text-decoration: underline; }
+/* Briefing do gestor na aba Sites (16/12/2026) */
+.sites-espera { font-size: 0.8rem; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--amarelo) 12%, transparent); }
+.sites-briefing { display: grid; gap: 8px; padding: 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--borda-forte); min-width: 0; }
+.sites-briefing label { display: grid; gap: 4px; font-size: 0.8rem; font-weight: 700; min-width: 0; }
+.sites-briefing textarea, .sites-briefing input { width: 100%; max-width: 100%; box-sizing: border-box; font-weight: 400; resize: vertical; }
+.sites-briefing p { font-size: 0.75rem; }
+.sites-briefing-ver summary { cursor: pointer; font-size: 0.82rem; font-weight: 700; }
+.sites-briefing-ver ul { margin: 6px 0 0; padding-left: 16px; display: grid; gap: 4px; font-size: 0.8rem; overflow-wrap: anywhere; }

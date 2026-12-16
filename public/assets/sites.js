@@ -9,7 +9,7 @@
   const { el, toast, chamar, confirmar } = window.Rotina;
   const quadro = document.getElementById("sitesQuadro");
   const todos = document.getElementById("sitesTodos");
-  const state = { cartoes: [], colunas: [], abertos: new Set() };
+  const state = { cartoes: [], colunas: [], abertos: new Set(), briefing: null };
 
   // botões por coluna (espelho de Sites::ACOES): [ação, rótulo, pede texto, pergunta]
   const BOTOES = {
@@ -25,6 +25,15 @@
     entregue: [],
     nao_fazer: [["fazer", "Fazer o site"]],
   };
+  // briefing do gestor (16/12/2026): espelho de Sites::BRIEFING_COLUNAS e BRIEFING_CAMPOS
+  const BRIEFING_COLUNAS = ["confirmar", "na_fila", "falta_dado", "em_producao"];
+  const BRIEFING = [
+    ["o_que", "O que o cliente quer no site", "Serviços em destaque, oferta, tom da conversa…", 3],
+    ["topo", "Topo do site (foto, frase, chamada)", "Ex.: foto da fachada com o dono, frase \"Seu carro pronto no mesmo dia\", botão do WhatsApp", 3],
+    ["referencias", "Referências (links)", "Drive, Instagram, sites de que o cliente gosta (um por linha)", 2],
+    ["gtm", "GTM do cliente", "GTM-XXXXXXX (se o cliente já tiver)", 0],
+    ["outras", "Outras informações", "Qualquer coisa que ajude no site", 2],
+  ];
   const RASTREIO = { verde: "🟢 Rastreando", amarelo: "🟡 Rastreamento parcial", vermelho: "🔴 Sem rastreamento" };
 
   const dm = (d) => (d ? d.slice(8, 10) + "/" + d.slice(5, 7) : "");
@@ -82,13 +91,55 @@
     } catch (e) { toast(e.message, true); }
   }
 
+  function hora(iso) { return iso ? dm(iso.slice(0, 10)) + " " + iso.slice(11, 16) : ""; }
+
+  function formBriefing(c, caixa) {
+    const atual = (c.extra || {}).briefing || {};
+    const form = el("form", { class: "sites-briefing", "aria-label": "Briefing do gestor" });
+    BRIEFING.forEach(([nome, rotulo, dica, linhas]) => {
+      const campo = linhas
+        ? el("textarea", { name: nome, rows: String(linhas), maxlength: "5000", placeholder: dica })
+        : el("input", { name: nome, type: "text", maxlength: "20", placeholder: dica, autocomplete: "off", spellcheck: "false" });
+      campo.value = atual[nome] || "";
+      form.append(el("label", {}, [el("span", { text: rotulo }), campo]));
+    });
+    const salvar = el("button", { class: "btn btn-primario btn-pequeno", type: "submit", text: "Salvar" });
+    const cancelar = el("button", { class: "btn btn-contorno btn-pequeno", type: "button", text: "Cancelar" });
+    cancelar.addEventListener("click", () => { state.briefing = null; form.remove(); });
+    form.append(el("p", { class: "muted", text: "O escritório usa isso para montar o site. Pode salvar de novo até o site entrar em prévia." }), el("div", { class: "sites-acoes" }, [salvar, cancelar]));
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const dados = {};
+      BRIEFING.forEach(([nome]) => { dados[nome] = form.elements[nome].value.trim(); });
+      if (!Object.values(dados).some(Boolean)) { toast("Preencha pelo menos um campo.", true); return; }
+      salvar.disabled = true;
+      try {
+        await chamar("POST", "/api/sites/" + c.id + "/briefing", dados);
+        state.briefing = null;
+        toast("Briefing salvo · " + c.cliente_nome);
+        carregar();
+      } catch (e) { toast(e.message, true); salvar.disabled = false; }
+    });
+    caixa.after(form);
+    state.briefing = c.id;
+    form.elements.o_que.focus();
+  }
+
+  function blocoBriefing(b) {
+    const itens = BRIEFING.filter(([nome]) => b[nome]).map(([nome, rotulo]) => el("li", {}, [el("strong", { text: rotulo.replace(/ \(.*\)$/, "") + ": " }), el("span", { text: b[nome] })]));
+    return el("details", { class: "sites-briefing-ver" }, [
+      el("summary", { text: "📝 Briefing do gestor" + (b.quem ? " · " + b.quem : "") + (b.t ? " · " + hora(b.t) : "") }),
+      el("ul", {}, itens),
+    ]);
+  }
+
   function cartao(c) {
     const x = c.extra || {};
     const links = [
       x.previa ? link(x.previa, "Prévia") : null,
       x.zip ? link(x.zip, "ZIP para a HostGator") : null,
       x.dominio || c.dominio_cliente ? el("span", { text: "🌐 " + (x.dominio || c.dominio_cliente) }) : null,
-      x.gtm ? el("span", { text: "GTM " + x.gtm }) : null,
+      x.gtm ? el("span", { text: "GTM " + x.gtm }) : (x.briefing && x.briefing.gtm ? el("span", { text: "GTM " + x.briefing.gtm + " (do gestor)" }) : null),
       x.rastreamento ? el("span", { text: RASTREIO[x.rastreamento] || x.rastreamento }) : null,
     ].filter(Boolean);
 
@@ -111,6 +162,11 @@
       b.addEventListener("click", () => agir(c, acao, rotulo, pergunta, acoes));
       acoes.append(b);
     });
+    if (BRIEFING_COLUNAS.includes(c.coluna)) {
+      const b = el("button", { class: "btn btn-pequeno btn-contorno", type: "button", text: x.briefing ? "Editar briefing" : "Incrementar pedido" });
+      b.addEventListener("click", () => { if (!acoes.parentNode.querySelector("form.sites-briefing")) formBriefing(c, acoes); });
+      acoes.prepend(b);
+    }
 
     const linha = el("details", { class: "sites-linha" }, [el("summary", { text: "Linha do tempo" }),
       el("ol", {}, (x.linha || []).slice().reverse().map((l) => el("li", {}, [el("span", { class: "muted", text: dm(l.t.slice(0, 10)) + " " + l.t.slice(11, 16) + " · " + l.quem + " " }), el("span", { text: l.texto })])))]);
@@ -120,11 +176,15 @@
     return el("article", { class: "cliente-card sites-cartao", "data-site": c.id }, [
       el("div", { class: "sites-cartao-topo" }, [el("strong", { text: c.cliente_nome }), prazo(c)]),
       el("p", { class: "muted", text: "Gestor: " + (c.gestor_nome || "sem gestor") }),
+      c.aguardando_briefing ? el("p", { class: "sites-espera", text: "⏳ Aguardando briefing até " + hora(c.aguardar_briefing_ate) + " · depois o escritório começa só com a ficha" }) : null,
+      x.briefing ? blocoBriefing(x.briefing) : null,
       links.length ? el("div", { class: "sites-links" }, links) : null,
       pend.length ? el("ul", { class: "sites-pendencias", "aria-label": "O que falta" }, pend) : null,
       acoes.childElementCount ? acoes : null,
       (x.linha || []).length ? linha : null,
     ]);
+    // o recarregamento de 60 s não fecha o formulário aberto
+    if (state.briefing === c.id) setTimeout(() => { const art = quadro.querySelector("[data-site='" + c.id + "'] .sites-acoes"); if (art && !art.parentNode.querySelector("form.sites-briefing")) formBriefing(c, art); });
   }
 
   function desenhar() {
@@ -143,5 +203,5 @@
 
   todos.addEventListener("change", carregar);
   carregar();
-  setInterval(() => { if (!document.hidden && !quadro.querySelector("textarea:focus")) carregar(); }, 60000);
+  setInterval(() => { if (!document.hidden && !quadro.querySelector("textarea:focus, input:focus") && !quadro.querySelector("form.sites-briefing")) carregar(); }, 60000);
 })();

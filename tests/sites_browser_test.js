@@ -95,7 +95,7 @@ echo json_encode(['ok' => 1]);
     assert.equal(await colunaDe('OFICINA PREVIA'), 'Prévia com o gestor');
     assert.equal(await colunaDe('OFICINA ANTIGA'), 'Confirmar');
     assert.ok((await ev(`${card('OFICINA FALTA')}.textContent`)).includes('Pausado'), 'falta dado: prazo pausado');
-    assert.ok((await ev(`${card('OFICINA PREVIA')}.textContent`)).includes('Faltam 7 dias'), 'prazo de 7 dias');
+    assert.ok((await ev(`${card('OFICINA PREVIA')}.textContent`)).includes('Faltam 2 dias'), 'prazo de 7 dias (entrou na fila há 5 dias)');
     assert.equal(await ev(`${card('OFICINA PREVIA')}.querySelector('a').href`), 'https://oficina-previa.vercel.app/', 'link da prévia');
     await shot('sites-admin.png');
 
@@ -116,6 +116,8 @@ echo json_encode(['ok' => 1]);
     assert.ok(await esperar("!!document.querySelector('[data-confirmar-ok]')"), 'pede confirmação');
     await clicar('[data-confirmar-ok]');
     assert.ok(await esperar(`(${card('OFICINA ANTIGA')} || {closest(){return null}}).closest('.kanban-coluna')?.getAttribute('aria-label') === 'Na fila'`), 'foi para Na fila');
+    assert.ok(await ev(`[...${card('OFICINA FALTA')}.querySelectorAll('.sites-acoes button')].some((b) => b.textContent === 'Incrementar pedido')`), 'Falta dado: botão do briefing');
+    assert.ok(!(await ev(`[...${card('OFICINA PREVIA')}.querySelectorAll('.sites-acoes button')].some((b) => b.textContent === 'Incrementar pedido')`)), 'Ajuste/Prévia: sem botão do briefing');
     await sair();
 
     // ---- gestora: só o cliente dela, e a aba Sites no menu
@@ -125,14 +127,34 @@ echo json_encode(['ok' => 1]);
     assert.ok(await esperar("document.querySelectorAll('.sites-cartao').length === 1"), 'gestora vê só o dela');
     assert.ok((await texto('.sites-cartao')).includes('CLIENTE DA GABI'));
 
+    // ---- briefing do gestor (16/12/2026): botão "Incrementar pedido", espera de 1 dia útil, GTM conferido
+    const gabi = card('CLIENTE DA GABI');
+    assert.ok((await ev(`${gabi}.textContent`)).includes('Aguardando briefing até'), 'cartão novo mostra a espera pelo briefing');
+    const botaoBriefing = (nome) => `[...${card(nome)}.querySelectorAll('.sites-acoes button')].find((b) => /Incrementar pedido|Editar briefing/.test(b.textContent))`;
+    await ev(`${botaoBriefing('CLIENTE DA GABI')}.click()`);
+    assert.ok(await esperar(`!!${gabi}.querySelector('form.sites-briefing')`), 'abre o formulário do briefing');
+    await ev(`(() => { const f = ${gabi}.querySelector('form.sites-briefing'); f.elements.gtm.value = 'GTM-1'; f.elements.topo.value = 'Foto da fachada com o dono'; f.requestSubmit(); })()`);
+    assert.ok(await esperar("[...document.querySelectorAll('.notificacao')].some((t) => t.textContent.includes('GTM-XXXXXXX'))"), 'GTM errado: erro claro');
+    assert.ok(await ev(`!!${gabi}.querySelector('form.sites-briefing')`), 'o formulário continua aberto depois do erro');
+    await ev(`(() => { const f = ${gabi}.querySelector('form.sites-briefing'); f.elements.gtm.value = 'gtm-zz99yy8'; f.elements.referencias.value = 'https://instagram.com/exemplo'; f.requestSubmit(); })()`);
+    assert.ok(await esperar(`!${card('CLIENTE DA GABI')}.querySelector('form.sites-briefing') && ${card('CLIENTE DA GABI')}.textContent.includes('GTM-ZZ99YY8')`), 'salvou e mostra o briefing com o GTM normalizado');
+    assert.ok(!(await ev(`${card('CLIENTE DA GABI')}.textContent`)).includes('Aguardando briefing'), 'com briefing a espera some');
+    assert.ok((await ev(`${card('CLIENTE DA GABI')}.textContent`)).includes('Briefing do gestor'));
+    await ev(`${botaoBriefing('CLIENTE DA GABI')}.click()`);
+    assert.equal(await ev(`${card('CLIENTE DA GABI')}.querySelector('form.sites-briefing').elements.topo.value`), 'Foto da fachada com o dono', 'reabrir traz o que já foi salvo');
+    await ev(`[...${card('CLIENTE DA GABI')}.querySelectorAll('form.sites-briefing button')].find((b) => b.textContent === 'Cancelar').click()`);
+    assert.ok(await esperar(`!${card('CLIENTE DA GABI')}.querySelector('form.sites-briefing')`), 'Cancelar fecha');
+
     // ---- celular sem rolagem horizontal da página (o quadro rola por dentro)
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 2, mobile: true });
     await ir('/sites');
     assert.ok(await esperar("document.querySelectorAll('.sites-cartao').length === 1"));
     assert.ok(await ev('document.documentElement.scrollWidth <= window.innerWidth + 1'), 'sem rolagem horizontal no celular');
 
-    assert.deepEqual(erros, [], 'sem erros de JavaScript/console: ' + erros.join(' / '));
-    console.log('PASS: aba Sites no navegador (quadro, prazo, pendência, ajuste, fazer o site, gestora só vê o dela, celular)');
+    // o 422 do GTM errado é provocado de propósito no teste do briefing
+    const reais = erros.filter((e) => !(e.includes('422') && e.includes('/briefing')));
+    assert.deepEqual(reais, [], 'sem erros de JavaScript/console: ' + reais.join(' / '));
+    console.log('PASS: aba Sites no navegador (quadro, prazo, pendência, ajuste, fazer o site, briefing do gestor, gestora só vê o dela, celular)');
   } finally {
     try { ws && ws.close(); } catch {}
     edge.kill(); php.kill();

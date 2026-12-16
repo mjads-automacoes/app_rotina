@@ -1114,6 +1114,11 @@ final class App
             return $ok(['cartoes' => $n->sites->cartoes($u, !empty($r->query['todos']), $this->agora()), 'colunas' => Sites::COLUNAS]);
         }
 
+        // briefing do gestor (16/12/2026): botão "Incrementar pedido"
+        if ($post && preg_match('#^/api/sites/(\d+)/briefing$#', $caminho, $m)) {
+            return $ok(['site' => $n->sites->briefing($u, (int) $m[1], array_intersect_key($p, array_flip(Sites::BRIEFING_CAMPOS)), $this->agora())]);
+        }
+
         if ($post && preg_match('#^/api/sites/(\d+)/([a-z_]+)$#', $caminho, $m)) {
             return $ok(['site' => $n->sites->acaoGestor($u, (int) $m[1], $m[2], (string) ($p['texto'] ?? ''), isset($p['pendencia']) ? (string) $p['pendencia'] : null, $this->agora())]);
         }
