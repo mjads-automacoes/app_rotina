@@ -467,10 +467,14 @@ final class Pedidos
         $prioridade = isset(self::PRIORIDADES[(string) ($d['prioridade'] ?? '')]) ? (string) $d['prioridade'] : 'normal';
 
         // cliente: so vincula se o nome bater exatamente (sem diferenca de maiusculas) com um cadastrado
+        // (16/12/2026: sem diferenca de acento e pontuacao tambem; dois cadastros com o mesmo nome = nenhum)
         $nomeCliente = trim((string) ($d['cliente'] ?? ''));
-        $st = $this->pdo->prepare('SELECT id, nome FROM clientes WHERE nome = ? COLLATE NOCASE LIMIT 1');
-        $st->execute([$nomeCliente]);
-        $cliente = $nomeCliente !== '' ? $st->fetch() : false;
+        $cliente = false;
+        if ($nomeCliente !== '') {
+            $alvo = self::chaveNome($nomeCliente);
+            $iguais = array_values(array_filter($this->pdo->query('SELECT id, nome FROM clientes')->fetchAll(), static fn (array $c): bool => self::chaveNome((string) $c['nome']) === $alvo));
+            $cliente = count($iguais) === 1 ? $iguais[0] : false;
+        }
 
         // quem pediu: se o nome for de alguem da equipe, essa pessoa e a solicitante e aprova (como na Rotina)
         $quem = trim((string) ($d['solicitante'] ?? ''));
@@ -817,12 +821,7 @@ final class Pedidos
      */
     private function pessoaDoWhatsapp(string $nome): ?int
     {
-        $limpa = static function (string $s): string {
-            $s = mb_strtolower(trim($s));
-            $s = strtr($s, ['á' => 'a', 'à' => 'a', 'ã' => 'a', 'â' => 'a', 'é' => 'e', 'ê' => 'e', 'í' => 'i', 'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ú' => 'u', 'ü' => 'u', 'ç' => 'c']);
-
-            return trim((string) preg_replace('/\s+/', ' ', (string) preg_replace('/[^a-z0-9 ]/', ' ', $s)));
-        };
+        $limpa = [self::class, 'chaveNome'];
         $alvo = (string) preg_replace('/^(gestora?|designer|social media) /', '', $limpa($nome));
 
         if ($alvo === '') {
@@ -847,6 +846,46 @@ final class Pedidos
         }
 
         return $inteiros === [] && count($primeiros) === 1 ? $primeiros[0] : null;
+    }
+
+    /** Nome para comparar: minusculo, sem acento, so letras e numeros (o "&" vira espaco). */
+    private static function chaveNome(string $s): string
+    {
+        $s = mb_strtolower(trim($s));
+        $s = strtr($s, ['á' => 'a', 'à' => 'a', 'ã' => 'a', 'â' => 'a', 'é' => 'e', 'ê' => 'e', 'í' => 'i', 'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ú' => 'u', 'ü' => 'u', 'ç' => 'c']);
+
+        return trim((string) preg_replace('/\s+/', ' ', (string) preg_replace('/[^a-z0-9 ]/', ' ', $s)));
+    }
+
+    /**
+     * Liga o pedido ao cliente certo do cadastro (16/12/2026): pedido do WhatsApp com nome de cliente que nao bateu.
+     * Pedido que ja tem OUTRO cliente so troca com $substituir. Fica na linha do tempo.
+     */
+    public function vincularCliente(int $id, int $clienteId, bool $substituir = false): array
+    {
+        $p = $this->buscar($id);
+        $st = $this->pdo->prepare('SELECT id, nome FROM clientes WHERE id = ?');
+        $st->execute([$clienteId]);
+        $c = $st->fetch();
+
+        if ($c === false) {
+            throw new InvalidArgumentException('Cliente não encontrado na Rotina: ' . $clienteId . '.');
+        }
+
+        $antes = $p['cliente_id'] !== null ? (int) $p['cliente_id'] : null;
+
+        if ($antes === (int) $c['id']) {
+            return ['antes' => $p['cliente_nome'], 'depois' => $c['nome'], 'mudou' => false];
+        }
+
+        if ($antes !== null && !$substituir) {
+            throw new InvalidArgumentException('O pedido já está ligado a outro cliente (' . $p['cliente_nome'] . '). Para trocar, use substituir: true.');
+        }
+
+        $this->pdo->prepare('UPDATE pedidos SET cliente_id = ?, cliente_nome = ? WHERE id = ?')->execute([(int) $c['id'], $c['nome'], $id]);
+        $this->evento($id, ['nome' => 'Escritório'], 'comentario', 'Cliente ligado ao cadastro: ' . $c['nome'] . ($p['cliente_nome'] !== '' ? ' (veio como "' . $p['cliente_nome'] . '")' : '') . '.');
+
+        return ['antes' => $p['cliente_nome'], 'depois' => $c['nome'], 'mudou' => true];
     }
 
     private function formatar(array $p): array
