@@ -173,7 +173,8 @@
     "same_day_types": [
       "criativos.imagem",
       "social_media.post",
-      "gestor_trafego.analise_conta"
+      "gestor_trafego.analise_conta",
+      "gestor_trafego.rastreamento"
     ],
     "next_business_day_types": [
       "criativos.video",
@@ -515,6 +516,54 @@
             "codigo_cmp",
             "link_campanha_pausada",
             "checklist_ativacao"
+          ]
+        },
+        "rastreamento": {
+          "label": "Rastreamento da landing page",
+          "fields": [
+            {
+              "id": "link_lp",
+              "label": "Link da landing page",
+              "type": "url",
+              "required": true,
+              "help": "A página que vai receber a campanha."
+            },
+            {
+              "id": "plataformas",
+              "label": "Onde a campanha vai rodar",
+              "type": "multiselect",
+              "required": true,
+              "options": [
+                {
+                  "value": "google",
+                  "label": "Google"
+                },
+                {
+                  "value": "meta",
+                  "label": "Meta"
+                }
+              ]
+            },
+            {
+              "id": "codigo_google",
+              "label": "Código da conversão do Google Ads",
+              "type": "text",
+              "required": false,
+              "help": "Se tiver: AW-123456789/rótulo."
+            },
+            {
+              "id": "codigo_gtm",
+              "label": "Código do GTM",
+              "type": "text",
+              "required": false,
+              "help": "Se tiver: GTM-XXXXXXX."
+            },
+            {
+              "id": "observacao",
+              "label": "Observação",
+              "type": "textarea",
+              "required": false
+            }
           ]
         },
         "outro": {
