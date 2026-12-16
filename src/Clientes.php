@@ -390,16 +390,17 @@ final class Clientes
     }
 
     /** Clientes que o usuario pode ver: gestor = so os dele; admin = todos (ou de um gestor). */
-    public function listar(array $actor, ?int $gestorId = null): array
+    /** Clientes que a pessoa ve. Quem esta "em onboarding" (cartao da aba Onboarding, 16/12/2026) so entra com $comOnboarding. */
+    public function listar(array $actor, ?int $gestorId = null, bool $comOnboarding = false): array
     {
-        $sql = 'SELECT * FROM clientes';
+        $sql = 'SELECT * FROM clientes WHERE ' . ($comOnboarding ? '1' : 'em_onboarding = 0');
         $args = [];
 
         if ($actor['papel'] !== 'admin') {
-            $sql .= ' WHERE gestor_id = ?';
+            $sql .= ' AND gestor_id = ?';
             $args[] = $actor['id'];
         } elseif ($gestorId !== null) {
-            $sql .= ' WHERE gestor_id = ?';
+            $sql .= ' AND gestor_id = ?';
             $args[] = $gestorId;
         }
 
@@ -812,6 +813,10 @@ final class Clientes
         $c['dias'] = $c['dias'] === '' ? [] : explode(',', (string) $c['dias']);
         $c['plataformas'] = $c['plataformas'] === '' ? [] : explode(',', (string) $c['plataformas']);
         $c['entregaveis'] = (string) ($c['entregaveis'] ?? '');
+        $c['em_onboarding'] = (int) ($c['em_onboarding'] ?? 0);
+        $c['slug'] = (string) ($c['slug'] ?? '');
+        $ob = json_decode((string) ($c['onboarding'] ?? ''), true);
+        $c['onboarding'] = is_array($ob) ? $ob : [];
 
         return $c;
     }

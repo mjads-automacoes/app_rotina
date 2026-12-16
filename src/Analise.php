@@ -87,7 +87,7 @@ final class Analise
     {
         $naRotina = Clientes::situacoesNaRotina($this->pdo) ?: ['-'];
         $st = $this->pdo->prepare('SELECT c.id, c.nome, c.empresa, c.gestor_id, u.nome AS gestor_nome, c.dias, c.turno, c.orcamento, c.status, c.meta_conta_id, c.google_ads_id
-            FROM clientes c LEFT JOIN usuarios u ON u.id = c.gestor_id WHERE c.status IN (' . implode(',', array_fill(0, count($naRotina), '?')) . ') ORDER BY c.nome COLLATE NOCASE, c.id');
+            FROM clientes c LEFT JOIN usuarios u ON u.id = c.gestor_id WHERE c.em_onboarding = 0 AND c.status IN (' . implode(',', array_fill(0, count($naRotina), '?')) . ') ORDER BY c.nome COLLATE NOCASE, c.id');
         $st->execute($naRotina);
 
         return array_map([$this, 'formatarCliente'], $st->fetchAll());

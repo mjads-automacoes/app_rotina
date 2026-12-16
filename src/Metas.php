@@ -761,7 +761,7 @@ final class Metas
         if ($ids === [] || $status === []) {
             return;
         }
-        $st = $this->pdo->prepare('SELECT id, gestor_id FROM clientes WHERE status IN (' . implode(',', array_fill(0, count($status), '?')) . ')');
+        $st = $this->pdo->prepare('SELECT id, gestor_id FROM clientes WHERE em_onboarding = 0 AND status IN (' . implode(',', array_fill(0, count($status), '?')) . ')');
         $st->execute($status);
         $ins = $this->pdo->prepare('INSERT OR IGNORE INTO metas_carteira (data, cliente_id, gestor_id) VALUES (?, ?, ?)');
         foreach ($st->fetchAll() as $c) {

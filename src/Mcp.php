@@ -438,7 +438,7 @@ final class Mcp
         }
 
         $r = [];
-        $st = $this->pdo->query("SELECT c.id, c.nome, u.nome AS gestor_nome FROM clientes c LEFT JOIN usuarios u ON u.id = c.gestor_id WHERE c.status != 'desligado' ORDER BY c.nome");
+        $st = $this->pdo->query("SELECT c.id, c.nome, u.nome AS gestor_nome FROM clientes c LEFT JOIN usuarios u ON u.id = c.gestor_id WHERE c.status != 'desligado' AND c.em_onboarding = 0 ORDER BY c.nome");
 
         foreach ($st->fetchAll() as $c) {
             if (str_contains(self::semAcentoGravacoes((string) $c['nome']), $alvo)) {

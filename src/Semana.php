@@ -212,7 +212,7 @@ final class Semana
             return [];
         }
 
-        $st = $this->pdo->prepare('SELECT * FROM clientes WHERE gestor_id = ? AND status IN (' . implode(',', array_fill(0, count($situacoes), '?')) . ') ORDER BY nome COLLATE NOCASE, id');
+        $st = $this->pdo->prepare('SELECT * FROM clientes WHERE gestor_id = ? AND em_onboarding = 0 AND status IN (' . implode(',', array_fill(0, count($situacoes), '?')) . ') ORDER BY nome COLLATE NOCASE, id');
         $st->execute([$gestorId, ...$situacoes]);
 
         return $st->fetchAll();

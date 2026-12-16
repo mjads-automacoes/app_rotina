@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 46; // Perfil Google (aba Google): v46; Análise do dia para todos os gestores: v45; Metas dos gestores: v44; Minha semana: registro de eventos da carteira (cliente_eventos): v43; Piloto da Análise do dia com a Victória: v42; Esteira social por semana + artes: v41; Pesquisa de satisfação do social: v40; Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
+    public const VERSAO = 47; // Onboarding com as informações do cliente: v47; Perfil Google (aba Google): v46; Análise do dia para todos os gestores: v45; Metas dos gestores: v44; Minha semana: registro de eventos da carteira (cliente_eventos): v43; Piloto da Análise do dia com a Victória: v42; Esteira social por semana + artes: v41; Pesquisa de satisfação do social: v40; Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
 
     public static function open(string $caminho): PDO
     {
@@ -245,6 +245,11 @@ final class Db
                 self::v46($pdo);
             }
 
+            // Onboarding com as informações do cliente: cartão na aba Onboarding (16/12/2026)
+            if ($atual < 47) {
+                self::v47($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -329,6 +334,21 @@ final class Db
             $abas = explode(',', (string) $u['abas']);
             if (in_array('rotina', $abas, true) && !in_array('google', $abas, true)) {
                 $st->execute([implode(',', [...$abas, 'google']), $u['id']]);
+            }
+        }
+    }
+
+    /**
+     * v47 (16/12/2026, pedido do dono): o cliente novo entra como cartao da aba Onboarding. Marca "em onboarding" (fora de
+     * Clientes, Minha semana, Metas e Analise ate o "Onboarding feito"), a pasta do escritorio (slug) e os dados do cartao
+     * (JSON: anotacoes, leitura do escritorio, correcoes, falta). Nenhum cliente que ja existe recebe a marca.
+     */
+    private static function v47(PDO $pdo): void
+    {
+        $cols = array_column($pdo->query('PRAGMA table_info(clientes)')->fetchAll(), 'name');
+        foreach (['em_onboarding' => 'INTEGER NOT NULL DEFAULT 0', 'slug' => "TEXT NOT NULL DEFAULT ''", 'onboarding' => "TEXT NOT NULL DEFAULT '{}'"] as $c => $tipo) {
+            if (!in_array($c, $cols, true)) {
+                $pdo->exec("ALTER TABLE clientes ADD COLUMN $c $tipo");
             }
         }
     }
