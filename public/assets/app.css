@@ -1275,6 +1275,32 @@ body.embutido::-webkit-scrollbar, html:has(body.embutido)::-webkit-scrollbar { d
 .metas-equipe .is-alerta { color: var(--vermelho); font-weight: 800; }
 .metas-equipe-nome { padding: 4px 0; border: 0; background: none; color: var(--acento-texto); font: inherit; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .metas-equipe-nome:hover { color: var(--texto); }
+/* placar do mês (16/12/2026): pódio, tabela por XP por cliente e a barra de degraus de cada gestor */
+.metas-bloco-topo .selecao { margin-left: auto; flex: 0 1 240px; width: 240px; max-width: 100%; }
+.metas-podio { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 16px; padding: 0; list-style: none; }
+.metas-podio-item { flex: 1 1 180px; max-width: 280px; display: grid; justify-items: center; gap: 2px; padding: 14px 12px; border: 1px solid var(--borda); border-radius: 12px; background: var(--panel-2); text-align: center; }
+.metas-podio-item.is-1 { border-color: color-mix(in srgb, var(--ouro, #f5c84c) 70%, var(--borda)); background: color-mix(in srgb, var(--ouro, #f5c84c) 10%, var(--panel-2)); }
+.metas-podio-medalha { font-size: 2rem; line-height: 1.1; }
+.metas-podio-item b { overflow-wrap: anywhere; }
+.metas-podio-valor { color: var(--muted); font-size: 0.84rem; font-variant-numeric: tabular-nums; }
+.metas-placar-tabela td { white-space: nowrap; vertical-align: middle; }
+.metas-placar-tabela td.metas-placar-degrau { white-space: normal; }
+.metas-placar-tabela th { white-space: normal; }
+.metas-placar-tabela th:nth-child(n+3), .metas-placar-tabela .metas-num { text-align: right; }
+.metas-placar-tabela th:nth-child(2) { text-align: left; }
+.metas-placar-tabela th:nth-child(5), .metas-placar-tabela th:nth-child(9) { text-align: left; }
+.metas-placar-pos { color: var(--muted); font-weight: 800; font-variant-numeric: tabular-nums; }
+.metas-placar-tabela td.metas-placar-degrau { min-width: 200px; }
+.metas-placar-degrau > span { display: block; font-weight: 700; }
+.metas-placar-cont span { display: inline-block; margin-right: 8px; font-variant-numeric: tabular-nums; }
+.metas-placar-tabela .is-baixo { color: var(--vermelho); font-weight: 800; }
+.metas-placar-barra { min-width: 170px; --bronze: #c98a4b; --prata: #c9d1d9; --ouro: #f5c84c; --diamante: #7de3ff; position: relative; height: 30px; margin: 4px 14px 0 4px; }
+:root[data-tema=claro] .metas-placar-barra { --prata: #8b97a4; --ouro: #d39b12; --diamante: #1aa3c6; --bronze: #b06d2c; }
+.metas-placar-trilho { position: absolute; left: 0; right: 0; top: 11px; height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--borda-forte) 70%, transparent); overflow: hidden; }
+.metas-placar-fill { position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); border-radius: 999px; background: linear-gradient(90deg, var(--bronze), var(--prata) 45%, var(--acento)); }
+.metas-placar-no { position: absolute; top: 15px; left: var(--pos, 50%); transform: translate(-50%, -50%); width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 0.85rem; line-height: 1; background: var(--panel-2, var(--panel)); border: 2px solid var(--borda-forte); filter: grayscale(0.7); opacity: 0.75; }
+.metas-placar-no.is-bronze { --cor: var(--bronze); } .metas-placar-no.is-prata { --cor: var(--prata); } .metas-placar-no.is-ouro { --cor: var(--ouro); } .metas-placar-no.is-diamante { --cor: var(--diamante); }
+.metas-placar-no.is-ok { border-color: var(--cor); filter: none; opacity: 1; box-shadow: 0 0 8px color-mix(in srgb, var(--cor) 70%, transparent); }
 /* pedidos sem vínculo */
 .metas-vinculo-lista { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .metas-vinculo-item { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px; border: 1px solid var(--borda); border-radius: 12px; background: var(--panel-2); }
@@ -1310,6 +1336,13 @@ label.metas-chave input { width: 20px; height: 20px; margin-top: 1px; flex: none
   .metas-equipe td { padding: 0; border: 0; white-space: normal; text-align: left; }
   .metas-equipe .metas-num { text-align: left; }
   .metas-equipe td:first-child { grid-column: 1 / -1; }
+  .metas-placar-tabela td:nth-child(2) { grid-column: 1 / -1; }
+  .metas-placar-tabela td:nth-child(1) { grid-column: 1 / -1; }
+  .metas-placar-tabela td:nth-child(5), .metas-placar-tabela td:nth-child(9) { grid-column: 1 / -1; }
+  .metas-placar-tabela .metas-num { text-align: left; }
+  .metas-bloco-topo .selecao { margin-left: 0; flex: 1 1 100%; width: 100%; }
+  .metas-placar-tabela td { white-space: normal; }
+  .metas-podio-item { max-width: none; }
   .metas-equipe td:not(:first-child)::before { content: attr(data-rotulo) ": "; color: var(--muted); font-size: 0.78rem; }
   .metas-equipe tr.is-atual { background: var(--acento-fundo); }
   .metas-equipe tr.is-atual td { background: none; }

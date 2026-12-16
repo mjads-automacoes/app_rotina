@@ -295,12 +295,31 @@ echo json_encode(['admin' => (int) $adm['id'], 'ana' => $ana, 'regras' => $n->me
     const cartaoChurn = await texto('#metasAdmin .metas-churn-cartao');
     assert.ok(cartaoChurn.includes('SORVETERIA GELATO BOM') && cartaoChurn.includes('Ana Souza'), 'cartão com cliente e gestor: ' + cartaoChurn);
     assert.ok(await ev("!!document.querySelector('.metas-churn-cartao [data-motivo=comercial]') && !!document.querySelector('.metas-churn-cartao [data-motivo=operacao]')"), 'botões Comercial e De operação');
-    // equipe: uma linha por participante; clicar abre o medalhão dele
-    assert.ok(await esperar("document.querySelectorAll('#metasEquipe tbody tr').length === 2"), 'equipe com os dois participantes');
-    const equipe = await texto('#metasEquipe');
+    // placar do mês: uma linha por participante, ordem por XP por cliente, pódio; clicar no nome abre o medalhão dele
+    assert.ok(await esperar("document.querySelectorAll('#metasPlacar [data-gestor]').length === 2"), 'placar com os dois participantes');
+    const placar = await texto('#metasPlacar');
     assert.equal(await ev("document.querySelector('#metasAjuste [name=gestor_id]').value"), '', 'ajuste manual começa em "Escolha…"');
-    assert.ok(equipe.includes('Ana Souza') && equipe.includes('Mateus') && equipe.includes('XP'), 'equipe com nomes e XP: ' + equipe);
-    await ev(`document.querySelector('#metasEquipe tr[data-gestor="${INFO.ana}"] button').click()`);
+    assert.ok(placar.includes('Placar do mês') && placar.includes('Ana Souza') && placar.includes('Mateus') && placar.includes('XP'), 'placar com nomes e XP: ' + placar);
+    const ordem = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#metasPlacar tbody tr')].map((tr) => ({ id: tr.dataset.gestor, v: tr.children[2].textContent })))"));
+    const num = (t) => (t === '—' ? -1 : Number(t.replace(',', '.')));
+    assert.ok(num(ordem[0].v) >= num(ordem[1].v), 'primeiro é o de maior XP por cliente: ' + JSON.stringify(ordem));
+    const podio = await ev("document.querySelectorAll('#metasPlacar .metas-podio-item').length");
+    assert.ok(podio >= 1 && podio <= 3, 'pódio com 1 a 3 itens: ' + podio);
+    assert.equal(await ev("document.querySelectorAll('#metasPlacarMes option').length >= 1"), true, 'select de mês com opções');
+    if (await ev("document.querySelectorAll('#metasPlacarMes option').length") > 1) {
+      await ev("(() => { const s = document.getElementById('metasPlacarMes'); s.value = s.options[1].value; s.dispatchEvent(new Event('change')); })()");
+      assert.ok(await esperar("document.getElementById('metasPlacarMes') && document.getElementById('metasPlacarMes').selectedIndex === 1"), 'mês fechado carregou');
+      await ev("(() => { const s = document.getElementById('metasPlacarMes'); s.value = s.options[0].value; s.dispatchEvent(new Event('change')); })()");
+      assert.ok(await esperar("document.querySelectorAll('#metasPlacar [data-gestor]').length === 2"), 'voltou ao mês atual');
+    }
+    await shot('placar-escuro.png');
+    await ev('window.scrollTo(0, document.getElementById("metasPlacar").getBoundingClientRect().top + window.scrollY - 20)'); await sleep(300);
+    await shot('placar-escuro-painel.png');
+    await tema('claro'); await sleep(300); await shot('placar-claro.png');
+    await tema('neon'); await sleep(300); await shot('placar-neon.png');
+    await tema('escuro');
+    await ev('window.scrollTo(0, 0)');
+    await ev(`document.querySelector('#metasPlacar tr[data-gestor="${INFO.ana}"] button').click()`);
     assert.ok(await esperar(`document.getElementById('metasGestor').value === '${INFO.ana}' && (document.getElementById('metasResumo') || {}).textContent.includes('Ana Souza')`), 'clicar na linha abre o medalhão da Ana');
     assert.equal(await ev('new URL(location.href).searchParams.get("gestor")'), String(INFO.ana), 'URL acompanha a linha clicada');
     // pedidos sem vínculo (seed): lista com seletores e "Vincular"
@@ -354,10 +373,12 @@ echo json_encode(['admin' => (int) $adm['id'], 'ana' => $ana, 'regras' => $n->me
     // celular: painel sem rolagem horizontal
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 2, mobile: true });
     await ir('/metas');
-    assert.ok(await esperar("!!document.querySelector('#metasRegras') && document.querySelectorAll('#metasEquipe tbody tr').length === 2"));
+    assert.ok(await esperar("!!document.querySelector('#metasRegras') && document.querySelectorAll('#metasPlacar [data-gestor]').length === 2"));
     assert.ok(await ev('document.documentElement.scrollWidth <= window.innerWidth + 1'), 'painel do admin sem rolagem horizontal no celular');
     await ev('window.scrollTo(0, document.getElementById("metasAdmin").getBoundingClientRect().top + window.scrollY - 10)'); await sleep(300);
     await shot('task-9-celular.png');
+    await ev('window.scrollTo(0, document.getElementById("metasPlacar").getBoundingClientRect().top + window.scrollY - 10)'); await sleep(300);
+    await shot('placar-celular.png');
     await ev('window.scrollTo(0, document.getElementById("metasRegras").getBoundingClientRect().top + window.scrollY - 10)'); await sleep(300);
     await shot('task-9-celular-regras.png');
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });

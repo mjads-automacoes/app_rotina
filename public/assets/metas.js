@@ -11,7 +11,7 @@
   const { MEDALHAS, calmo, numero, nomeMes, conquistado, checarDegrau } = window.RotinaMetas;
   const $ = (id) => document.getElementById(id);
   const ui = { resumo: $("metasResumo"), gestor: $("metasGestor"), erro: $("metasErro"), conteudo: $("metasConteudo") };
-  const state = { gestor: "", resumo: null, mes: "", pedido: 0, pedidoExtrato: 0 };
+  const state = { gestor: "", resumo: null, mes: "", pedido: 0, pedidoExtrato: 0, pedidoPlacar: 0, placarMes: "", baseMinima: 0 };
 
   // contadores: montados a partir do objeto "contadores" do resumo (a etapa 2 acrescenta áudios e conversas sem mexer no layout)
   const CONTADORES = {
@@ -247,13 +247,14 @@
     if (tudo || !$("metasRegras")) {
       painel.replaceChildren(
         el("section", { class: "cartao metas-bloco metas-adm", id: "metasChurn", "aria-label": "Churn para classificar" }),
-        el("section", { class: "cartao metas-bloco metas-adm", id: "metasEquipe", "aria-label": "Equipe" }),
+        el("section", { class: "cartao metas-bloco metas-adm", id: "metasPlacar", "aria-label": "Placar do mês" }),
         el("section", { class: "cartao metas-bloco metas-adm", id: "metasVinculo", "aria-label": "Pedidos sem vínculo" }),
         blocoAjuste(d), blocoRegras(d.regras, d.participantes_possiveis),
       );
     }
     desenharChurn(d);
-    desenharEquipe(d.equipe);
+    state.baseMinima = d.regras.base_minima_pct;
+    carregarPlacar(state.placarMes);
     desenharVinculo(d);
   }
 
@@ -293,28 +294,92 @@
     carregar();
   }
 
-  // ---------- equipe: clicar abre o medalhão e o extrato da pessoa ----------
-  function desenharEquipe(equipe) {
-    const caixa = $("metasEquipe");
-    const topo = el("div", { class: "metas-bloco-topo" }, [el("h2", { text: "Equipe" }), el("span", { class: "muted metas-ajuda", text: "Clique num nome para ver o medalhão e o extrato." })]);
-    if (!equipe.length) { caixa.replaceChildren(topo, el("p", { class: "muted metas-vazio", text: "Ninguém participa das metas ainda." })); return; }
-    const linhas = equipe.map((g) => {
-      const nome = el("button", { type: "button", class: "metas-equipe-nome", text: g.nome });
-      nome.addEventListener("click", () => abrirGestor(g.id));
-      const atual = String(g.id) === String(state.gestor);
-      return el("tr", { "data-gestor": String(g.id), class: atual ? "is-atual" : "" }, [
+  // ---------- placar do mês (só admin): ranking por XP por cliente; clicar num nome abre o medalhão e o extrato ----------
+  const POS_FIXA = [25, 50, 75, 96];
+  const dec1 = (x) => (Math.round((Number(x) || 0) * 10) / 10).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const rotuloDegrau = (id) => (MEDALHAS[id] || "") + " " + (NOMES_DEGRAUS[id] || maiuscula(String(id)));
+
+  // trilho com a barra até o XP e as 4 medalhas, na mesma linguagem da faixa da Rotina
+  function barraPlacar(l) {
+    const max = Math.max(0, ...l.degraus.map((x) => x.xp));
+    const pos = l.degraus.map((x, i) => (max > 0 ? Math.max(8, (x.xp / max) * 96) : POS_FIXA[i] || 96));
+    const cheio = max > 0 ? Math.min(100, (l.xp / max) * 96) : 0;
+    const barra = el("div", { class: "metas-placar-barra", role: "img", "aria-label": numero(l.xp) + " XP" + (l.proximo ? ", próximo degrau: " + l.proximo.nome : "") }, [
+      el("span", { class: "metas-placar-trilho" }, [el("span", { class: "metas-placar-fill" })]),
+    ]);
+    barra.style.setProperty("--p", Math.max(0, cheio).toFixed(1) + "%");
+    l.degraus.forEach((x, i) => {
+      const no = el("span", { class: "metas-placar-no is-" + x.id + (x.atingido ? " is-ok" : ""), title: x.nome + " · " + numero(x.xp) + " XP" + (x.atingido ? " (atingido)" : ""), text: MEDALHAS[x.id] || "🏅" });
+      no.style.setProperty("--pos", pos[i].toFixed(1) + "%");
+      barra.append(no);
+    });
+    return barra;
+  }
+
+  function desenharPlacar(d) {
+    const caixa = $("metasPlacar");
+    const select = el("select", { id: "metasPlacarMes", "aria-label": "Mês do placar" }, d.meses.map((m) => el("option", { value: m, text: nomeMes(m) + (m === d.meses[0] && d.meses[0] === d.mes && d.atual ? " (atual)" : "") })));
+    select.value = d.mes;
+    select.addEventListener("change", () => carregarPlacar(select.value));
+    const topo = el("div", { class: "metas-bloco-topo" }, [
+      el("h2", { text: "Placar do mês" }),
+      d.teste ? el("span", { class: "metas-selo", text: "temporada de teste" }) : null,
+      el("span", { class: "muted metas-ajuda", text: "Ordem por XP por cliente. Clique num nome para ver o medalhão e o extrato." }),
+      select,
+    ]);
+    const linhas = d.linhas;
+    if (!linhas.length) { caixa.replaceChildren(topo, caixaMsg("metasPlacarErro", "erro"), el("p", { class: "muted metas-vazio", text: "Ninguém pontuou neste mês." })); return; }
+    const minimo = Number(state.baseMinima) || 0;
+    const podio = linhas.filter((l) => l.xp > 0).slice(0, 3);
+    const medalhasPodio = ["🥇", "🥈", "🥉"];
+    const blocoPodio = podio.length ? el("ol", { class: "metas-podio", "aria-label": "Pódio" }, podio.map((l, i) => el("li", { class: "metas-podio-item is-" + (i + 1) }, [
+      el("span", { class: "metas-podio-medalha", "aria-hidden": "true", text: medalhasPodio[i] }),
+      el("b", { text: l.nome }),
+      el("span", { class: "metas-podio-valor", text: l.xp_por_cliente != null ? dec1(l.xp_por_cliente) + " XP por cliente" : numero(l.xp) + " XP" }),
+    ]))) : null;
+    const linhasTabela = linhas.map((l) => {
+      const nome = el("button", { type: "button", class: "metas-equipe-nome", text: l.nome });
+      nome.addEventListener("click", () => abrirGestor(l.id));
+      const atual = String(l.id) === String(state.gestor);
+      const comBarra = d.atual && l.carteira > 0 && l.degraus.length > 0;
+      const c = l.contadores || {};
+      const baixo = d.atual && l.base_semana != null && l.base_semana < minimo;
+      return el("tr", { "data-gestor": String(l.id), class: atual ? "is-atual" : "" }, [
+        el("td", { class: "metas-placar-pos", "data-rotulo": "Posição", text: l.posicao + "º" }),
         el("td", { "data-rotulo": "Gestor" }, [nome]),
-        el("td", { "data-rotulo": "Degrau", text: g.degrau ? (MEDALHAS[g.degrau] || "") + " " + (NOMES_DEGRAUS[g.degrau] || maiuscula(g.degrau)) : g.aguardando_base ? "aguardando a base" : "—" }),
-        el("td", { class: "metas-num", "data-rotulo": "XP", text: numero(g.xp) + " XP" }),
-        el("td", { class: "metas-num", "data-rotulo": "Base do mês", text: pct(g.base_mes) }),
-        el("td", { class: "metas-num", "data-rotulo": "Carteira", text: (Math.round((Number(g.carteira) || 0) * 10) / 10).toLocaleString("pt-BR") + " clientes" }),
-        el("td", { class: "metas-num" + (g.pendencias_churn > 0 ? " is-alerta" : ""), "data-rotulo": "Churn a classificar", text: String(g.pendencias_churn) }),
+        el("td", { class: "metas-num", "data-rotulo": "XP por cliente", text: l.xp_por_cliente != null ? dec1(l.xp_por_cliente) : "—" }),
+        el("td", { class: "metas-num", "data-rotulo": "XP", text: numero(l.xp) + " XP" }),
+        el("td", { class: "metas-placar-degrau", "data-rotulo": "Degrau" }, [
+          el("span", { text: l.degrau ? rotuloDegrau(l.degrau) : l.degraus.some((x) => x.atingido) ? "Aguardando a base" : comBarra ? "Sem degrau ainda" : "—" }),
+          comBarra ? barraPlacar(l) : null,
+        ]),
+        el("td", { class: "metas-num" + (baixo ? " is-baixo" : ""), "data-rotulo": "Obrigatório da semana", text: l.base_semana != null ? pct(l.base_semana) : "—" }),
+        el("td", { class: "metas-num", "data-rotulo": "Obrigatório do mês", text: pct(l.base_mes) }),
+        el("td", { class: "metas-num", "data-rotulo": "Últimos 7 dias", text: d.atual && l.ganho_7d != null ? "+" + numero(l.ganho_7d) + " em 7 dias" : "—" }),
+        el("td", { class: "metas-placar-cont", "data-rotulo": "Contadores" }, [
+          el("span", { title: "Criativos", text: "🎨 " + (c.criativos || 0) }), el("span", { title: "Decisões", text: "✅ " + (c.decisoes || 0) }), el("span", { title: "Churn de operação", text: "⚠️ " + (c.churn || 0) }),
+        ]),
+        el("td", { class: "metas-num" + (l.pendencias_churn > 0 ? " is-alerta" : ""), "data-rotulo": "Churn a classificar", text: String(l.pendencias_churn) }),
       ]);
     });
-    caixa.replaceChildren(topo, el("table", { class: "metas-equipe" }, [
-      el("thead", {}, [el("tr", {}, ["Gestor", "Degrau", "XP", "Base do mês", "Carteira", "Churn a classificar"].map((t) => el("th", { scope: "col", text: t })))]),
-      el("tbody", {}, linhas),
+    caixa.replaceChildren(topo, caixaMsg("metasPlacarErro", "erro"), blocoPodio, el("table", { class: "metas-equipe metas-placar-tabela" }, [
+      el("thead", {}, [el("tr", {}, ["#", "Gestor", "XP por cliente", "XP", "Degrau", "Obrigatório da semana", "Obrigatório do mês", "Ganho em 7 dias", "Contadores", "Churn a classificar"].map((t) => el("th", { scope: "col", text: t })))]),
+      el("tbody", {}, linhasTabela),
     ]));
+  }
+
+  async function carregarPlacar(mes) {
+    const eu = ++state.pedidoPlacar;
+    let d;
+    try {
+      d = await chamar("GET", "/api/metas/placar" + (mes ? "?mes=" + encodeURIComponent(mes) : ""), undefined, { silencioso: true });
+    } catch (e) {
+      if (eu === state.pedidoPlacar) { if (!$("metasPlacarErro")) $("metasPlacar").append(caixaMsg("metasPlacarErro", "erro")); msg("metasPlacarErro", e.message); }
+      return;
+    }
+    if (eu !== state.pedidoPlacar) return;
+    state.placarMes = d.atual ? "" : d.mes;
+    desenharPlacar(d);
   }
 
   function abrirGestor(id) {
@@ -477,7 +542,7 @@
       url.searchParams.set("gestor", state.gestor);
       window.history.replaceState(null, "", url);
       carregar();
-      document.querySelectorAll("#metasEquipe tr[data-gestor]").forEach((tr) => tr.classList.toggle("is-atual", tr.dataset.gestor === state.gestor));
+      document.querySelectorAll("#metasPlacar tr[data-gestor]").forEach((tr) => tr.classList.toggle("is-atual", tr.dataset.gestor === state.gestor));
     });
   } else {
     state.gestor = raiz.dataset.eu || raiz.dataset.gestor || "";
