@@ -290,7 +290,10 @@ final class Mcp
                 'quem' => ['type' => 'string', 'description' => 'Nome de quem mandou no WhatsApp.'],
             ], 'required' => ['pedido', 'acao', 'texto', 'quem']]]] : [];
 
-        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$retorno, ...$esteira, ...$sites, ...$google, ...$onboarding, ...$extras, ...$this->ferramentasAnalise($agente), ...$this->ferramentasGravacoes($agente)];
+        $contaGoogle = $geral ? [['name' => 'definir_conta_google', 'title' => 'Gravar conta Google Ads do cliente', 'description' => 'Grava o ID da conta Google Ads (10 números) no cadastro do cliente. Preenche quando está vazio; se o cliente já tem OUTRA conta, só troca com substituir: true (confirme antes com o gestor).',
+            'inputSchema' => ['type' => 'object', 'properties' => ['cliente_id' => ['type' => 'integer'], 'google_ads_id' => ['type' => 'string', 'description' => '123-456-7890 ou 1234567890'], 'substituir' => ['type' => 'boolean']], 'required' => ['cliente_id', 'google_ads_id']]]] : [];
+
+        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$retorno, ...$contaGoogle, ...$esteira, ...$sites, ...$google, ...$onboarding, ...$extras, ...$this->ferramentasAnalise($agente), ...$this->ferramentasGravacoes($agente)];
     }
 
     private function ferramentasPedidos(array $idPedido, bool $geral, array $agentes): array
@@ -583,6 +586,9 @@ final class Mcp
 
                     return ['ok' => true, 'pedido' => $p['codigo'], 'status' => $p['status'], 'cliente' => $p['cliente_nome'], 'cliente_vinculado' => $p['cliente_id'] !== null];
                 })(),
+                'definir_conta_google' => $geral
+                    ? ['ok' => true] + $this->clientes->definirContaGoogle((int) ($args['cliente_id'] ?? 0), (string) ($args['google_ads_id'] ?? ''), !empty($args['substituir']))
+                    : throw new RuntimeException('Ferramenta desconhecida: definir_conta_google'),
                 'atualizar_pedido_whatsapp' => $geral ? $this->acao($agente, $args, function (int $id) use ($args): array {
                     $quem = trim((string) ($args['quem'] ?? ''));
                     $usuario = null;

@@ -755,6 +755,42 @@ final class Clientes
         }
     }
 
+    /**
+     * Conta Google Ads gravada pelo escritório (a ficha tinha, a Rotina não; 16/12/2026).
+     * Preenche vazio; conta diferente já preenchida só troca com $substituir. Grava como 123-456-7890.
+     */
+    public function definirContaGoogle(int $id, string $conta, bool $substituir = false): array
+    {
+        $d = (string) preg_replace('/\D/', '', $conta);
+
+        if (strlen($d) !== 10) {
+            throw new InvalidArgumentException('O ID do Google Ads tem 10 números (ex.: 123-456-7890).');
+        }
+
+        $st = $this->pdo->prepare('SELECT google_ads_id FROM clientes WHERE id = ?');
+        $st->execute([$id]);
+        $antes = $st->fetchColumn();
+
+        if ($antes === false) {
+            throw new InvalidArgumentException('Cliente não encontrado: ' . $id . '.');
+        }
+
+        $antes = (string) $antes;
+        $depois = substr($d, 0, 3) . '-' . substr($d, 3, 3) . '-' . substr($d, 6);
+
+        if (preg_replace('/\D/', '', $antes) === $d) {
+            return ['antes' => $antes, 'depois' => $antes, 'mudou' => false];
+        }
+
+        if ($antes !== '' && !$substituir) {
+            throw new InvalidArgumentException('O cliente já tem outra conta Google (' . $antes . '). Para trocar, mande substituir: true.');
+        }
+
+        $this->pdo->prepare('UPDATE clientes SET google_ads_id = ? WHERE id = ?')->execute([$depois, $id]);
+
+        return ['antes' => $antes, 'depois' => $depois, 'mudou' => true];
+    }
+
     public const CAMPOS_AGENTES = [
         'meta_conta_id' => 40, 'meta_paginas' => 1000, 'google_ads_id' => 20, 'whatsapp_comercial' => 30,
         'dominio' => 120, 'cores' => 200, 'logo' => 500, 'endereco' => 300, 'horario' => 200,
