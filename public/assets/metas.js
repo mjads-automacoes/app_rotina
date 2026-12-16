@@ -300,6 +300,8 @@
   const rotuloDegrau = (id) => (MEDALHAS[id] || "") + " " + (NOMES_DEGRAUS[id] || maiuscula(String(id)));
 
   // trilho com a barra até o XP e as 4 medalhas, na mesma linguagem da faixa da Rotina
+  const so7 = (cond, itens) => (cond ? itens : []);
+
   function barraPlacar(l) {
     const max = Math.max(0, ...l.degraus.map((x) => x.xp));
     const pos = l.degraus.map((x, i) => (max > 0 ? Math.max(8, (x.xp / max) * 96) : POS_FIXA[i] || 96));
@@ -318,7 +320,7 @@
 
   function desenharPlacar(d) {
     const caixa = $("metasPlacar");
-    const select = el("select", { id: "metasPlacarMes", "aria-label": "Mês do placar" }, d.meses.map((m) => el("option", { value: m, text: nomeMes(m) + (m === d.meses[0] && d.meses[0] === d.mes && d.atual ? " (atual)" : "") })));
+    const select = el("select", { id: "metasPlacarMes", "aria-label": "Mês do placar" }, d.meses.map((m) => el("option", { value: m, text: nomeMes(m) + (m === d.meses[0] ? " (atual)" : "") })));
     select.value = d.mes;
     select.addEventListener("change", () => carregarPlacar(select.value));
     const topo = el("div", { class: "metas-bloco-topo" }, [
@@ -353,19 +355,21 @@
           el("span", { text: l.degrau ? rotuloDegrau(l.degrau) : l.degraus.some((x) => x.atingido) ? "Aguardando a base" : comBarra ? "Sem degrau ainda" : "—" }),
           comBarra ? barraPlacar(l) : null,
         ]),
-        el("td", { class: "metas-num" + (baixo ? " is-baixo" : ""), "data-rotulo": "Obrigatório da semana", text: l.base_semana != null ? pct(l.base_semana) : "—" }),
+        ...so7(d.atual, [el("td", { class: "metas-num" + (baixo ? " is-baixo" : ""), "data-rotulo": "Obrigatório da semana", text: l.base_semana != null ? pct(l.base_semana) : "—" })]),
         el("td", { class: "metas-num", "data-rotulo": "Obrigatório do mês", text: pct(l.base_mes) }),
-        el("td", { class: "metas-num", "data-rotulo": "Últimos 7 dias", text: d.atual && l.ganho_7d != null ? "+" + numero(l.ganho_7d) + " em 7 dias" : "—" }),
+        ...so7(d.atual, [el("td", { class: "metas-num", "data-rotulo": "Últimos 7 dias", text: l.ganho_7d != null ? "+" + numero(l.ganho_7d) : "—" })]),
         el("td", { class: "metas-placar-cont", "data-rotulo": "Contadores" }, [
           el("span", { title: "Criativos", text: "🎨 " + (c.criativos || 0) }), el("span", { title: "Decisões", text: "✅ " + (c.decisoes || 0) }), el("span", { title: "Churn de operação", text: "⚠️ " + (c.churn || 0) }),
         ]),
-        el("td", { class: "metas-num" + (l.pendencias_churn > 0 ? " is-alerta" : ""), "data-rotulo": "Churn a classificar", text: String(l.pendencias_churn) }),
+        el("td", { class: "metas-placar-pend metas-num" + (l.pendencias_churn > 0 ? " is-alerta" : ""), "data-rotulo": "Churn a classificar", text: String(l.pendencias_churn) }),
       ]);
     });
-    caixa.replaceChildren(topo, caixaMsg("metasPlacarErro", "erro"), blocoPodio, el("table", { class: "metas-equipe metas-placar-tabela" }, [
-      el("thead", {}, [el("tr", {}, ["#", "Gestor", "XP por cliente", "XP", "Degrau", "Obrigatório da semana", "Obrigatório do mês", "Ganho em 7 dias", "Contadores", "Churn a classificar"].map((t) => el("th", { scope: "col", text: t })))]),
+    const titulos = ["#", "Gestor", "XP por cliente", "XP", "Degrau", ...so7(d.atual, ["Obrigatório da semana"]), "Obrigatório do mês", ...so7(d.atual, ["Últimos 7 dias"]), "Contadores", "Churn a classificar"];
+    const tabela = el("table", { class: "metas-equipe metas-placar-tabela" }, [
+      el("thead", {}, [el("tr", {}, titulos.map((t) => el("th", { scope: "col", text: t })))]),
       el("tbody", {}, linhasTabela),
-    ]));
+    ]);
+    caixa.replaceChildren(topo, caixaMsg("metasPlacarErro", "erro"), blocoPodio, el("div", { class: "tabela-rolagem" }, [tabela]));
   }
 
   async function carregarPlacar(mes) {

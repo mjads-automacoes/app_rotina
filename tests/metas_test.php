@@ -654,6 +654,7 @@ t('metas http: admin salva regras e classifica churn pela API', function (): voi
     eq(40, $a['regras']['xp']['pedido_criativo']);
     eq(1, count($a['pendencias']));
     ok(isset($a['equipe'], $a['sem_vinculo'], $a['participantes_possiveis']));
+    ok(!array_key_exists('xp', $a['equipe'][0] ?? []), 'equipe do admin é só id e nome (o placar traz o resto)');
     eq(422, api($app, $admin, '/api/metas/churn/' . $chid, ['motivo' => 'outro'])['status']);
     $rc = api($app, $admin, '/api/metas/churn/' . $chid, ['motivo' => 'operacao', 'observacao' => 'foi a operação']); eq(200, $rc['status'], json_encode($rc));
     eq('operacao', $pdo->query("SELECT estado FROM metas_churn WHERE id = $chid")->fetchColumn());
@@ -828,6 +829,7 @@ t('metas http: gestor sem cliente não vê Minhas metas; o seletor do admin list
     ok(str_contains($html, '<option value="' . $anaId . '"'), 'Ana no seletor');
     ok(!str_contains($html, '<option value="' . $betoId . '"'), 'Beto fora do seletor');
     eq([$anaId], array_column(apiget($app, $admin, '/api/metas/admin')['equipe'], 'id'));
+    eq([$anaId], array_column(apiget($app, $admin, '/api/metas/placar')['linhas'], 'id'));
 });
 
 t('metas http: na Equipe, Minhas metas aparece marcada e travada para gestor (T6c)', function (): void {
@@ -1073,6 +1075,11 @@ t('placar: mês fechado vem de metas_meses', function (): void {
     $ins = $n->pdo->prepare("INSERT INTO metas_meses (mes, gestor_id, xp, base_pct, carteira, degrau, teste, fechado_em) VALUES ('2026-11', ?, ?, ?, ?, ?, 1, '2026-12-01 08:00:00')");
     $ins->execute([$ini, 900, 80.0, 6.0, 'prata']);
     $ins->execute([(int) $ana['id'], 300, 90.0, 3.0, 'bronze']);
+    // contadores do mês fechado: 2 pedidos de criativo com XP positivo e 1 sem (teto), 1 churn de operação do mês; o pendente é de agora
+    $ev = $n->pdo->prepare("INSERT INTO metas_eventos (gestor_id, tipo, ref, xp, motivo, dia, criado_em) VALUES (?, 'pedido_criativo', ?, ?, 'teste', '2026-11-10', '2026-11-10 10:00:00')");
+    $ev->execute([(int) $ana['id'], 'c1', 30]); $ev->execute([(int) $ana['id'], 'c2', 30]); $ev->execute([(int) $ana['id'], 'c3', 0]);
+    $n->pdo->exec("INSERT INTO metas_churn (cliente_id, gestor_id, mes, desde, estado) VALUES (1, " . (int) $ana['id'] . ", '2026-11', '2026-11-05', 'operacao')");
+    $n->pdo->exec("INSERT INTO metas_churn (cliente_id, gestor_id, mes, desde, estado) VALUES (2, " . (int) $ana['id'] . ", '2026-12', '2026-12-10', 'pendente')");
     $p = $n->metas->placar($admin, $agora, '2026-11');
     eq(false, $p['atual']);
     eq(['2026-12', '2026-11'], $p['meses']);
@@ -1082,6 +1089,8 @@ t('placar: mês fechado vem de metas_meses', function (): void {
     eq(null, $p['linhas'][0]['base_semana']);
     eq([], $p['linhas'][0]['degraus']);
     eq(true, $p['teste']);
+    eq(['criativos' => 2, 'decisoes' => 0, 'churn' => 1], $p['linhas'][1]['contadores']);
+    eq(1, $p['linhas'][1]['pendencias_churn']);
 });
 
 t('placar http: mês inválido ou futuro dá 422', function (): void {

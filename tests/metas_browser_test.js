@@ -309,10 +309,23 @@ echo json_encode(['admin' => (int) $adm['id'], 'ana' => $ana, 'regras' => $n->me
     if (await ev("document.querySelectorAll('#metasPlacarMes option').length") > 1) {
       await ev("(() => { const s = document.getElementById('metasPlacarMes'); s.value = s.options[1].value; s.dispatchEvent(new Event('change')); })()");
       assert.ok(await esperar("document.getElementById('metasPlacarMes') && document.getElementById('metasPlacarMes').selectedIndex === 1"), 'mês fechado carregou');
+      // mês fechado: sem as colunas de semana e de 7 dias, sem barra de degraus, e o "(atual)" continua no mês corrente
+      assert.ok(await esperar("document.querySelectorAll('#metasPlacar tbody tr').length >= 1 && !document.querySelector('#metasPlacar .metas-placar-barra')"), 'mês fechado sem barra');
+      const cab = await ev("[...document.querySelectorAll('#metasPlacar thead th')].map((t) => t.textContent).join('|')");
+      assert.ok(!cab.includes('7 dias') && !cab.includes('da semana') && cab.includes('Obrigatório do mês'), 'mês fechado sem colunas de semana/7 dias: ' + cab);
+      assert.equal(await ev("document.querySelectorAll('#metasPlacar tbody tr')[0].children.length === document.querySelectorAll('#metasPlacar thead th').length"), true, 'células batem com o cabeçalho');
+      assert.ok(await ev("document.getElementById('metasPlacarMes').options[0].textContent.includes('(atual)')"), '(atual) mantido com mês fechado selecionado');
       await ev("(() => { const s = document.getElementById('metasPlacarMes'); s.value = s.options[0].value; s.dispatchEvent(new Event('change')); })()");
       assert.ok(await esperar("document.querySelectorAll('#metasPlacar [data-gestor]').length === 2"), 'voltou ao mês atual');
     }
     await shot('placar-escuro.png');
+    // notebook (~1100 px, com o menu): a tabela rola dentro do cartão e a página não ganha barra horizontal
+    await send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+    assert.ok(await ev('document.documentElement.scrollWidth <= window.innerWidth + 1'), 'placar sem rolagem horizontal da página a ~1100 px');
+    assert.ok(await ev("(() => { const c = document.getElementById('metasPlacar').getBoundingClientRect(); const t = document.querySelector('#metasPlacar .tabela-rolagem').getBoundingClientRect(); return t.right <= c.right + 1; })()"), 'tabela do placar dentro do cartão a ~1100 px');
+    await ev('window.scrollTo(0, document.getElementById("metasPlacar").getBoundingClientRect().top + window.scrollY - 20)'); await sleep(300);
+    await shot('placar-1100.png');
+    await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(300);
     await ev('window.scrollTo(0, document.getElementById("metasPlacar").getBoundingClientRect().top + window.scrollY - 20)'); await sleep(300);
     await shot('placar-escuro-painel.png');
     await tema('claro'); await sleep(300); await shot('placar-claro.png');

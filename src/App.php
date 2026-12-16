@@ -1079,7 +1079,9 @@ final class App
                 throw new AcessoNegado('Só o admin vê a administração das metas.');
             }
 
-            return $ok(['regras' => $n->metas->regras(), 'equipe' => $n->metas->equipe($u, $this->agora()), 'pendencias' => $n->metas->pendenciasChurn($u),
+            return $ok(['regras' => $n->metas->regras(),
+                // só id e nome para os seletores de gestor (o XP e as pendências ficam no /api/metas/placar)
+                'equipe' => array_map(static fn (array $p): array => ['id' => (int) $p['id'], 'nome' => $p['nome']], $n->metas->participantesDoMes($this->agora())), 'pendencias' => $n->metas->pendenciasChurn($u),
                 'sem_vinculo' => $n->metas->pedidosSemVinculo($u, $this->agora()),
                 // painel do admin: clientes para o seletor de "Pedidos sem vínculo"
                 'clientes' => array_map(static fn (array $c): array => ['id' => (int) $c['id'], 'nome' => $c['nome'], 'gestor_id' => (int) $c['gestor_id']], $n->clientes->listar($u)),
