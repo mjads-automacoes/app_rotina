@@ -590,6 +590,76 @@ final class Metas
         return $saida;
     }
 
+    /**
+     * So admin: placar da equipe no mes (atual ou fechado), ordenado por XP por cliente.
+     * Mes fechado vem de metas_meses (inclusive de quem hoje nao participa mais).
+     */
+    public function placar(array $actor, DateTimeImmutable $agora, ?string $mes = null): array
+    {
+        if (($actor['papel'] ?? '') !== 'admin') {
+            throw new AcessoNegado('Só o admin vê o placar.');
+        }
+        $atual = $agora->format('Y-m');
+        $fechados = $this->pdo->query('SELECT DISTINCT mes FROM metas_meses ORDER BY mes DESC')->fetchAll(PDO::FETCH_COLUMN);
+        $meses = array_values(array_unique(array_merge([$atual], array_map('strval', $fechados))));
+        $mes = $mes === null || $mes === '' ? $atual : $mes;
+        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $mes) || !in_array($mes, $meses, true)) {
+            throw new InvalidArgumentException('Mês inválido.');
+        }
+        $ehAtual = $mes === $atual;
+        $de = $mes . '-01';
+        $fim = (new DateTimeImmutable($de))->modify('last day of this month')->format('Y-m-d');
+        $pend = $this->pdo->prepare("SELECT COUNT(*) FROM metas_churn WHERE estado = 'pendente' AND gestor_id = ?");
+        $linhas = [];
+        $teste = false;
+
+        if ($ehAtual) {
+            $teste = $agora->format('Y-m') < substr((string) $this->regras()['inicio'], 0, 7);
+            $d7 = $agora->modify('-6 days')->format('Y-m-d');
+            $hoje = $agora->format('Y-m-d');
+            $ganho = $this->pdo->prepare('SELECT COALESCE(SUM(xp), 0) FROM metas_eventos WHERE gestor_id = ? AND dia BETWEEN ? AND ?');
+            foreach ($this->participantesDoMes($agora) as $p) {
+                $r = $this->resumo($actor, $p['id'], $agora);
+                $teste = (bool) $r['teste'];
+                $ganho->execute([$p['id'], $d7, $hoje]);
+                $pend->execute([$p['id']]);
+                $linhas[] = ['id' => $p['id'], 'nome' => $p['nome'], 'xp' => $r['xp'], 'carteira' => (float) $r['carteira'], 'degrau' => (string) $r['degrau'],
+                    'degraus' => $r['degraus'], 'proximo' => $r['proximo'], 'base_semana' => (float) $r['base_semana'], 'base_mes' => (float) $r['base_mes'],
+                    'ganho_7d' => (int) $ganho->fetchColumn(), 'contadores' => $r['contadores'], 'pendencias_churn' => (int) $pend->fetchColumn()];
+            }
+        } else {
+            $st = $this->pdo->prepare('SELECT m.gestor_id, u.nome, m.xp, m.base_pct, m.carteira, m.degrau, m.teste
+                FROM metas_meses m JOIN usuarios u ON u.id = m.gestor_id WHERE m.mes = ?');
+            $st->execute([$mes]);
+            $churn = $this->pdo->prepare("SELECT COUNT(*) FROM metas_churn WHERE estado = 'operacao' AND gestor_id = ? AND mes = ?");
+            foreach ($st->fetchAll() as $m) {
+                $id = (int) $m['gestor_id'];
+                $churn->execute([$id, $mes]);
+                $pend->execute([$id]);
+                $teste = $teste || (bool) $m['teste'];
+                $linhas[] = ['id' => $id, 'nome' => $m['nome'], 'xp' => (int) $m['xp'], 'carteira' => (float) $m['carteira'], 'degrau' => (string) $m['degrau'],
+                    'degraus' => [], 'proximo' => null, 'base_semana' => null, 'base_mes' => (float) $m['base_pct'], 'ganho_7d' => null,
+                    'contadores' => ['criativos' => $this->contarPositivos($id, 'pedido_criativo', $de, $fim), 'decisoes' => $this->contarPositivos($id, 'decisao_analise', $de, $fim),
+                        'churn' => (int) $churn->fetchColumn()], 'pendencias_churn' => (int) $pend->fetchColumn()];
+            }
+        }
+
+        foreach ($linhas as &$l) {
+            $l['xp_por_cliente'] = $l['carteira'] > 0 ? round($l['xp'] / $l['carteira'], 1) : null;
+        }
+        unset($l);
+        usort($linhas, static function (array $a, array $b): int {
+            return [$b['xp_por_cliente'] !== null, $b['xp_por_cliente'] ?? 0, $b['xp']] <=> [$a['xp_por_cliente'] !== null, $a['xp_por_cliente'] ?? 0, $a['xp']]
+                ?: strcmp($a['nome'], $b['nome']);
+        });
+        $saida = [];
+        foreach ($linhas as $i => $l) {
+            $saida[] = ['posicao' => $i + 1] + $l;
+        }
+
+        return ['mes' => $mes, 'atual' => $ehAtual, 'teste' => $teste, 'meses' => $meses, 'linhas' => $saida];
+    }
+
     private static function diaSp(string $quando): string
     {
         try {

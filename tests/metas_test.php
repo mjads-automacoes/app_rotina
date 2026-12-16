@@ -1002,3 +1002,90 @@ t('metas: mês de gestor desativado também fecha (T5e) e a equipe diz aguardand
     $n->metas->sincronizar(new DateTimeImmutable('2027-01-04 09:00:00'));
     eq(1, (int) $n->pdo->query("SELECT COUNT(*) FROM metas_meses WHERE mes = '2026-12' AND gestor_id = " . (int) $beto['id'])->fetchColumn());
 });
+
+// ---- Placar (admin) ----
+
+t('placar: só admin; ordem por XP por cliente; sem carteira no fim', function (): void {
+    [$n, $admin, $ana, $beto] = cenario_auto();
+    $agora = new DateTimeImmutable('2026-12-14 12:00:00');
+    metas_carteira_n($n, (int) $ana['id'], 2, '2026-12-10', 900);
+    metas_carteira_n($n, (int) $beto['id'], 4, '2026-12-10', 950);
+    metas_xp($n, (int) $ana['id'], 100, '2026-12-11');
+    metas_xp($n, (int) $beto['id'], 120, '2026-12-11');
+    $n->pdo->prepare("INSERT INTO usuarios (nome, email, papel, ativo, senha_hash, criado_em) VALUES ('Zeca', 'zeca@exemplo.com', 'gestor', 1, 'x', '2026-11-01 00:00:00')")->execute();
+    $zeca = metas_id($n->pdo, 'zeca@exemplo.com');
+    metas_xp($n, $zeca, 500, '2026-12-11');
+    $p = $n->metas->placar($admin, $agora);
+    eq(['Ana', 'Beto', 'Zeca'], array_column($p['linhas'], 'nome'));
+    eq(1, $p['linhas'][0]['posicao']);
+    eq(50.0, $p['linhas'][0]['xp_por_cliente']);
+    eq(30.0, $p['linhas'][1]['xp_por_cliente']);
+    eq(null, $p['linhas'][2]['xp_por_cliente']);
+    eq(true, $p['atual']);
+    eq('2026-12', $p['mes']);
+    $falhou = '';
+
+    try {
+        $n->metas->placar($ana, $agora);
+    } catch (Throwable $e) {
+        $falhou = $e::class;
+    }
+    eq(AcessoNegado::class, $falhou);
+});
+
+t('placar http: gestor recebe 403 e admin 200', function (): void {
+    [$app, , $admin, $ana] = cenario_http();
+    eq(403, apiget($app, $ana, '/api/metas/placar')['status']);
+    $r = apiget($app, $admin, '/api/metas/placar');
+    eq(200, $r['status']);
+    eq(true, $r['ok']);
+});
+
+t('placar: empate desempata por XP total e nome', function (): void {
+    [$n, $admin, $ana, $beto] = cenario_auto();
+    $agora = new DateTimeImmutable('2026-12-14 12:00:00');
+    metas_xp($n, (int) $beto['id'], 0, '2026-12-11');
+    metas_xp($n, (int) $ana['id'], 0, '2026-12-11');
+    eq(['Ana', 'Beto'], array_column($n->metas->placar($admin, $agora)['linhas'], 'nome'));
+    // mesma razao (50/cliente), XP total maior vence
+    metas_carteira_n($n, (int) $ana['id'], 1, '2026-12-10', 900);
+    metas_carteira_n($n, (int) $beto['id'], 2, '2026-12-10', 950);
+    metas_xp($n, (int) $ana['id'], 50, '2026-12-12');
+    metas_xp($n, (int) $beto['id'], 100, '2026-12-12');
+    eq(['Beto', 'Ana'], array_column($n->metas->placar($admin, $agora)['linhas'], 'nome'));
+});
+
+t('placar: ganho dos últimos 7 dias', function (): void {
+    [$n, $admin, $ana] = cenario_auto();
+    $agora = new DateTimeImmutable('2026-12-14 12:00:00');
+    metas_xp($n, (int) $ana['id'], 30, '2026-12-11');
+    metas_xp($n, (int) $ana['id'], 15, '2026-12-04');
+    $l = $n->metas->placar($admin, $agora)['linhas'][0];
+    eq(30, $l['ganho_7d']);
+    eq(45, $l['xp']);
+});
+
+t('placar: mês fechado vem de metas_meses', function (): void {
+    [$n, $admin, $ana] = cenario_auto();
+    $agora = new DateTimeImmutable('2026-12-14 12:00:00');
+    $n->pdo->prepare("INSERT INTO usuarios (nome, email, papel, ativo, senha_hash, criado_em) VALUES ('Inativo', 'inativo@exemplo.com', 'gestor', 0, 'x', '2026-01-01 00:00:00')")->execute();
+    $ini = metas_id($n->pdo, 'inativo@exemplo.com');
+    $ins = $n->pdo->prepare("INSERT INTO metas_meses (mes, gestor_id, xp, base_pct, carteira, degrau, teste, fechado_em) VALUES ('2026-11', ?, ?, ?, ?, ?, 1, '2026-12-01 08:00:00')");
+    $ins->execute([$ini, 900, 80.0, 6.0, 'prata']);
+    $ins->execute([(int) $ana['id'], 300, 90.0, 3.0, 'bronze']);
+    $p = $n->metas->placar($admin, $agora, '2026-11');
+    eq(false, $p['atual']);
+    eq(['2026-12', '2026-11'], $p['meses']);
+    eq(['Inativo', 'Ana'], array_column($p['linhas'], 'nome'));
+    eq([900, 150.0, 'prata', 80.0], [$p['linhas'][0]['xp'], $p['linhas'][0]['xp_por_cliente'], $p['linhas'][0]['degrau'], $p['linhas'][0]['base_mes']]);
+    eq(null, $p['linhas'][0]['ganho_7d']);
+    eq(null, $p['linhas'][0]['base_semana']);
+    eq([], $p['linhas'][0]['degraus']);
+    eq(true, $p['teste']);
+});
+
+t('placar http: mês inválido ou futuro dá 422', function (): void {
+    [$app, , $admin] = cenario_http();
+    eq(422, apiget($app, $admin, '/api/metas/placar', ['mes' => '2026-13'])['status']);
+    eq(422, apiget($app, $admin, '/api/metas/placar', ['mes' => '2099-01'])['status']);
+});

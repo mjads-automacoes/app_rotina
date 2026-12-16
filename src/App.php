@@ -1066,6 +1066,14 @@ final class App
             return $ok(['eventos' => $n->metas->extrato($u, $g, (string) ($r->query['mes'] ?? $this->agora()->format('Y-m'))), 'historico' => $n->metas->historico($u, $g)]);
         }
 
+        if ($caminho === '/api/metas/placar' && $get) {
+            if ($u['papel'] !== 'admin') {
+                throw new AcessoNegado('Só o admin vê o placar das metas.');
+            }
+
+            return $ok($n->metas->placar($u, $this->agora(), isset($r->query['mes']) ? (string) $r->query['mes'] : null));
+        }
+
         if ($caminho === '/api/metas/admin' && $get) {
             if ($u['papel'] !== 'admin') {
                 throw new AcessoNegado('Só o admin vê a administração das metas.');
