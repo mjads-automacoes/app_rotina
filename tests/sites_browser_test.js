@@ -36,7 +36,7 @@ $b = $n->clientes->criar($adm, ['nome' => 'OFICINA PREVIA', 'entregaveis' => $lp
 $c = $n->clientes->criar($adm, ['nome' => 'OFICINA ANTIGA', 'entregaveis' => $lp]);
 $d = $n->clientes->criar($gabi, ['nome' => 'CLIENTE DA GABI', 'entregaveis' => $lp]);
 $sa = $n->sites->adicionar($a, true); $n->sites->pendencias($sa, [['texto' => 'Número de WhatsApp com DDD', 'quem' => 'gestor']]); $n->sites->moverEscritorio($sa, 'falta_dado', 'falta WhatsApp');
-$sb = $n->sites->adicionar($b, true); $n->sites->moverEscritorio($sb, 'em_producao'); $n->sites->dados($sb, ['previa' => 'https://oficina-previa.vercel.app', 'gtm' => 'GTM-AB12CD3']); $n->sites->moverEscritorio($sb, 'previa', 'prévia pronta');
+$sb = $n->sites->adicionar($b, true, new DateTimeImmutable("-5 days")); $n->sites->moverEscritorio($sb, 'em_producao'); $n->sites->dados($sb, ['previa' => 'https://oficina-previa.vercel.app', 'gtm' => 'GTM-AB12CD3']); $n->sites->moverEscritorio($sb, 'previa', 'prévia pronta');
 $n->sites->adicionar($c, false);
 $n->sites->adicionar($d, true);
 echo json_encode(['ok' => 1]);

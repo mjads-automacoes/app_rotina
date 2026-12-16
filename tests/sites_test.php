@@ -241,3 +241,72 @@ t('sites: revisão final — texto com UTF-8 inválido não apaga os dados do ca
     $n->sites->acaoGestor($ana, $id, 'pedir_ajuste', "troca a cor \xC3\x28");
     eq('https://bytes.vercel.app', $n->sites->obter($id)['extra']['previa']);
 });
+
+t('sites: briefing do gestor grava, troca a ação pendente e valida', function (): void {
+    [$n, $admin, $ana, $beto] = nucleo_teste();
+    $c = sites_cliente($n, $ana, 'Briefing', 'Tráfego + LP', 'novo');
+    $n->onboarding->concluir($ana, $c, new DateTimeImmutable('2026-12-09 10:00'));
+    $id = $n->sites->cartoes($admin)[0]['id'];
+    lanca(fn () => $n->sites->briefing($beto, $id, ['o_que' => 'x']), 'não encontrado');
+    lanca(fn () => $n->sites->briefing($ana, $id, ['o_que' => '  ']), 'Preencha');
+    lanca(fn () => $n->sites->briefing($ana, $id, ['gtm' => 'GTM-12']), 'GTM');
+    lanca(fn () => $n->sites->briefing($ana, $id, ['o_que' => str_repeat('a', 5001)]), 'longo');
+    $n->sites->briefing($ana, $id, ['o_que' => 'Destaque troca de óleo', 'gtm' => ' gtm-ab12cd3 '], new DateTimeImmutable('2026-12-09 11:00'));
+    eq('GTM-AB12CD3', $n->sites->obter($id)['extra']['briefing']['gtm'], 'GTM em minúsculas e com espaço é normalizado');
+    $n->sites->briefing($ana, $id, ['o_que' => 'Destaque freios', 'topo' => 'Foto da fachada', 'gtm' => 'GTM-AB12CD3', 'intruso' => 'x'], new DateTimeImmutable('2026-12-09 12:00'));
+    $b = $n->sites->obter($id)['extra']['briefing'];
+    eq(['Destaque freios', 'Foto da fachada', 'GTM-AB12CD3', '', 'Ana'], [$b['o_que'], $b['topo'], $b['gtm'], $b['referencias'], $b['quem']]);
+    ok(!isset($b['intruso']), 'campo fora da lista é ignorado');
+    $pend = array_values(array_filter($n->sites->respostas(), static fn (array $a): bool => $a['acao'] === 'briefing'));
+    eq(1, count($pend), 'só o último briefing fica pendente');
+    eq('Destaque freios', $pend[0]['briefing']['o_que']);
+    eq('na_fila', $n->sites->obter($id)['coluna'], 'briefing não move o cartão');
+    $n->pdo->exec("UPDATE esteira SET coluna = 'previa' WHERE id = $id");
+    lanca(fn () => $n->sites->briefing($ana, $id, ['o_que' => 'tarde']), 'Pedir ajuste');
+});
+
+t('sites: espera de 1 dia útil pelo briefing antes de Em produção', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $c = sites_cliente($n, $ana, 'Espera', 'Tráfego + LP', 'novo');
+    $n->onboarding->concluir($ana, $c, new DateTimeImmutable('2026-12-11 15:00:00-03:00')); // sexta
+    $id = $n->sites->cartoes($admin)[0]['id'];
+    $card = $n->sites->cartoes($admin, false, new DateTimeImmutable('2026-12-12 10:00:00-03:00'))[0];
+    eq([true, '2026-12-14T15:00'], [$card['aguardando_briefing'], $card['aguardar_briefing_ate']], 'sexta 15h espera até segunda 15h');
+    lanca(fn () => $n->sites->moverEscritorio($id, 'em_producao', '', new DateTimeImmutable('2026-12-14 14:00:00-03:00')), 'briefing');
+    $n->sites->moverEscritorio($id, 'falta_dado', 'falta logo', new DateTimeImmutable('2026-12-14 14:00:00-03:00'));
+    $n->sites->moverEscritorio($id, 'na_fila', 'logo chegou', new DateTimeImmutable('2026-12-14 14:10:00-03:00'));
+    lanca(fn () => $n->sites->moverEscritorio($id, 'em_producao', '', new DateTimeImmutable('2026-12-14 14:20:00-03:00')), 'briefing');
+    $n->sites->moverEscritorio($id, 'falta_dado', 'falta foto', new DateTimeImmutable('2026-12-14 14:30:00-03:00'));
+    lanca(fn () => $n->sites->moverEscritorio($id, 'em_producao', '', new DateTimeImmutable('2026-12-14 14:40:00-03:00')), 'briefing');
+    $n->sites->moverEscritorio($id, 'em_producao', '', new DateTimeImmutable('2026-12-14 15:01:00-03:00'));
+    eq('em_producao', $n->sites->obter($id)['coluna'], 'passou o dia útil: segue sem briefing');
+    $depois = $n->sites->cartoes($admin, false, new DateTimeImmutable('2026-12-14 15:02:00-03:00'))[0];
+    eq([false, null], [$depois['aguardando_briefing'], $depois['aguardar_briefing_ate']], 'em produção não mostra espera');
+    // briefing libera na hora
+    $d = sites_cliente($n, $ana, 'Libera', 'Tráfego + LP', 'novo');
+    $n->onboarding->concluir($ana, $d, new DateTimeImmutable('2026-12-15 09:00:00-03:00'));
+    $id2 = $n->sites->cartoes($admin)[1]['id'];
+    $n->sites->briefing($ana, $id2, ['topo' => 'Foto do dono'], new DateTimeImmutable('2026-12-15 09:30:00-03:00'));
+    eq(false, $n->sites->cartoes($admin, false, new DateTimeImmutable('2026-12-15 09:31:00-03:00'))[1]['aguardando_briefing']);
+    $n->sites->moverEscritorio($id2, 'em_producao', '', new DateTimeImmutable('2026-12-15 09:31:00-03:00'));
+    eq('em_producao', $n->sites->obter($id2)['coluna']);
+    eq(null, Sites::aguardaBriefingAte(['coluna' => 'na_fila', 'extra' => ['briefing' => null, 'na_fila_em' => null]]), 'cartão antigo: sem espera');
+    eq('2026-12-14T10:00', Sites::aguardaBriefingAte(['coluna' => 'na_fila', 'extra' => ['briefing' => null, 'na_fila_em' => '2026-12-12T10:00:00-03:00']])->format('Y-m-d\TH:i'), 'sábado → segunda');
+    eq('2026-12-15T23:30', Sites::aguardaBriefingAte(['coluna' => 'na_fila', 'extra' => ['briefing' => null, 'na_fila_em' => '2026-12-15T02:30:00+00:00']])->format('Y-m-d\TH:i'), 'hora em UTC vira São Paulo antes de contar');
+});
+
+t('sites: Fazer o site (de Confirmar ou de Não fazer) começa a espera; Falta dado → Na fila não reinicia', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    sites_cliente($n, $ana, 'Antigo');
+    $n->sites->sincronizar(new DateTimeImmutable('2026-12-09 10:00'));
+    $id = $n->sites->cartoes($admin)[0]['id'];
+    eq(null, $n->sites->obter($id)['extra']['na_fila_em'], 'Confirmar não espera');
+    $n->sites->acaoGestor($ana, $id, 'fazer', '', null, new DateTimeImmutable('2026-12-09 11:00:00-03:00'));
+    eq('2026-12-09T11:00:00-03:00', $n->sites->obter($id)['extra']['na_fila_em']);
+    $n->sites->acaoGestor($ana, $id, 'nao_fazer', 'depois', null, new DateTimeImmutable('2026-12-10 11:00:00-03:00'));
+    $n->sites->acaoGestor($ana, $id, 'fazer', '', null, new DateTimeImmutable('2026-12-16 08:00:00-03:00'));
+    eq('2026-12-16T08:00:00-03:00', $n->sites->obter($id)['extra']['na_fila_em'], 'voltar de Não fazer recomeça a espera');
+    $n->sites->moverEscritorio($id, 'falta_dado', 'x', new DateTimeImmutable('2026-12-16 09:00:00-03:00'));
+    $n->sites->moverEscritorio($id, 'na_fila', 'y', new DateTimeImmutable('2026-12-16 10:00:00-03:00'));
+    eq('2026-12-16T08:00:00-03:00', $n->sites->obter($id)['extra']['na_fila_em']);
+});

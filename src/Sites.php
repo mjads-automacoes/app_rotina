@@ -40,6 +40,12 @@ final class Sites
         'responder_pendencia' => [null, null, true, 'Resposta'],
     ];
     private const TEXTO_MAX = 20000;
+    /** Briefing do gestor (16/12/2026): botão "Incrementar pedido", até o site entrar em produção. */
+    public const BRIEFING_CAMPOS = ['o_que', 'topo', 'referencias', 'gtm', 'outras'];
+    public const BRIEFING_COLUNAS = ['confirmar', 'na_fila', 'falta_dado', 'em_producao'];
+    private const BRIEFING_MAX = 5000;
+    private const BRIEFING_NOMES = ['o_que' => 'O que o cliente quer', 'topo' => 'Topo do site', 'referencias' => 'Referências', 'gtm' => 'GTM', 'outras' => 'Outras informações'];
+    private const FUSO = 'America/Sao_Paulo';
 
     public function __construct(private PDO $pdo, private Clientes $clientes)
     {
@@ -101,6 +107,9 @@ final class Sites
 
         $coluna = $novo ? 'na_fila' : 'confirmar';
         $extra = self::extra('');
+        if ($novo) {
+            $extra['na_fila_em'] = $agora->format(DATE_ATOM); // começa a espera de 1 dia útil pelo briefing do gestor
+        }
         $extra['linha'][] = ['t' => $agora->format(DATE_ATOM), 'quem' => 'Rotina', 'texto' => $novo ? 'Entrou na fila (onboarding feito). Prazo: 7 dias.' : 'Cliente com LP no plano: o gestor confirma se o escritório faz o site.'];
         $this->pdo->prepare("INSERT INTO esteira (tipo, cliente_id, coluna, responsavel_id, dia, rebranding, link, observacao, criado_em, atualizado_em, prazo, extra)
             VALUES ('site', ?, ?, NULL, '', 0, '', '', ?, ?, ?, ?)")
@@ -211,6 +220,11 @@ final class Sites
         }
         if ($coluna === 'entregue' && ($e['extra']['rastreamento'] ?? '') !== 'verde') {
             throw new InvalidArgumentException('Só entrega com o rastreamento verde (grave site_dados rastreamento=verde antes).');
+        }
+        // briefing do gestor (16/12/2026): sem briefing, o site espera 1 dia útil na fila antes de entrar em produção
+        $ate = $coluna === 'em_producao' ? self::aguardaBriefingAte($e) : null;
+        if ($ate !== null && ($agora ?? new DateTimeImmutable()) < $ate) {
+            throw new InvalidArgumentException('Esperando o briefing do gestor até ' . $ate->format('d/m H:i') . ' (1 dia útil depois de entrar na fila). Trabalhe outro site.');
         }
 
         $this->mover($id, $coluna, $nota, 'Escritório', $agora ?? new DateTimeImmutable());
@@ -396,6 +410,81 @@ final class Sites
         return ['ok' => true, 'id' => $id, 'coluna' => $para, 'etapa' => self::nomeColuna($para)];
     }
 
+    /**
+     * Briefing do gestor (botão "Incrementar pedido"): o que o cliente quer, topo do site, referências, GTM e outras informações.
+     * Salvar de novo substitui; não move o cartão. O escritório recebe pela ação "briefing" em site_respostas.
+     */
+    public function briefing(array $actor, int $id, array $campos, ?DateTimeImmutable $agora = null): array
+    {
+        return $this->tx($id, fn (): array => $this->briefingSemTx($actor, $id, $campos, $agora ?? new DateTimeImmutable()));
+    }
+
+    private function briefingSemTx(array $actor, int $id, array $campos, DateTimeImmutable $agora): array
+    {
+        $e = $this->obter($id);
+
+        if ($e === null || !$this->podeVer($actor, (int) $e['cliente_id'])) {
+            throw new InvalidArgumentException('Site não encontrado.');
+        }
+        if (!in_array($e['coluna'], self::BRIEFING_COLUNAS, true)) {
+            throw new InvalidArgumentException('O site já está em "' . self::nomeColuna($e['coluna']) . '": para mudar algo agora, use Pedir ajuste.');
+        }
+        $b = [];
+
+        foreach (self::BRIEFING_CAMPOS as $k) {
+            $v = trim(is_scalar($campos[$k] ?? null) ? (string) $campos[$k] : '');
+
+            if ($k === 'gtm' && $v !== '') {
+                $v = strtoupper($v);
+                if (!preg_match('/^GTM-[A-Z0-9]{4,12}$/', $v)) {
+                    throw new InvalidArgumentException('GTM no formato GTM-XXXXXXX (copie do Gerenciador de Tags).');
+                }
+            }
+            if (mb_strlen($v) > self::BRIEFING_MAX) {
+                throw new InvalidArgumentException(sprintf('Texto longo demais em "%s": %s caracteres (o máximo é %s). Resuma ou mande um link.',
+                    self::BRIEFING_NOMES[$k], number_format(mb_strlen($v), 0, ',', '.'), number_format(self::BRIEFING_MAX, 0, ',', '.')));
+            }
+            $b[$k] = $v;
+        }
+        if (implode('', $b) === '') {
+            throw new InvalidArgumentException('Preencha pelo menos um campo.');
+        }
+
+        $quem = (string) ($actor['nome'] ?? 'Gestor');
+        $x = $e['extra'];
+        $resumo = [];
+        foreach ($b as $k => $v) {
+            if ($v !== '') {
+                $resumo[] = self::BRIEFING_NOMES[$k] . ': ' . $v;
+            }
+        }
+        // só o último briefing fica pendente para o escritório
+        $x['acoes'] = array_values(array_filter($x['acoes'], static fn (array $a): bool => ($a['acao'] ?? '') !== 'briefing' || !empty($a['tratado'])));
+        $x['acoes'][] = ['id' => bin2hex(random_bytes(4)), 'acao' => 'briefing', 'texto' => implode("\n", $resumo), 'briefing' => $b, 'quem' => $quem, 't' => $agora->format(DATE_ATOM)];
+        $x['briefing'] = $b + ['quem' => $quem, 't' => $agora->format(DATE_ATOM)];
+        $x['linha'][] = ['t' => $agora->format(DATE_ATOM), 'quem' => $quem, 'texto' => 'Salvou o briefing do gestor'];
+        $this->salvar($id, $e['coluna'], $x, $agora);
+
+        return ['ok' => true, 'id' => $id, 'briefing' => $x['briefing']];
+    }
+
+    /** Até quando o site espera o briefing: 1 dia útil (seg a sex, mesma hora, São Paulo) depois de entrar na fila; null = não espera. */
+    public static function aguardaBriefingAte(array $e): ?DateTimeImmutable
+    {
+        $x = $e['extra'] ?? [];
+
+        if (!empty($x['briefing']) || empty($x['na_fila_em']) || !in_array($e['coluna'] ?? '', ['na_fila', 'falta_dado'], true)) {
+            return null;
+        }
+        $ate = (new DateTimeImmutable((string) $x['na_fila_em']))->setTimezone(new DateTimeZone(self::FUSO))->modify('+1 day');
+
+        while ((int) $ate->format('N') >= 6) {
+            $ate = $ate->modify('+1 day');
+        }
+
+        return $ate;
+    }
+
     // ---- interno
 
     private function mover(int $id, string $para, string $texto, string $quem, DateTimeImmutable $agora): void
@@ -423,6 +512,9 @@ final class Sites
         }
 
         $x = $e['extra'];
+        if ($para === 'na_fila' && in_array($de, ['confirmar', 'nao_fazer'], true)) {
+            $x['na_fila_em'] = $agora->format(DATE_ATOM); // Fazer o site: começa a espera pelo briefing (Falta dado → Na fila não reinicia)
+        }
         $x['linha'][] = ['t' => $agora->format(DATE_ATOM), 'quem' => $quem, 'texto' => '→ ' . self::nomeColuna($para) . ($texto !== '' ? ': ' . $texto : '')];
         $this->pdo->prepare("UPDATE esteira SET coluna = ?, prazo = ?, pausado_desde = ?, dias_pausados = ?, extra = ?, atualizado_em = ? WHERE id = ?")
             ->execute([$para, $prazo, $pausadoDesde, $diasPausados, self::json(self::cortar($x)), $agora->format(DATE_ATOM), $id]);
@@ -465,10 +557,13 @@ final class Sites
         $e['extra'] = self::extra((string) ($e['extra'] ?? ''));
         $e['dias_pausados'] = (int) ($e['dias_pausados'] ?? 0);
         $p = $this->prazoSite($e, $agora);
+        $ate = self::aguardaBriefingAte($e);
+        $espera = $ate !== null && $agora < $ate;
 
         return ['id' => (int) $e['id'], 'cliente_id' => (int) $e['cliente_id'], 'cliente_nome' => $e['cliente_nome'], 'gestor_id' => $e['gestor_id'] === null ? null : (int) $e['gestor_id'],
             'gestor_nome' => $e['gestor_nome'] ?? null, 'coluna' => $e['coluna'], 'etapa' => self::nomeColuna($e['coluna']), 'prazo' => $e['prazo'], 'prazo_atual' => $p['prazo'],
-            'dias_restantes' => $p['dias_restantes'], 'cor' => $p['cor'], 'dominio_cliente' => (string) ($e['dominio'] ?? ''), 'extra' => $e['extra'], 'atualizado_em' => $e['atualizado_em']];
+            'dias_restantes' => $p['dias_restantes'], 'cor' => $p['cor'], 'dominio_cliente' => (string) ($e['dominio'] ?? ''), 'extra' => $e['extra'], 'atualizado_em' => $e['atualizado_em'],
+            'aguardando_briefing' => $espera, 'aguardar_briefing_ate' => $espera ? $ate->format('Y-m-d\\TH:i') : null];
     }
 
     private static function dias(string $desde, DateTimeImmutable $agora): int
@@ -484,7 +579,7 @@ final class Sites
         $x = json_decode($json, true);
         $x = is_array($x) ? $x : [];
 
-        return $x + ['previa' => '', 'zip' => '', 'dominio' => '', 'gtm' => '', 'rastreamento' => '', 'pendencias' => [], 'acoes' => [], 'linha' => []];
+        return $x + ['previa' => '', 'zip' => '', 'dominio' => '', 'gtm' => '', 'rastreamento' => '', 'pendencias' => [], 'acoes' => [], 'linha' => [], 'briefing' => null, 'na_fila_em' => null];
     }
 
     /** Guarda só as últimas 100 linhas do histórico e até 100 ações; ação ainda não tratada nunca é cortada. */
