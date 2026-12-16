@@ -71,7 +71,8 @@ final class Onboarding
                 $r['feito'][] = $item + ['feito_em' => $feito['feito_em'], 'tarefas' => (int) $total, 'feitas' => (int) $feitas, 'concluido' => !empty($feito['concluido_em'])];
             } elseif ($agenda !== null) {
                 $r['agendado'][] = $item;
-            } elseif ($c['status'] === 'novo') {
+            } elseif ($c['status'] === 'novo' || (int) $c['em_onboarding'] === 1) {
+                // cartão de onboarding aparece aqui qualquer que seja a situação (cliente do social reaproveitado vem "ativo")
                 $r['agendar'][] = $item;
             }
         }
@@ -123,7 +124,8 @@ final class Onboarding
         $this->exigirObrigatorios($nome, $gestorId, $entregaveis, $orcamento);
 
         $chave = self::chaveNome($nome);
-        $todos = $this->pdo->query("SELECT id, nome, gestor_id, entregaveis, orcamento, onboarding FROM clientes WHERE status <> 'desligado'")->fetchAll();
+        $todos = $this->pdo->query("SELECT id, nome, gestor_id, entregaveis, orcamento, onboarding, status, dias FROM clientes WHERE status <> 'desligado'")->fetchAll();
+        $naRotina = Clientes::situacoesNaRotina($this->pdo);
 
         foreach ($todos as $c) {
             if (self::chaveNome((string) $c['nome']) !== $chave) {
@@ -133,12 +135,17 @@ final class Onboarding
             $id = (int) $c['id'];
             $dono = (int) $c['gestor_id'];
 
-            if ($this->estado($id) !== null || ($actor['papel'] !== 'admin' && $dono > 0 && $dono !== (int) $actor['id'])) {
+            // recusa quem já teve onboarding, quem já está na rotina (situação da rotina e com dia) e cliente de outro gestor
+            $jaNaRotina = in_array((string) $c['status'], $naRotina, true) && trim((string) $c['dias']) !== '';
+
+            if ($this->estado($id) !== null || $jaNaRotina || ($actor['papel'] !== 'admin' && $dono > 0 && $dono !== (int) $actor['id'])) {
                 throw new InvalidArgumentException('Já existe o cliente ' . $c['nome'] . ' (id ' . $id . ').');
             }
 
             $ob = json_decode((string) $c['onboarding'], true);
             $ob = is_array($ob) ? $ob : [];
+
+            $ob['cartao'] ??= self::carimbo();
 
             if ($notas !== '' && trim((string) ($ob['notas'] ?? '')) === '') {
                 $ob['notas'] = $notas;
@@ -154,8 +161,9 @@ final class Onboarding
         }
 
         $id = $this->clientes->criar($actor, ['nome' => $nome, 'gestor_id' => $gestorId, 'status' => 'novo', 'entregaveis' => $entregaveis, 'orcamento' => $orcamento]);
-        $ob = $notas !== '' ? ['notas' => $notas, 'notas_em' => self::carimbo()] : [];
-        $this->pdo->prepare('UPDATE clientes SET em_onboarding = 1, onboarding = ? WHERE id = ?')->execute([json_encode($ob ?: new stdClass(), JSON_UNESCAPED_UNICODE), $id]);
+        // "cartao" = nasceu como cartão de onboarding: depois do feito, o escritório monta a ficha mesmo sem anotações
+        $ob = ['cartao' => self::carimbo()] + ($notas !== '' ? ['notas' => $notas, 'notas_em' => self::carimbo()] : []);
+        $this->pdo->prepare('UPDATE clientes SET em_onboarding = 1, onboarding = ? WHERE id = ?')->execute([json_encode($ob, JSON_UNESCAPED_UNICODE), $id]);
 
         return ['id' => $id, 'reaproveitado' => false];
     }
@@ -274,26 +282,29 @@ final class Onboarding
     {
         $r = ['ler' => [], 'montar_ficha' => []];
         $limite = (new DateTimeImmutable('-30 days'))->format(DATE_ATOM);
-        $st = $this->pdo->query("SELECT id, em_onboarding, onboarding, cidade, estado, slug FROM clientes WHERE status <> 'desligado' AND onboarding NOT IN ('', '{}', '[]') ORDER BY id");
+        $st = $this->pdo->query("SELECT id, em_onboarding, onboarding, cidade, estado, slug, status FROM clientes WHERE status <> 'desligado' AND onboarding NOT IN ('', '{}', '[]') ORDER BY id");
 
         foreach ($st->fetchAll() as $c) {
             $id = (int) $c['id'];
             $ob = json_decode((string) $c['onboarding'], true);
 
-            if (!is_array($ob) || trim((string) ($ob['notas'] ?? '')) === '') {
+            $temNotas = is_array($ob) && trim((string) ($ob['notas'] ?? '')) !== '';
+
+            if (!$temNotas && !is_array($ob['cartao'] ?? null) && empty($ob['cartao'])) {
                 continue;
             }
 
             $feito = $this->estado($id);
-            $aberto = (int) $c['em_onboarding'] === 1;
+            // aberto = ainda na aba Onboarding: com a marca, ou cliente "Novo" antigo que recebeu anotações e ainda não teve o feito
+            $aberto = (int) $c['em_onboarding'] === 1 || ($c['status'] === 'novo' && $feito === null);
             $cartao = fn (): array => $this->cartao(Nucleo::sistema(), $id) + ['cidade' => (string) $c['cidade'], 'estado' => (string) $c['estado'], 'slug' => (string) $c['slug'],
                 'notas_em' => (string) ($ob['notas_em'] ?? ''), 'feito_em' => $feito['feito_em'] ?? null];
 
-            if (self::lendo($ob)) {
+            if ($temNotas && self::lendo($ob)) {
                 if ($aberto || ($feito !== null && (string) $feito['feito_em'] >= $limite)) {
                     $r['ler'][] = $cartao();
                 }
-            } elseif (!$aberto && $feito !== null && empty($ob['ficha_em'])) {
+            } elseif ((int) $c['em_onboarding'] === 0 && $feito !== null && empty($ob['ficha_em'])) {
                 $r['montar_ficha'][] = $cartao();
             }
         }
@@ -301,14 +312,64 @@ final class Onboarding
         return $r;
     }
 
-    /** Recusa texto com CPF, numero de cartao ou senha. */
+    /** Recusa texto com CPF (com digito verificador valido), numero de cartao (Luhn valido) ou senha. */
     private static function semSensivel(string $texto): void
     {
-        foreach (['CPF' => '/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/', 'cartão' => '/\b(?:\d[ -]?){13,19}\b/', 'senha' => '/\bsenha\b\s*[:=]/i'] as $tipo => $re) {
-            if (preg_match($re, $texto)) {
-                throw new InvalidArgumentException('A leitura tem dado sensível (' . $tipo . '); leia de novo sem ele.');
+        preg_match_all('/(?<![\d+])\d{3}[.\s]?\d{3}[.\s]?\d{3}[-\s]?\d{2}(?!\d)/', $texto, $m);
+
+        foreach ($m[0] as $cpf) {
+            if (self::cpfValido((string) preg_replace('/\D/', '', $cpf))) {
+                throw new InvalidArgumentException('A leitura tem dado sensível (CPF); leia de novo sem ele.');
             }
         }
+
+        preg_match_all('/(?<![\d+])\d(?:[ -]?\d){12,18}(?!\d)/', $texto, $m);
+
+        foreach ($m[0] as $num) {
+            $d = (string) preg_replace('/\D/', '', $num);
+
+            // cartão: começa com 2-6 (bandeiras), Luhn valido; ID de conta e 0800 nao
+            if (preg_match('/^[2-6]/', $d) && self::luhn($d)) {
+                throw new InvalidArgumentException('A leitura tem dado sensível (cartão); leia de novo sem ele.');
+            }
+        }
+
+        if (preg_match('/\bsenha\b\s*(?:[:=]|(?:é|e|eh)\s+\S+)/iu', $texto)) {
+            throw new InvalidArgumentException('A leitura tem dado sensível (senha); leia de novo sem ele.');
+        }
+    }
+
+    private static function cpfValido(string $d): bool
+    {
+        if (strlen($d) !== 11 || preg_match('/^(\d)\1{10}$/', $d)) {
+            return false;
+        }
+
+        foreach ([9, 10] as $t) {
+            $soma = 0;
+
+            for ($i = 0; $i < $t; $i++) {
+                $soma += (int) $d[$i] * ($t + 1 - $i);
+            }
+
+            if ((int) $d[$t] !== ((10 * $soma) % 11) % 10) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static function luhn(string $d): bool
+    {
+        $soma = 0;
+
+        foreach (str_split(strrev($d)) as $i => $c) {
+            $v = (int) $c * ($i % 2 === 1 ? 2 : 1);
+            $soma += $v > 9 ? $v - 9 : $v;
+        }
+
+        return $soma % 10 === 0;
     }
 
     /**

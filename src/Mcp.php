@@ -262,7 +262,7 @@ final class Mcp
             ['name' => 'onboarding_leitura', 'title' => 'Gravar a leitura das anotações', 'description' => 'O que o escritório entendeu das anotações. Campos: ' . implode(', ', Onboarding::CAMPOS_LEITURA) . '. Nada inventado: o que não está nas anotações vira item em "falta". Recusa CPF, número de cartão e senha. Campos corrigidos pela equipe e faltas já respondidas são mantidos.',
                 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'campos' => ['type' => 'object', 'properties' => array_fill_keys(Onboarding::CAMPOS_LEITURA, ['type' => 'string'])],
                     'falta' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['texto' => ['type' => 'string'], 'quem' => ['type' => 'string', 'enum' => ['gestor', 'guilherme', 'cliente']]], 'required' => ['texto']]],
-                    'boas_vindas' => $txt('Mensagem de boas-vindas pronta para a equipe mandar ao cliente.'), 'notas_em' => $txt('Versão das anotações lida (campo notas_em do listar_onboarding).')], 'required' => ['id', 'campos', 'falta', 'boas_vindas']]],
+                    'boas_vindas' => $txt('Mensagem de boas-vindas pronta para a equipe mandar ao cliente.'), 'notas_em' => $txt('Versão das anotações lida (campo notas_em do listar_onboarding).')], 'required' => ['id', 'campos', 'falta', 'boas_vindas', 'notas_em']]],
             ['name' => 'onboarding_ficha', 'title' => 'Ficha montada', 'description' => 'Avisa que a pasta clientes/<slug>/ (ficha, estratégia, boas-vindas) foi montada. Grava o slug no cliente.',
                 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'slug' => $txt('Pasta do cliente: letras minúsculas, números e hífens.')], 'required' => ['id', 'slug']]],
             ['name' => 'criar_onboarding', 'title' => 'Criar cartão de onboarding', 'description' => 'Cliente novo pelo WhatsApp: cria o cartão na aba Onboarding da Rotina. Gestor pelo nome (sem gestor_nome, vale quem mandou, se for gestor). Nome repetido reaproveita o cadastro que ainda não teve onboarding.',
@@ -606,7 +606,14 @@ final class Mcp
                 'site_marcar_tratado' => $this->soSites($agente, fn (Sites $s): array => $s->marcarTratado((int) ($args['id'] ?? 0), (string) ($args['item'] ?? ''))),
                 // Perfil da Empresa no Google
                 'listar_onboarding' => $this->soOnboarding($agente, fn (Onboarding $o): array => $o->paraEscritorio()),
-                'onboarding_leitura' => $this->soOnboarding($agente, fn (Onboarding $o): array => $o->gravarLeitura((int) ($args['id'] ?? 0), $args, new DateTimeImmutable())),
+                'onboarding_leitura' => $this->soOnboarding($agente, function (Onboarding $o) use ($args): array {
+                    // a versão lida é obrigatória: se a equipe editou as notas durante a leitura, o cartão continua "lendo"
+                    if (trim((string) ($args['notas_em'] ?? '')) === '') {
+                        throw new InvalidArgumentException('Informe notas_em (a versão das anotações que foi lida, do listar_onboarding).');
+                    }
+
+                    return $o->gravarLeitura((int) ($args['id'] ?? 0), $args, new DateTimeImmutable());
+                }),
                 'onboarding_ficha' => $this->soOnboarding($agente, fn (Onboarding $o): array => $o->marcarFicha((int) ($args['id'] ?? 0), (string) ($args['slug'] ?? ''), new DateTimeImmutable())),
                 'criar_onboarding' => $this->soOnboarding($agente, fn (Onboarding $o): array => $this->criarOnboarding($o, $args)),
                 'listar_google' => $this->soGoogle($agente, fn (PerfilGoogle $g): array => ['perfis' => $g->paraEscritorio(isset($args['coluna']) ? (string) $args['coluna'] : null)]),

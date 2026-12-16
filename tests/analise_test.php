@@ -47,7 +47,7 @@ t('analise: clientes do dia pelo dia da semana', function (): void {
     ok(in_array('DOIS DIAS', $nomes('2026-11-13'), true), 'sexta');
     eq([], $nomes('2026-11-15'), 'domingo');
     $c = $n->analise->clientesDoDia('2026-11-09')[0];
-    eq(['id', 'nome', 'empresa', 'gestor_id', 'gestor_nome', 'dias', 'turno', 'orcamento', 'status', 'meta_conta_id', 'google_ads_id'], array_keys($c));
+    eq(['id', 'nome', 'empresa', 'gestor_id', 'gestor_nome', 'dias', 'turno', 'orcamento', 'status', 'meta_conta_id', 'google_ads_id', 'slug', 'ficha_pendente'], array_keys($c));
     eq(['segunda', 'quinta'], $c['dias']);
     eq('Ana', $c['gestor_nome']);
     eq(4, count($n->analise->clientes()), 'só os ativos');

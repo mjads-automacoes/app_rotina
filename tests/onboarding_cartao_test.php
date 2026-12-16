@@ -225,7 +225,7 @@ t('criar_onboarding pela ferramenta: gestor por nome; nome ambíguo dá erro; ch
     ok(($e['isError'] ?? false), 'chave de agente recusada');
     $l = ocart_mcp($n, Mcp::ESCRITORIO, 'listar_onboarding');
     eq([$id], ocart_ids($l['structuredContent']['ler']), 'só a Doceria Mel tem notas');
-    $g = ocart_mcp($n, Mcp::ESCRITORIO, 'onboarding_leitura', ['id' => $id, 'campos' => ['oferta' => 'Bolo R$ 80'], 'falta' => [], 'boas_vindas' => 'Oi']);
+    $g = ocart_mcp($n, Mcp::ESCRITORIO, 'onboarding_leitura', ['id' => $id, 'campos' => ['oferta' => 'Bolo R$ 80'], 'falta' => [], 'boas_vindas' => 'Oi', 'notas_em' => $l['structuredContent']['ler'][0]['notas_em']]);
     ok(!($g['isError'] ?? false), json_encode($g));
     $n->onboarding->concluir($admin, $id, new DateTimeImmutable('2026-12-16 10:00'));
     $f = ocart_mcp($n, Mcp::ESCRITORIO, 'onboarding_ficha', ['id' => $id, 'slug' => 'doceria-mel']);
@@ -262,4 +262,76 @@ t('cartão http: gestor cria, aparece em /onboarding e não em /clientes; outro 
     $g = json_decode($req($s['ana'], 'GET', '/api/onboarding/' . $id)->body, true);
     eq(['Clareamento R$ 500', '@riso'], [$g['cartao']['notas'], $g['cartao']['instagram']]);
     ok(str_contains($req($s['ana'], 'GET', '/onboarding', ['cartao' => (string) $id])->body, 'data-abrir="' . $id . '"'), 'link direto abre o cartão');
+    eq(200, $req($s['ana'], 'POST', '/api/onboarding/' . $id . '/feito')->status);
+    $corpo = $req($s['ana'], 'GET', '/onboarding')->body;
+    ok(preg_match('#data-coluna="feito".*?data-onb="abrir"#s', substr($corpo, strpos($corpo, 'data-coluna="feito"'))) === 1, 'revisão 4: cartão feito ainda abre');
+});
+
+t('revisão 1: nome de cliente já na rotina é recusado; cliente do social sem dias é reaproveitado e aparece em Agendar', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $ativo = $n->clientes->criar($ana, ['nome' => 'Padaria Ativa', 'status' => 'ativo', 'dias' => ['segunda'], 'turno' => 'manha']);
+    lanca(fn () => $n->onboarding->novoCartao($ana, ['nome' => 'padaria ativa', 'entregaveis' => ocart_plano($n), 'orcamento' => '900']), 'Já existe o cliente Padaria Ativa');
+    eq(0, $n->clientes->buscar($ana, $ativo)['em_onboarding'], 'continua em Clientes');
+    $social = $n->clientes->criarSemGestor(['nome' => 'Loja Social', 'status' => 'ativo']);
+    $r = $n->onboarding->novoCartao($ana, ['nome' => 'Loja Social', 'entregaveis' => ocart_plano($n), 'orcamento' => '900']);
+    eq([$social, true], [$r['id'], $r['reaproveitado']]);
+    eq(['Loja Social'], array_column($n->onboarding->quadro($ana, new DateTimeImmutable('2026-12-16 09:00'))['agendar'], 'nome'), 'cartão aparece mesmo com status ativo');
+});
+
+t('revisão 2: feito sem anotações também entra em montar_ficha', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = ocart_cartao($n, $ana, 'Sem Notas Ltda');
+    $n->onboarding->concluir($ana, $id, new DateTimeImmutable());
+    $p = $n->onboarding->paraEscritorio();
+    eq([[], [$id]], [ocart_ids($p['ler']), ocart_ids($p['montar_ficha'])]);
+    // cliente antigo sem cartão nenhum: nada
+    $velho = $n->clientes->criar($ana, ['nome' => 'Velho', 'status' => 'novo']);
+    $n->onboarding->concluir($ana, $velho, new DateTimeImmutable());
+    eq([$id], ocart_ids($n->onboarding->paraEscritorio()['montar_ficha']));
+});
+
+t('revisão 3: cliente Novo antigo (sem a marca) com anotações é lido', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $velho = $n->clientes->criar($ana, ['nome' => 'Novo Antigo', 'status' => 'novo']);
+    $n->onboarding->salvarCartao($ana, $velho, ['notas' => 'reunião feita']);
+    eq([$velho], ocart_ids($n->onboarding->paraEscritorio()['ler']));
+});
+
+t('revisão 5: telefone e ID longo passam; CPF com espaço e cartão válidos são recusados', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $agora = new DateTimeImmutable('2026-12-16 10:00');
+    $id = ocart_cartao($n, $ana, 'Fone Teste', 'x');
+    foreach (['WhatsApp 18996260570', 'WhatsApp +55 18 99626-0570', 'Conta 1234567890123456', 'Ligue 0800 123 4567 890'] as $txt) {
+        $n->onboarding->gravarLeitura($id, ['campos' => ['oferta' => $txt], 'falta' => [], 'boas_vindas' => ''], $agora);
+        eq($txt, $n->onboarding->cartao($ana, $id)['leitura']['campos']['oferta'], 'passa: ' . $txt);
+    }
+    lanca(fn () => $n->onboarding->gravarLeitura($id, ['campos' => ['oferta' => 'CPF 123 456 789 09'], 'falta' => [], 'boas_vindas' => ''], $agora), 'CPF');
+    lanca(fn () => $n->onboarding->gravarLeitura($id, ['campos' => ['oferta' => 'cartão 4111-1111-1111-1111'], 'falta' => [], 'boas_vindas' => ''], $agora), 'cartão');
+    lanca(fn () => $n->onboarding->gravarLeitura($id, ['campos' => [], 'falta' => [], 'boas_vindas' => 'a senha é abc123'], $agora), 'senha');
+});
+
+t('revisão 6: onboarding_leitura pela ferramenta exige notas_em', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = ocart_cartao($n, $ana, 'Versao Teste', 'v1');
+    $e = ocart_mcp($n, Mcp::ESCRITORIO, 'onboarding_leitura', ['id' => $id, 'campos' => [], 'falta' => [], 'boas_vindas' => '']);
+    ok(($e['isError'] ?? false) && str_contains($e['content'][0]['text'], 'notas_em'), json_encode($e));
+    $v1 = $n->onboarding->paraEscritorio()['ler'][0]['notas_em'];
+    $n->onboarding->salvarCartao($ana, $id, ['notas' => 'v2']);
+    $g = ocart_mcp($n, Mcp::ESCRITORIO, 'onboarding_leitura', ['id' => $id, 'campos' => [], 'falta' => [], 'boas_vindas' => '', 'notas_em' => $v1]);
+    ok(!($g['isError'] ?? false), json_encode($g));
+    eq(true, $n->onboarding->cartao($ana, $id)['lendo'], 'leu a v1: a v2 ainda espera');
+});
+
+t('listar_clientes traz slug e ficha_pendente (cartão feito sem ficha montada)', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $id = ocart_cartao($n, $ana, 'Cliente Sync');
+    $n->onboarding->concluir($ana, $id, new DateTimeImmutable());
+    $n->pdo->prepare("UPDATE clientes SET status = 'ativo', dias = 'segunda' WHERE id = ?")->execute([$id]);
+    $velho = $n->clientes->criar($ana, ['nome' => 'Velho Sync', 'status' => 'ativo', 'dias' => ['terca'], 'turno' => 'manha']);
+    $por = array_column($n->analise->clientes(), null, 'id');
+    eq([true, ''], [$por[$id]['ficha_pendente'], $por[$id]['slug']]);
+    eq(false, $por[$velho]['ficha_pendente'], 'cliente antigo não espera ficha do cartão');
+    $n->onboarding->marcarFicha($id, 'cliente-sync', new DateTimeImmutable());
+    $por = array_column($n->analise->clientes(), null, 'id');
+    eq([false, 'cliente-sync'], [$por[$id]['ficha_pendente'], $por[$id]['slug']]);
 });

@@ -43,6 +43,7 @@ $quando = static fn (?string $d): string => $d === null ? '' : date(strlen($d) >
                   <span class="esteira-selo<?= $c['concluido'] ? ' is-link' : '' ?>"><?= $c['concluido'] ? '✓ Na rotina' : (int) $c['feitas'] . '/' . (int) $c['tarefas'] . ' tarefas' ?></span>
                   <span class="esteira-selo"><?= e($quando($c['feito_em'])) ?></span>
                 </span>
+                <span class="onb-acoes"><button type="button" class="btn btn-contorno btn-mini" data-onb="abrir">Ver cartão</button></span>
               <?php endif; ?>
             </article>
           <?php endforeach; ?>

@@ -86,7 +86,7 @@ final class Analise
     public function clientes(): array
     {
         $naRotina = Clientes::situacoesNaRotina($this->pdo) ?: ['-'];
-        $st = $this->pdo->prepare('SELECT c.id, c.nome, c.empresa, c.gestor_id, u.nome AS gestor_nome, c.dias, c.turno, c.orcamento, c.status, c.meta_conta_id, c.google_ads_id
+        $st = $this->pdo->prepare('SELECT c.id, c.nome, c.empresa, c.gestor_id, u.nome AS gestor_nome, c.dias, c.turno, c.orcamento, c.status, c.meta_conta_id, c.google_ads_id, c.slug, c.onboarding
             FROM clientes c LEFT JOIN usuarios u ON u.id = c.gestor_id WHERE c.em_onboarding = 0 AND c.status IN (' . implode(',', array_fill(0, count($naRotina), '?')) . ') ORDER BY c.nome COLLATE NOCASE, c.id');
         $st->execute($naRotina);
 
@@ -535,6 +535,13 @@ final class Analise
         ];
     }
 
+    private static function fichaPendente(string $json): bool
+    {
+        $ob = json_decode($json, true);
+
+        return is_array($ob) && !empty($ob['cartao']) && empty($ob['ficha_em']);
+    }
+
     private function formatarCliente(array $c): array
     {
         return [
@@ -549,6 +556,9 @@ final class Analise
             'status' => (string) $c['status'],
             'meta_conta_id' => (string) $c['meta_conta_id'],
             'google_ads_id' => (string) $c['google_ads_id'],
+            // cartão de onboarding (16/12/2026): pasta do escritório (slug) e se ainda espera a ficha do passo 3e
+            'slug' => (string) ($c['slug'] ?? ''),
+            'ficha_pendente' => self::fichaPendente((string) ($c['onboarding'] ?? '')),
         ];
     }
 
