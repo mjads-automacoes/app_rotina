@@ -18,7 +18,7 @@ final class Mcp
     private const URL_PESQUISA = 'https://rotina.whatsredirect.pro/pesquisa/'; // mesma base fixa de Gravacoes
     public const GESTOR_TRAFEGO = 'gestor_trafego'; // Análise do dia
 
-    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre, private ?Esteira $esteira = null, private ?Analise $analise = null, private ?Gravacoes $gravacoes = null, private ?Sites $sites = null, private ?PesquisasSocial $pesquisas = null, private ?Semana $semana = null, private ?PerfilGoogle $perfilGoogle = null)
+    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre, private ?Esteira $esteira = null, private ?Analise $analise = null, private ?Gravacoes $gravacoes = null, private ?Sites $sites = null, private ?PesquisasSocial $pesquisas = null, private ?Semana $semana = null, private ?PerfilGoogle $perfilGoogle = null, private ?Onboarding $onboarding = null)
     {
     }
 
@@ -254,6 +254,23 @@ final class Mcp
                 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer', 'description' => 'id do cartão'], 'item' => ['type' => 'string', 'description' => 'id da ação']], 'required' => ['id', 'item']]],
         ] : [];
 
+        // Onboarding com as informações do cliente (16/12/2026): só a chave geral do Escritório
+        $txt = static fn (string $d): array => ['type' => 'string', 'description' => $d];
+        $onboarding = $agente === self::ESCRITORIO && $this->onboarding !== null ? [
+            ['name' => 'listar_onboarding', 'title' => 'Cartões de onboarding', 'description' => 'O que o escritório faz no onboarding: "ler" = cartões com anotações da reunião ainda não lidas (ou editadas depois da leitura); "montar_ficha" = onboarding feito, leitura em dia e pasta do cliente ainda não montada.',
+                'inputSchema' => ['type' => 'object', 'properties' => (object) []], 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'onboarding_leitura', 'title' => 'Gravar a leitura das anotações', 'description' => 'O que o escritório entendeu das anotações. Campos: ' . implode(', ', Onboarding::CAMPOS_LEITURA) . '. Nada inventado: o que não está nas anotações vira item em "falta". Recusa CPF, número de cartão e senha. Campos corrigidos pela equipe e faltas já respondidas são mantidos.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'campos' => ['type' => 'object', 'properties' => array_fill_keys(Onboarding::CAMPOS_LEITURA, ['type' => 'string'])],
+                    'falta' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['texto' => ['type' => 'string'], 'quem' => ['type' => 'string', 'enum' => ['gestor', 'guilherme', 'cliente']]], 'required' => ['texto']]],
+                    'boas_vindas' => $txt('Mensagem de boas-vindas pronta para a equipe mandar ao cliente.'), 'notas_em' => $txt('Versão das anotações lida (campo notas_em do listar_onboarding).')], 'required' => ['id', 'campos', 'falta', 'boas_vindas']]],
+            ['name' => 'onboarding_ficha', 'title' => 'Ficha montada', 'description' => 'Avisa que a pasta clientes/<slug>/ (ficha, estratégia, boas-vindas) foi montada. Grava o slug no cliente.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'slug' => $txt('Pasta do cliente: letras minúsculas, números e hífens.')], 'required' => ['id', 'slug']]],
+            ['name' => 'criar_onboarding', 'title' => 'Criar cartão de onboarding', 'description' => 'Cliente novo pelo WhatsApp: cria o cartão na aba Onboarding da Rotina. Gestor pelo nome (sem gestor_nome, vale quem mandou, se for gestor). Nome repetido reaproveita o cadastro que ainda não teve onboarding.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['nome' => $txt('Nome do cliente.'), 'gestor_nome' => $txt('Gestor do cliente.'), 'quem_nome' => $txt('Quem mandou no WhatsApp.'),
+                    'entregavel' => $txt('Plano, como na lista de entregáveis da Rotina (ex.: Tráfego + LP).'), 'orcamento' => $txt('Orçamento de anúncios (ex.: R$ 1.500 por mês).'), 'notas' => $txt('Anotações da reunião, se vieram.')],
+                    'required' => ['nome', 'quem_nome', 'entregavel', 'orcamento']]],
+        ] : [];
+
         $whats = ['name' => 'registrar_pedido_whatsapp', 'title' => 'Registrar pedido do WhatsApp', 'description' => 'Lança na Rotina um pedido que chegou pelo WhatsApp, para aparecer na aba Agentes (fila, aprovação, entregues). Serve também para pedidos antigos: informe o status e a data. Cliente só é vinculado se o nome bater com um cadastrado.',
             'inputSchema' => ['type' => 'object', 'properties' => ($geral ? ['agente' => ['type' => 'string', 'enum' => $agentes, 'description' => 'Agente que vai fazer.']] : []) + [
                 'pedido' => ['type' => 'string', 'description' => 'O que foi pedido, como veio no WhatsApp.'],
@@ -266,7 +283,7 @@ final class Mcp
                 'status' => ['type' => 'string', 'enum' => ['a_fazer', 'fazendo', 'para_aprovacao', 'concluido'], 'description' => 'Situação atual (padrão: a_fazer).'],
             ], 'required' => $geral ? ['agente', 'pedido'] : ['pedido']]];
 
-        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$esteira, ...$sites, ...$google, ...$extras, ...$this->ferramentasAnalise($agente), ...$this->ferramentasGravacoes($agente)];
+        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$esteira, ...$sites, ...$google, ...$onboarding, ...$extras, ...$this->ferramentasAnalise($agente), ...$this->ferramentasGravacoes($agente)];
     }
 
     private function ferramentasPedidos(array $idPedido, bool $geral, array $agentes): array
@@ -473,6 +490,40 @@ final class Mcp
         return $fn($this->sites);
     }
 
+    /** Ferramentas do Onboarding: so a chave geral do Escritorio. */
+    private function soOnboarding(string $agente, callable $fn): array
+    {
+        if ($agente !== self::ESCRITORIO || $this->onboarding === null) {
+            throw new InvalidArgumentException('Ferramenta só da chave geral do Escritório.');
+        }
+
+        return $fn($this->onboarding);
+    }
+
+    /** "novo cliente:" pelo WhatsApp: acha o gestor e o plano pelos nomes e cria o cartao como admin. */
+    private function criarOnboarding(Onboarding $o, array $a): array
+    {
+        $gestorNome = trim((string) ($a['gestor_nome'] ?? ''));
+        $gestor = $this->pessoaPorNome($gestorNome !== '' ? $gestorNome : (string) ($a['quem_nome'] ?? ''));
+
+        if (!in_array($gestor['papel'], ['gestor', 'admin'], true)) {
+            throw new InvalidArgumentException($gestorNome !== '' ? $gestor['nome'] . ' não é gestor na Rotina.' : 'Diga quem é o gestor do cliente (gestor_nome).');
+        }
+
+        $alvo = self::semAcentoGravacoes((string) ($a['entregavel'] ?? ''));
+        $planos = $this->clientes->entregaveis();
+        $plano = array_values(array_filter($planos, static fn (array $p): bool => self::semAcentoGravacoes((string) $p['nome']) === $alvo));
+
+        if ($plano === []) {
+            throw new InvalidArgumentException('plano não encontrado na Rotina: ' . trim((string) ($a['entregavel'] ?? '')) . ' (opções: ' . implode(', ', array_column($planos, 'nome')) . ')');
+        }
+
+        $r = $o->novoCartao(Nucleo::sistema(), ['nome' => (string) ($a['nome'] ?? ''), 'gestor_id' => $gestor['id'], 'entregaveis' => (string) $plano[0]['id'],
+            'orcamento' => (string) ($a['orcamento'] ?? ''), 'notas' => (string) ($a['notas'] ?? '')]);
+
+        return $r + ['gestor' => $gestor['nome'], 'link' => '/onboarding?cartao=' . $r['id']];
+    }
+
     /** Ferramentas do Perfil Google: so a chave geral do Escritorio. */
     private function soGoogle(string $agente, callable $fn): array
     {
@@ -554,6 +605,10 @@ final class Mcp
                 'site_respostas' => $this->soSites($agente, fn (Sites $s): array => ['respostas' => $s->respostas()]),
                 'site_marcar_tratado' => $this->soSites($agente, fn (Sites $s): array => $s->marcarTratado((int) ($args['id'] ?? 0), (string) ($args['item'] ?? ''))),
                 // Perfil da Empresa no Google
+                'listar_onboarding' => $this->soOnboarding($agente, fn (Onboarding $o): array => $o->paraEscritorio()),
+                'onboarding_leitura' => $this->soOnboarding($agente, fn (Onboarding $o): array => $o->gravarLeitura((int) ($args['id'] ?? 0), $args, new DateTimeImmutable())),
+                'onboarding_ficha' => $this->soOnboarding($agente, fn (Onboarding $o): array => $o->marcarFicha((int) ($args['id'] ?? 0), (string) ($args['slug'] ?? ''), new DateTimeImmutable())),
+                'criar_onboarding' => $this->soOnboarding($agente, fn (Onboarding $o): array => $this->criarOnboarding($o, $args)),
                 'listar_google' => $this->soGoogle($agente, fn (PerfilGoogle $g): array => ['perfis' => $g->paraEscritorio(isset($args['coluna']) ? (string) $args['coluna'] : null)]),
                 'google_mover' => $this->soGoogle($agente, fn (PerfilGoogle $g): array => $g->moverEscritorio((int) ($args['id'] ?? 0), (string) ($args['coluna'] ?? ''), (string) ($args['nota'] ?? ''))),
                 'google_proposta' => $this->soGoogle($agente, fn (PerfilGoogle $g): array => $g->proposta((int) ($args['id'] ?? 0), is_array($args['itens'] ?? null) ? $args['itens'] : [])),

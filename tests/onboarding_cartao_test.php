@@ -122,3 +122,113 @@ t('onboarding feito: tira a marca; exige obrigatórios só de quem tem a marca; 
     $velho = $n->clientes->criar($ana, ['nome' => 'Velho', 'status' => 'novo']);
     eq(3, count(array_filter($n->onboarding->concluir($ana, $velho, $agora), fn ($t) => !str_starts_with($t, 'OTIMIZAR'))), 'acessos, kickoff, analisar');
 });
+
+function ocart_cartao(Nucleo $n, array $ator, string $nome, string $notas = ''): int
+{
+    return $n->onboarding->novoCartao($ator, ['nome' => $nome, 'entregaveis' => ocart_plano($n), 'orcamento' => '1500', 'notas' => $notas])['id'];
+}
+
+function ocart_ids(array $lista): array
+{
+    return array_map('intval', array_column($lista, 'id'));
+}
+
+t('leitura: cartão com notas aparece em ler; depois de gravar some; editar notas volta', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $agora = new DateTimeImmutable('2026-12-16 10:00');
+    $sem = ocart_cartao($n, $ana, 'Sem Notas');
+    $id = ocart_cartao($n, $ana, 'Barbearia Navalha', 'Corte R$ 40, centro de Marília');
+    $p = $n->onboarding->paraEscritorio();
+    eq([$id], ocart_ids($p['ler']), 'só quem tem notas');
+    eq(['Tráfego + LP', '1500'], [$p['ler'][0]['entregavel'], $p['ler'][0]['orcamento']]);
+    $n->onboarding->gravarLeitura($id, ['campos' => ['oferta' => 'Corte R$ 40'], 'falta' => [['texto' => 'Horário de sábado', 'quem' => 'gestor']], 'boas_vindas' => 'Olá!'], $agora);
+    eq([], ocart_ids($n->onboarding->paraEscritorio()['ler']));
+    $c = $n->onboarding->cartao($ana, $id);
+    eq([false, 'Corte R$ 40', 'Olá!', false], [$c['lendo'], $c['leitura']['campos']['oferta'], $c['leitura']['boas_vindas'], $c['leitura']['falta'][0]['resolvido']]);
+    $n->onboarding->salvarCartao($ana, $id, ['notas' => 'Corte R$ 45 agora']);
+    eq([$id], ocart_ids($n->onboarding->paraEscritorio()['ler']), 'notas novas: lê de novo');
+    eq(true, $n->onboarding->cartao($ana, $id)['lendo']);
+    eq([], array_intersect([$sem], ocart_ids($n->onboarding->paraEscritorio()['ler'])));
+});
+
+t('releitura mantém campo corrigido e falta resolvida', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $agora = new DateTimeImmutable('2026-12-16 10:00');
+    $id = ocart_cartao($n, $ana, 'Pizzaria Forno', 'Pizza grande R$ 60');
+    $n->onboarding->gravarLeitura($id, ['campos' => ['oferta' => 'Pizza R$ 60', 'publico' => 'Famílias'], 'falta' => [['texto' => 'Taxa de entrega', 'quem' => 'gestor']], 'boas_vindas' => 'Oi'], $agora);
+    $n->onboarding->salvarCartao($ana, $id, ['campos' => ['oferta' => 'Pizza grande R$ 65'], 'falta_resolver' => [['texto' => 'taxa de entrega', 'resposta' => 'Grátis no centro']], 'notas' => 'Pizza grande R$ 65']);
+    $n->onboarding->gravarLeitura($id, ['campos' => ['oferta' => 'Pizza R$ 60 (lida de novo)', 'publico' => 'Famílias e casais'], 'falta' => [['texto' => 'Taxa de Entrega', 'quem' => 'gestor'], ['texto' => 'Logo', 'quem' => 'gestor']], 'boas_vindas' => 'Oi de novo'], $agora->modify('+1 hour'));
+    $c = $n->onboarding->cartao($ana, $id);
+    eq('Pizza grande R$ 65', $c['leitura']['campos']['oferta'], 'corrigido pela equipe fica');
+    eq('Famílias e casais', $c['leitura']['campos']['publico'], 'o resto vem da leitura nova');
+    eq([true, 'Grátis no centro'], [$c['leitura']['falta'][0]['resolvido'], $c['leitura']['falta'][0]['resposta']]);
+    eq(false, $c['leitura']['falta'][1]['resolvido']);
+    eq([false, ['oferta']], [$c['lendo'], $c['corrigidos']]);
+});
+
+t('leitura com CPF ou cartão é recusada e nada é gravado', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $agora = new DateTimeImmutable('2026-12-16 10:00');
+    $id = ocart_cartao($n, $ana, 'Loja X', 'notas');
+    lanca(fn () => $n->onboarding->gravarLeitura($id, ['campos' => ['oferta' => 'CPF do dono 123.456.789-09'], 'falta' => [], 'boas_vindas' => ''], $agora), 'dado sensível (CPF)');
+    lanca(fn () => $n->onboarding->gravarLeitura($id, ['campos' => [], 'falta' => [['texto' => 'cartão 4111 1111 1111 1111', 'quem' => 'gestor']], 'boas_vindas' => ''], $agora), 'dado sensível (cartão)');
+    lanca(fn () => $n->onboarding->gravarLeitura($id, ['campos' => [], 'falta' => [], 'boas_vindas' => 'Senha: abc123'], $agora), 'dado sensível (senha)');
+    eq(null, $n->onboarding->cartao($ana, $id)['leitura']);
+});
+
+t('feito antes da leitura: vai para ler e só entra em montar_ficha depois da leitura', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $agora = new DateTimeImmutable(); // feito há menos de 30 dias de verdade
+    $id = ocart_cartao($n, $ana, 'Academia Força', 'Plano mensal R$ 99');
+    $n->onboarding->concluir($ana, $id, $agora);
+    $p = $n->onboarding->paraEscritorio();
+    eq([[$id], []], [ocart_ids($p['ler']), ocart_ids($p['montar_ficha'])], 'a ficha espera a leitura');
+    $n->onboarding->gravarLeitura($id, ['campos' => ['oferta' => 'Plano R$ 99'], 'falta' => [], 'boas_vindas' => 'Oi'], $agora);
+    $p = $n->onboarding->paraEscritorio();
+    eq([[], [$id]], [ocart_ids($p['ler']), ocart_ids($p['montar_ficha'])]);
+    // cartão ainda em onboarding, já lido: não monta ficha
+    $outro = ocart_cartao($n, $ana, 'Outro Cartão', 'x');
+    $n->onboarding->gravarLeitura($outro, ['campos' => [], 'falta' => [], 'boas_vindas' => ''], $agora);
+    eq([$id], ocart_ids($n->onboarding->paraEscritorio()['montar_ficha']));
+});
+
+t('marcarFicha grava slug e tira de montar_ficha; slug inválido recusado', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $agora = new DateTimeImmutable('2026-12-16 10:00');
+    $id = ocart_cartao($n, $ana, 'Ótica Visão', 'óculos');
+    $n->onboarding->concluir($ana, $id, $agora);
+    $n->onboarding->gravarLeitura($id, ['campos' => [], 'falta' => [], 'boas_vindas' => ''], $agora);
+    lanca(fn () => $n->onboarding->marcarFicha($id, 'Ótica Visão', $agora), 'slug');
+    $n->onboarding->marcarFicha($id, 'otica-visao', $agora);
+    eq('otica-visao', $n->clientes->buscar($ana, $id)['slug']);
+    eq([], ocart_ids($n->onboarding->paraEscritorio()['montar_ficha']));
+});
+
+t('criar_onboarding pela ferramenta: gestor por nome; nome ambíguo dá erro; chave de agente recusada', function (): void {
+    [$n, $admin, $ana, $beto] = nucleo_teste();
+    $r = ocart_mcp($n, Mcp::ESCRITORIO, 'criar_onboarding', ['nome' => 'Doceria Mel', 'gestor_nome' => 'beto', 'quem_nome' => 'Ana', 'entregavel' => 'trafego + lp', 'orcamento' => 'R$ 2.000', 'notas' => 'bolos']);
+    ok(!($r['isError'] ?? false), json_encode($r));
+    $id = (int) $r['structuredContent']['id'];
+    eq(['/onboarding?cartao=' . $id, false], [$r['structuredContent']['link'], $r['structuredContent']['reaproveitado']]);
+    $c = $n->clientes->buscar($admin, $id);
+    eq([(int) $beto['id'], 1], [$c['gestor_id'], $c['em_onboarding']]);
+    // sem gestor_nome: quem mandou, se for gestor
+    $r = ocart_mcp($n, Mcp::ESCRITORIO, 'criar_onboarding', ['nome' => 'Doceria Dois', 'quem_nome' => 'Ana', 'entregavel' => 'Tráfego + LP', 'orcamento' => '900']);
+    eq((int) $ana['id'], $n->clientes->buscar($admin, (int) $r['structuredContent']['id'])['gestor_id']);
+    $n->auth->criar('Ana Paula', 'anap@exemplo.com', 'senhaforte1', 'gestor');
+    $n->pdo->exec("UPDATE usuarios SET nome = 'Ana Clara' WHERE nome = 'Ana'");
+    $e = ocart_mcp($n, Mcp::ESCRITORIO, 'criar_onboarding', ['nome' => 'Doceria Três', 'gestor_nome' => 'Ana', 'quem_nome' => 'Beto', 'entregavel' => 'Tráfego + LP', 'orcamento' => '900']);
+    ok(($e['isError'] ?? false) && str_contains($e['content'][0]['text'], 'nome ambíguo na Rotina: Ana ('), json_encode($e));
+    $e = ocart_mcp($n, Mcp::ESCRITORIO, 'criar_onboarding', ['nome' => 'Doceria Quatro', 'gestor_nome' => 'Beto', 'quem_nome' => 'Beto', 'entregavel' => 'Plano Inexistente', 'orcamento' => '900']);
+    ok(($e['isError'] ?? false) && str_contains($e['content'][0]['text'], 'plano'), json_encode($e));
+    $e = ocart_mcp($n, 'dev_sites', 'criar_onboarding', ['nome' => 'X', 'gestor_nome' => 'Beto', 'quem_nome' => 'Beto', 'entregavel' => 'Tráfego + LP', 'orcamento' => '900']);
+    ok(($e['isError'] ?? false), 'chave de agente recusada');
+    $l = ocart_mcp($n, Mcp::ESCRITORIO, 'listar_onboarding');
+    eq([$id], ocart_ids($l['structuredContent']['ler']), 'só a Doceria Mel tem notas');
+    $g = ocart_mcp($n, Mcp::ESCRITORIO, 'onboarding_leitura', ['id' => $id, 'campos' => ['oferta' => 'Bolo R$ 80'], 'falta' => [], 'boas_vindas' => 'Oi']);
+    ok(!($g['isError'] ?? false), json_encode($g));
+    $n->onboarding->concluir($admin, $id, new DateTimeImmutable('2026-12-16 10:00'));
+    $f = ocart_mcp($n, Mcp::ESCRITORIO, 'onboarding_ficha', ['id' => $id, 'slug' => 'doceria-mel']);
+    ok(!($f['isError'] ?? false), json_encode($f));
+    eq('doceria-mel', $n->clientes->buscar($admin, $id)['slug']);
+});

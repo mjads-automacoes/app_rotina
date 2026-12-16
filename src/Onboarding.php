@@ -142,7 +142,7 @@ final class Onboarding
 
             if ($notas !== '' && trim((string) ($ob['notas'] ?? '')) === '') {
                 $ob['notas'] = $notas;
-                $ob['notas_em'] = date(DATE_ATOM);
+                $ob['notas_em'] = self::carimbo();
             }
 
             $this->pdo->prepare("UPDATE clientes SET em_onboarding = 1, gestor_id = COALESCE(gestor_id, ?),
@@ -154,22 +154,26 @@ final class Onboarding
         }
 
         $id = $this->clientes->criar($actor, ['nome' => $nome, 'gestor_id' => $gestorId, 'status' => 'novo', 'entregaveis' => $entregaveis, 'orcamento' => $orcamento]);
-        $ob = $notas !== '' ? ['notas' => $notas, 'notas_em' => date(DATE_ATOM)] : [];
+        $ob = $notas !== '' ? ['notas' => $notas, 'notas_em' => self::carimbo()] : [];
         $this->pdo->prepare('UPDATE clientes SET em_onboarding = 1, onboarding = ? WHERE id = ?')->execute([json_encode($ob ?: new stdClass(), JSON_UNESCAPED_UNICODE), $id]);
 
         return ['id' => $id, 'reaproveitado' => false];
     }
 
-    /** Ha anotacoes que o escritorio ainda nao leu (ou mudaram depois da leitura). */
+    /** Versao das anotacoes (com microssegundos: duas edicoes no mesmo segundo nao se confundem). */
+    private static function carimbo(): string
+    {
+        return (new DateTimeImmutable())->format('Y-m-d\TH:i:s.uP');
+    }
+
+    /** Ha anotacoes que o escritorio ainda nao leu: sem leitura, ou a leitura foi da versao anterior das notas. */
     public static function lendo(array $ob): bool
     {
         if (trim((string) ($ob['notas'] ?? '')) === '') {
             return false;
         }
 
-        $lidaEm = $ob['leitura']['lida_em'] ?? null;
-
-        return !is_array($ob['leitura'] ?? null) || empty($lidaEm) || (string) $lidaEm < (string) ($ob['notas_em'] ?? '');
+        return !is_array($ob['leitura'] ?? null) || (string) ($ob['leitura']['notas_em'] ?? '') !== (string) ($ob['notas_em'] ?? '');
     }
 
     /** Tudo que o cartao mostra. */
@@ -208,7 +212,7 @@ final class Onboarding
 
             if ($notas !== (string) ($ob['notas'] ?? '')) {
                 $ob['notas'] = $notas;
-                $ob['notas_em'] = date(DATE_ATOM);
+                $ob['notas_em'] = self::carimbo();
             }
         }
 
@@ -219,7 +223,7 @@ final class Onboarding
         }
 
         if (is_array($dados['campos'] ?? null)) {
-            $leitura = is_array($ob['leitura'] ?? null) ? $ob['leitura'] : ['campos' => [], 'falta' => [], 'boas_vindas' => '', 'lida_em' => null];
+            $leitura = is_array($ob['leitura'] ?? null) ? $ob['leitura'] : ['campos' => [], 'falta' => [], 'boas_vindas' => '', 'lida_em' => null, 'notas_em' => null];
             $corrigidos = (array) ($ob['corrigidos'] ?? []);
 
             foreach ($dados['campos'] as $k => $v) {
@@ -254,6 +258,131 @@ final class Onboarding
             ->execute([json_encode($ob ?: new stdClass(), JSON_UNESCAPED_UNICODE), date(DATE_ATOM), $id]);
 
         return $this->cartao($actor, $id);
+    }
+
+    /** Le o JSON do cartao direto do banco (ator sistema). */
+    private function dadosCartao(int $id): array
+    {
+        return $this->clientes->buscar(Nucleo::sistema(), $id);
+    }
+
+    /**
+     * O que o escritorio faz agora: ler = anotacoes sem leitura em dia (cartao aberto ou feito ha ate 30 dias);
+     * montar_ficha = onboarding feito, fora da aba, leitura em dia e ficha ainda nao montada (a ficha espera a leitura).
+     */
+    public function paraEscritorio(): array
+    {
+        $r = ['ler' => [], 'montar_ficha' => []];
+        $limite = (new DateTimeImmutable('-30 days'))->format(DATE_ATOM);
+        $st = $this->pdo->query("SELECT id, em_onboarding, onboarding, cidade, estado, slug FROM clientes WHERE status <> 'desligado' AND onboarding NOT IN ('', '{}', '[]') ORDER BY id");
+
+        foreach ($st->fetchAll() as $c) {
+            $id = (int) $c['id'];
+            $ob = json_decode((string) $c['onboarding'], true);
+
+            if (!is_array($ob) || trim((string) ($ob['notas'] ?? '')) === '') {
+                continue;
+            }
+
+            $feito = $this->estado($id);
+            $aberto = (int) $c['em_onboarding'] === 1;
+            $cartao = fn (): array => $this->cartao(Nucleo::sistema(), $id) + ['cidade' => (string) $c['cidade'], 'estado' => (string) $c['estado'], 'slug' => (string) $c['slug'],
+                'notas_em' => (string) ($ob['notas_em'] ?? ''), 'feito_em' => $feito['feito_em'] ?? null];
+
+            if (self::lendo($ob)) {
+                if ($aberto || ($feito !== null && (string) $feito['feito_em'] >= $limite)) {
+                    $r['ler'][] = $cartao();
+                }
+            } elseif (!$aberto && $feito !== null && empty($ob['ficha_em'])) {
+                $r['montar_ficha'][] = $cartao();
+            }
+        }
+
+        return $r;
+    }
+
+    /** Recusa texto com CPF, numero de cartao ou senha. */
+    private static function semSensivel(string $texto): void
+    {
+        foreach (['CPF' => '/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/', 'cartão' => '/\b(?:\d[ -]?){13,19}\b/', 'senha' => '/\bsenha\b\s*[:=]/i'] as $tipo => $re) {
+            if (preg_match($re, $texto)) {
+                throw new InvalidArgumentException('A leitura tem dado sensível (' . $tipo . '); leia de novo sem ele.');
+            }
+        }
+    }
+
+    /**
+     * Grava o que o escritorio entendeu das anotacoes. Campos corrigidos pela equipe e itens "falta" ja respondidos ficam.
+     * notas_em (opcional) = versao das notas que foi lida; sem ele, vale a versao atual.
+     */
+    public function gravarLeitura(int $id, array $dados, DateTimeImmutable $agora): array
+    {
+        $c = $this->dadosCartao($id);
+        $ob = $c['onboarding'];
+        $campos = [];
+
+        foreach ((array) ($dados['campos'] ?? []) as $k => $v) {
+            if (in_array($k, self::CAMPOS_LEITURA, true)) {
+                $campos[$k] = mb_substr(trim((string) $v), 0, 2000);
+            }
+        }
+
+        $falta = [];
+
+        foreach (array_slice((array) ($dados['falta'] ?? []), 0, 30) as $f) {
+            $texto = mb_substr(trim((string) (is_array($f) ? ($f['texto'] ?? '') : $f)), 0, 500);
+
+            if ($texto !== '') {
+                $quem = is_array($f) && in_array($f['quem'] ?? '', ['gestor', 'guilherme', 'cliente'], true) ? (string) $f['quem'] : 'gestor';
+                $falta[] = ['texto' => $texto, 'quem' => $quem, 'resolvido' => false, 'resposta' => ''];
+            }
+        }
+
+        $boas = mb_substr(trim((string) ($dados['boas_vindas'] ?? '')), 0, 4000);
+
+        foreach ([...array_values($campos), ...array_column($falta, 'texto'), $boas] as $t) {
+            self::semSensivel($t);
+        }
+
+        $antiga = is_array($ob['leitura'] ?? null) ? $ob['leitura'] : [];
+
+        foreach ((array) ($ob['corrigidos'] ?? []) as $k) {
+            if (isset($antiga['campos'][$k])) {
+                $campos[$k] = $antiga['campos'][$k];
+            }
+        }
+
+        foreach ($falta as $i => $f) {
+            foreach ((array) ($antiga['falta'] ?? []) as $velho) {
+                if (!empty($velho['resolvido']) && self::chaveNome((string) $velho['texto']) === self::chaveNome($f['texto'])) {
+                    $falta[$i]['resolvido'] = true;
+                    $falta[$i]['resposta'] = (string) ($velho['resposta'] ?? '');
+                }
+            }
+        }
+
+        $ob['leitura'] = ['campos' => $campos, 'falta' => $falta, 'boas_vindas' => $boas, 'lida_em' => $agora->format(DATE_ATOM),
+            'notas_em' => isset($dados['notas_em']) && $dados['notas_em'] !== '' ? (string) $dados['notas_em'] : ($ob['notas_em'] ?? null)];
+        $this->pdo->prepare('UPDATE clientes SET onboarding = ? WHERE id = ?')->execute([json_encode($ob, JSON_UNESCAPED_UNICODE), $id]);
+
+        return $this->cartao(Nucleo::sistema(), $id);
+    }
+
+    /** O escritorio montou a pasta do cliente (clientes/<slug>/ficha.md). */
+    public function marcarFicha(int $id, string $slug, DateTimeImmutable $agora): array
+    {
+        $c = $this->dadosCartao($id);
+        $slug = trim($slug);
+
+        if (!preg_match('/^[a-z0-9]+(-[a-z0-9]+)*$/', $slug) || strlen($slug) > 80) {
+            throw new InvalidArgumentException('O slug usa só letras minúsculas, números e hífens (ex.: padaria-sao-joao).');
+        }
+
+        $ob = $c['onboarding'];
+        $ob['ficha_em'] = $agora->format(DATE_ATOM);
+        $this->pdo->prepare('UPDATE clientes SET slug = ?, onboarding = ? WHERE id = ?')->execute([$slug, json_encode($ob, JSON_UNESCAPED_UNICODE), $id]);
+
+        return ['id' => $id, 'slug' => $slug, 'ficha_em' => $ob['ficha_em']];
     }
 
     /** Data e hora da 1a reuniao (Y-m-d\TH:i) ou null. */
