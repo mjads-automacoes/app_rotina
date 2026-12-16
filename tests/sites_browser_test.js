@@ -144,6 +144,14 @@ echo json_encode(['ok' => 1]);
     assert.equal(await ev(`${card('CLIENTE DA GABI')}.querySelector('form.sites-briefing').elements.topo.value`), 'Foto da fachada com o dono', 'reabrir traz o que já foi salvo');
     await ev(`[...${card('CLIENTE DA GABI')}.querySelectorAll('form.sites-briefing button')].find((b) => b.textContent === 'Cancelar').click()`);
     assert.ok(await esperar(`!${card('CLIENTE DA GABI')}.querySelector('form.sites-briefing')`), 'Cancelar fecha');
+    // o que foi digitado sobrevive ao recarregamento do quadro (ex.: marcar "Mostrar Não fazer")
+    await ev(`${botaoBriefing('CLIENTE DA GABI')}.click()`);
+    await ev(`${card('CLIENTE DA GABI')}.querySelector('form.sites-briefing').elements.outras.value = 'Rascunho ainda não salvo'`);
+    await ev(`document.activeElement && document.activeElement.blur(); document.getElementById('sitesTodos').click()`);
+    await sleep(800);
+    assert.ok(await esperar(`(${card('CLIENTE DA GABI')}.querySelector('form.sites-briefing') || {elements:{outras:{}}}).elements.outras.value === 'Rascunho ainda não salvo'`), 'rascunho mantido depois de recarregar');
+    await ev(`[...${card('CLIENTE DA GABI')}.querySelectorAll('form.sites-briefing button')].find((b) => b.textContent === 'Cancelar').click()`);
+    await ev(`document.getElementById('sitesTodos').click()`);
 
     // ---- celular sem rolagem horizontal da página (o quadro rola por dentro)
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 2, mobile: true });

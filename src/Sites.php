@@ -222,7 +222,8 @@ final class Sites
             throw new InvalidArgumentException('Só entrega com o rastreamento verde (grave site_dados rastreamento=verde antes).');
         }
         // briefing do gestor (16/12/2026): sem briefing, o site espera 1 dia útil na fila antes de entrar em produção
-        $ate = $coluna === 'em_producao' ? self::aguardaBriefingAte($e) : null;
+        // (revisão 16/12: vale para qualquer saída da fila, não só Em produção; senão o site pulava a espera indo direto à Prévia)
+        $ate = !in_array($coluna, ['na_fila', 'falta_dado'], true) ? self::aguardaBriefingAte($e) : null;
         if ($ate !== null && ($agora ?? new DateTimeImmutable()) < $ate) {
             throw new InvalidArgumentException('Esperando o briefing do gestor até ' . $ate->format('d/m H:i') . ' (1 dia útil depois de entrar na fila). Trabalhe outro site.');
         }

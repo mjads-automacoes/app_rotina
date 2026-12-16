@@ -278,6 +278,8 @@ t('sites: espera de 1 dia útil pelo briefing antes de Em produção', function 
     lanca(fn () => $n->sites->moverEscritorio($id, 'em_producao', '', new DateTimeImmutable('2026-12-14 14:20:00-03:00')), 'briefing');
     $n->sites->moverEscritorio($id, 'falta_dado', 'falta foto', new DateTimeImmutable('2026-12-14 14:30:00-03:00'));
     lanca(fn () => $n->sites->moverEscritorio($id, 'em_producao', '', new DateTimeImmutable('2026-12-14 14:40:00-03:00')), 'briefing');
+    lanca(fn () => $n->sites->moverEscritorio($id, 'previa', '', new DateTimeImmutable('2026-12-14 14:50:00-03:00')), 'briefing');
+    lanca(fn () => $n->sites->moverEscritorio($id, 'ajuste', '', new DateTimeImmutable('2026-12-14 14:50:00-03:00')), 'briefing');
     $n->sites->moverEscritorio($id, 'em_producao', '', new DateTimeImmutable('2026-12-14 15:01:00-03:00'));
     eq('em_producao', $n->sites->obter($id)['coluna'], 'passou o dia útil: segue sem briefing');
     $depois = $n->sites->cartoes($admin, false, new DateTimeImmutable('2026-12-14 15:02:00-03:00'))[0];

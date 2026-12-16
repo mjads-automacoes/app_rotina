@@ -93,9 +93,19 @@
 
   function hora(iso) { return iso ? dm(iso.slice(0, 10)) + " " + iso.slice(11, 16) : ""; }
 
-  function formBriefing(c, caixa) {
-    const atual = (c.extra || {}).briefing || {};
-    const form = el("form", { class: "sites-briefing", "aria-label": "Briefing do gestor" });
+  // um formulário de briefing por vez; o que foi digitado sobrevive ao recarregamento do quadro
+  function guardarBriefingAberto() {
+    const f = quadro.querySelector("form.sites-briefing");
+    if (!f) { state.briefing = null; return; }
+    const valores = {};
+    BRIEFING.forEach(([nome]) => { valores[nome] = f.elements[nome].value; });
+    state.briefing = { id: Number(f.dataset.site), valores };
+  }
+
+  function formBriefing(c, caixa, valores, focar) {
+    quadro.querySelectorAll("form.sites-briefing").forEach((f) => f.remove());
+    const atual = valores || (c.extra || {}).briefing || {};
+    const form = el("form", { class: "sites-briefing", "aria-label": "Briefing do gestor", "data-site": String(c.id) });
     BRIEFING.forEach(([nome, rotulo, dica, linhas]) => {
       const campo = linhas
         ? el("textarea", { name: nome, rows: String(linhas), maxlength: "5000", placeholder: dica })
@@ -116,21 +126,26 @@
       try {
         await chamar("POST", "/api/sites/" + c.id + "/briefing", dados);
         state.briefing = null;
+        form.remove();
         toast("Briefing salvo · " + c.cliente_nome);
         carregar();
       } catch (e) { toast(e.message, true); salvar.disabled = false; }
     });
     caixa.after(form);
-    state.briefing = c.id;
-    form.elements.o_que.focus();
+    state.briefing = { id: c.id, valores: null };
+    if (focar) form.elements.o_que.focus();
   }
 
-  function blocoBriefing(b) {
+  function blocoBriefing(c, b) {
     const itens = BRIEFING.filter(([nome]) => b[nome]).map(([nome, rotulo]) => el("li", {}, [el("strong", { text: rotulo.replace(/ \(.*\)$/, "") + ": " }), el("span", { text: b[nome] })]));
-    return el("details", { class: "sites-briefing-ver" }, [
+    const d = el("details", { class: "sites-briefing-ver" }, [
       el("summary", { text: "📝 Briefing do gestor" + (b.quem ? " · " + b.quem : "") + (b.t ? " · " + hora(b.t) : "") }),
       el("ul", {}, itens),
     ]);
+    const chave = "b" + c.id;
+    if (state.abertos.has(chave)) d.open = true;
+    d.addEventListener("toggle", () => { d.open ? state.abertos.add(chave) : state.abertos.delete(chave); });
+    return d;
   }
 
   function cartao(c) {
@@ -139,7 +154,7 @@
       x.previa ? link(x.previa, "Prévia") : null,
       x.zip ? link(x.zip, "ZIP para a HostGator") : null,
       x.dominio || c.dominio_cliente ? el("span", { text: "🌐 " + (x.dominio || c.dominio_cliente) }) : null,
-      x.gtm ? el("span", { text: "GTM " + x.gtm }) : (x.briefing && x.briefing.gtm ? el("span", { text: "GTM " + x.briefing.gtm + " (do gestor)" }) : null),
+      x.briefing && x.briefing.gtm && x.briefing.gtm !== x.gtm ? el("span", { text: "GTM " + x.briefing.gtm + " (do gestor)" }) : (x.gtm ? el("span", { text: "GTM " + x.gtm }) : null),
       x.rastreamento ? el("span", { text: RASTREIO[x.rastreamento] || x.rastreamento }) : null,
     ].filter(Boolean);
 
@@ -164,7 +179,7 @@
     });
     if (BRIEFING_COLUNAS.includes(c.coluna)) {
       const b = el("button", { class: "btn btn-pequeno btn-contorno", type: "button", text: x.briefing ? "Editar briefing" : "Incrementar pedido" });
-      b.addEventListener("click", () => { if (!acoes.parentNode.querySelector("form.sites-briefing")) formBriefing(c, acoes); });
+      b.addEventListener("click", () => { if (!acoes.parentNode.querySelector("form.sites-briefing")) formBriefing(c, acoes, null, true); });
       acoes.prepend(b);
     }
 
@@ -173,21 +188,24 @@
     if (state.abertos.has(c.id)) linha.open = true;
     linha.addEventListener("toggle", () => { linha.open ? state.abertos.add(c.id) : state.abertos.delete(c.id); });
 
-    return el("article", { class: "cliente-card sites-cartao", "data-site": c.id }, [
+    const art = el("article", { class: "cliente-card sites-cartao", "data-site": c.id }, [
       el("div", { class: "sites-cartao-topo" }, [el("strong", { text: c.cliente_nome }), prazo(c)]),
       el("p", { class: "muted", text: "Gestor: " + (c.gestor_nome || "sem gestor") }),
       c.aguardando_briefing ? el("p", { class: "sites-espera", text: "⏳ Aguardando briefing até " + hora(c.aguardar_briefing_ate) + " · depois o escritório começa só com a ficha" }) : null,
-      x.briefing ? blocoBriefing(x.briefing) : null,
+      x.briefing ? blocoBriefing(c, x.briefing) : null,
       links.length ? el("div", { class: "sites-links" }, links) : null,
       pend.length ? el("ul", { class: "sites-pendencias", "aria-label": "O que falta" }, pend) : null,
       acoes.childElementCount ? acoes : null,
       (x.linha || []).length ? linha : null,
     ]);
     // o recarregamento de 60 s não fecha o formulário aberto
-    if (state.briefing === c.id) setTimeout(() => { const art = quadro.querySelector("[data-site='" + c.id + "'] .sites-acoes"); if (art && !art.parentNode.querySelector("form.sites-briefing")) formBriefing(c, art); });
+    const aberto = state.briefing;
+    if (aberto && aberto.id === c.id && BRIEFING_COLUNAS.includes(c.coluna)) setTimeout(() => { const cx = art.querySelector(".sites-acoes"); if (cx && art.isConnected && !art.querySelector("form.sites-briefing")) formBriefing(c, cx, aberto.valores, false); });
+    return art;
   }
 
   function desenhar() {
+    guardarBriefingAberto();
     const mostrar = state.colunas.filter((col) => col.id !== "nao_fazer" || todos.checked);
     quadro.style.gridTemplateColumns = "repeat(" + mostrar.length + ", minmax(250px, 1fr))";
     quadro.replaceChildren(...mostrar.map((col) => {
@@ -203,5 +221,5 @@
 
   todos.addEventListener("change", carregar);
   carregar();
-  setInterval(() => { if (!document.hidden && !quadro.querySelector("textarea:focus, input:focus") && !quadro.querySelector("form.sites-briefing")) carregar(); }, 60000);
+  setInterval(() => { if (!document.hidden && !quadro.querySelector("textarea:focus, input:focus")) carregar(); }, 60000);
 })();
