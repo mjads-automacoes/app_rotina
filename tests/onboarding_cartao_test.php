@@ -232,3 +232,34 @@ t('criar_onboarding pela ferramenta: gestor por nome; nome ambíguo dá erro; ch
     ok(!($f['isError'] ?? false), json_encode($f));
     eq('doceria-mel', $n->clientes->buscar($admin, $id)['slug']);
 });
+
+t('cartão http: gestor cria, aparece em /onboarding e não em /clientes; outro gestor não abre; salvar notas fica "lendo"', function (): void {
+    $pdo = banco_teste();
+    $app = new App($pdo, static fn (): DateTimeImmutable => new DateTimeImmutable('2026-12-16 10:00', new DateTimeZone('America/Sao_Paulo')));
+    $n = Nucleo::montar($pdo);
+    $n->auth->criar('Admin', 'admin@exemplo.com', 'senhaforte1', 'admin');
+    $n->auth->criar('Ana', 'ana@exemplo.com', 'senhaforte1', 'gestor');
+    $n->auth->criar('Beto', 'beto@exemplo.com', 'senhaforte1', 'gestor');
+    $s = [];
+    foreach (['ana' => 'ana@exemplo.com', 'beto' => 'beto@exemplo.com'] as $quem => $email) {
+        $x = new Sessao();
+        $app->handle(new Request('GET', '/login', [], [], [], '10.0.0.1', $x));
+        $app->handle(new Request('POST', '/login', [], ['csrf' => (string) $x->d['csrf'], 'email' => $email, 'senha' => 'senhaforte1'], [], '10.0.0.1', $x));
+        $s[$quem] = $x;
+    }
+    $req = static fn (Sessao $x, string $metodo, string $caminho, array $dados = []): Response =>
+        $app->handle(new Request($metodo, $caminho, $metodo === 'GET' ? $dados : [], $metodo === 'POST' ? $dados : [], ['X-CSRF-Token' => (string) $x->d['csrf']], '10.0.0.1', $x));
+    $r = $req($s['ana'], 'POST', '/api/onboarding/novo', ['nome' => 'Clínica Riso', 'entregaveis' => ocart_plano($n), 'orcamento' => '1200']);
+    eq(200, $r->status, $r->body);
+    $id = (int) json_decode($r->body, true)['id'];
+    ok(str_contains($req($s['ana'], 'GET', '/onboarding')->body, 'Clínica Riso'), 'na aba Onboarding');
+    ok(!str_contains($req($s['ana'], 'GET', '/clientes')->body, 'Clínica Riso'), 'fora de Clientes');
+    eq(422, $req($s['ana'], 'POST', '/api/onboarding/novo', ['nome' => 'Sem orçamento', 'entregaveis' => ocart_plano($n)])->status);
+    eq(404, $req($s['beto'], 'GET', '/api/onboarding/' . $id)->status, 'Beto não abre o cartão da Ana');
+    eq(404, $req($s['beto'], 'POST', '/api/onboarding/' . $id . '/salvar', ['notas' => 'x'])->status);
+    $r = $req($s['ana'], 'POST', '/api/onboarding/' . $id . '/salvar', ['notas' => 'Clareamento R$ 500', 'instagram' => '@riso']);
+    eq([200, true], [$r->status, json_decode($r->body, true)['cartao']['lendo'] ?? null], $r->body);
+    $g = json_decode($req($s['ana'], 'GET', '/api/onboarding/' . $id)->body, true);
+    eq(['Clareamento R$ 500', '@riso'], [$g['cartao']['notas'], $g['cartao']['instagram']]);
+    ok(str_contains($req($s['ana'], 'GET', '/onboarding', ['cartao' => (string) $id])->body, 'data-abrir="' . $id . '"'), 'link direto abre o cartão');
+});

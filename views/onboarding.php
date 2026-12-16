@@ -1,5 +1,5 @@
 <?php
-/** @var Request $r @var array $usuario @var array $quadro */
+/** @var Request $r @var array $usuario @var array $quadro @var int $abrir @var array $planos @var array $gestores */
 // Aba Onboarding (pedido do dono 02/12/2026): Agendar Onboarding -> Agendado -> Feito. Acoes no onboarding.js.
 $colunas = [
     'agendar' => ['Agendar Onboarding', '#8f99a3', 'Clientes novos sem reunião marcada'],
@@ -8,12 +8,15 @@ $colunas = [
 ];
 $quando = static fn (?string $d): string => $d === null ? '' : date(strlen($d) > 10 ? 'd/m · H:i' : 'd/m', (int) strtotime($d));
 ?>
-<section id="onboarding">
+<section id="onboarding" data-abrir="<?= (int) $abrir ?>" data-papel="<?= e((string) $usuario['papel']) ?>" data-eu="<?= (int) $usuario['id'] ?>">
+  <script type="application/json" id="onbOpcoes"><?= json_encode(['planos' => array_map(static fn (array $x): array => ['id' => (string) $x['id'], 'nome' => (string) $x['nome']], $planos),
+      'gestores' => array_map(static fn (array $x): array => ['id' => (int) $x['id'], 'nome' => (string) $x['nome']], $gestores)], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
   <header class="pagina-topo">
     <div>
       <h1>Onboarding</h1>
-      <p class="muted">Arraste o cliente: <strong>Agendado</strong> pede a data da reunião; <strong>Feito</strong> cria as tarefas do início para o gestor (a depender do entregável) e coloca o cliente nas esteiras.</p>
+      <p class="muted">Cliente novo entra aqui. Clique no cartão para colar as anotações da reunião: o escritório lê, mostra o que entendeu e o que falta. <strong>Feito</strong> cria as tarefas do início, coloca o cliente nas esteiras e ele aparece em Clientes.</p>
     </div>
+    <button type="button" class="btn btn-primario" data-onb="novo">+ Cliente novo</button>
   </header>
 
   <div class="kanban esteira-quadro onb-quadro">
@@ -23,8 +26,13 @@ $quando = static fn (?string $d): string => $d === null ? '' : date(strlen($d) >
         <div class="kanban-cartoes">
           <?php foreach ($itens as $c): ?>
             <article class="cartao esteira-card onb-card" draggable="<?= $col === 'feito' ? 'false' : 'true' ?>" data-id="<?= (int) $c['id'] ?>" data-coluna="<?= e($col) ?>" data-nome="<?= e($c['nome']) ?>" data-data="<?= e((string) $c['data']) ?>">
-              <a class="cliente-nome" href="/clientes/<?= (int) $c['id'] ?>"><?= e($c['nome']) ?></a>
+              <?php if ($col === 'feito'): ?>
+                <a class="cliente-nome" href="/clientes/<?= (int) $c['id'] ?>"><?= e($c['nome']) ?></a>
+              <?php else: ?>
+                <button type="button" class="cliente-nome onb-abrir" data-onb="abrir"><?= e($c['nome']) ?></button>
+              <?php endif; ?>
               <span class="muted esteira-resp"><?= e($c['gestor']) ?></span>
+              <?php if (!empty($c['lendo'])): ?><span class="esteira-linha"><span class="esteira-selo">⏳ escritório lendo</span></span><?php endif; ?>
               <?php if ($col === 'agendado'): ?>
                 <span class="esteira-linha"><span class="esteira-selo is-link">📅 <?= e($quando($c['data'])) ?></span></span>
                 <span class="onb-acoes"><button type="button" class="btn btn-contorno btn-mini" data-onb="agendar">Mudar data</button><button type="button" class="btn btn-primario btn-mini" data-onb="feito">✓ Feito</button></span>
@@ -43,4 +51,7 @@ $quando = static fn (?string $d): string => $d === null ? '' : date(strlen($d) >
       </section>
     <?php endforeach; ?>
   </div>
+  <?php if ($abrir > 0): ?><span hidden data-abrir="<?= (int) $abrir ?>"></span><?php endif; ?>
+  <div class="gaveta-fundo" id="gavetaFundo" hidden></div>
+  <aside class="gaveta gaveta-larga" id="gaveta" hidden aria-label="Cartão de onboarding"></aside>
 </section>

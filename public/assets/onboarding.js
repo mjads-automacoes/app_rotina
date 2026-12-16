@@ -28,12 +28,122 @@
     campo.focus();
   }
 
+  // ---- cartão de onboarding (16/12/2026): anotações da reunião, o que o escritório entendeu, o que falta e a boas-vindas
+  const opcoes = JSON.parse((document.getElementById("onbOpcoes") || {}).textContent || "{}");
+  const ui = { gaveta: document.getElementById("gaveta"), fundo: document.getElementById("gavetaFundo") };
+  const CAMPOS = [["oferta", "Oferta e preço"], ["servicos", "Serviços"], ["publico", "Público"], ["diferenciais", "Diferenciais"], ["regiao", "Região atendida"],
+    ["horario", "Horário de atendimento"], ["tom", "Tom de voz"], ["concorrentes", "Concorrentes"], ["objetivo", "Objetivo das campanhas"]];
+  const CURTOS = [["drive", "Pasta no Drive (link)"], ["instagram", "Instagram"], ["whatsapp_comercial", "WhatsApp comercial"], ["dominio", "Site (domínio)"],
+    ["meta_conta_id", "Conta de anúncios Meta (ID)"], ["google_ads_id", "Conta Google Ads (ID)"]];
+
+  function fechar() { ui.gaveta.hidden = true; ui.fundo.hidden = true; ui.gaveta.replaceChildren(); history.replaceState(null, "", "/onboarding"); }
+  ui.fundo.addEventListener("click", fechar);
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !ui.gaveta.hidden) fechar(); });
+  function mostrar(filhos) { ui.gaveta.replaceChildren(...filhos.filter(Boolean)); ui.gaveta.hidden = false; ui.fundo.hidden = false; }
+  const botao = (texto, cls, fn) => { const b = el("button", { type: "button", class: "btn " + cls, text: texto }); b.addEventListener("click", fn); return b; };
+  const bloco = (titulo, filhos) => el("section", { class: "onb-bloco" }, [el("h3", { text: titulo }), ...filhos]);
+
+  function novo() {
+    const nome = el("input", { type: "text", maxlength: "120", required: true });
+    const plano = el("select", { required: true }, [el("option", { value: "", text: "Escolha o plano" }), ...(opcoes.planos || []).map((x) => el("option", { value: x.id, text: x.nome }))]);
+    const gestor = (opcoes.gestores || []).length ? el("select", {}, [el("option", { value: "", text: "Escolha o gestor" }), ...opcoes.gestores.map((x) => el("option", { value: String(x.id), text: x.nome }))]) : null;
+    const orc = el("input", { type: "text", maxlength: "60", placeholder: "Ex.: R$ 1.500 por mês" });
+    const notas = el("textarea", { rows: "6", placeholder: "Opcional: cole aqui as anotações ou a transcrição da reunião" });
+    const form = el("form", { class: "onb-form" }, [
+      el("label", {}, [el("span", { text: "Nome do cliente" }), nome]),
+      gestor ? el("label", {}, [el("span", { text: "Gestor" }), gestor]) : null,
+      el("label", {}, [el("span", { text: "Plano" }), plano]),
+      el("label", {}, [el("span", { text: "Orçamento de anúncios" }), orc]),
+      el("label", {}, [el("span", { text: "Anotações da reunião" }), notas]),
+      el("div", { class: "onb-acoes" }, [el("button", { type: "submit", class: "btn btn-primario", text: "Criar cartão" })]),
+    ]);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      try {
+        const r = await chamar("POST", "/api/onboarding/novo", { nome: nome.value, entregaveis: plano.value, orcamento: orc.value, notas: notas.value, gestor_id: gestor ? gestor.value : "" });
+        location.href = "/onboarding?cartao=" + r.id + (r.reaproveitado ? "&reaproveitado=1" : "");
+      } catch (e) { toast(e.message, true); }
+    });
+    mostrar([el("div", { class: "gaveta-topo" }, [el("h2", { text: "Cliente novo" }), botao("Fechar", "btn-contorno btn-mini", fechar)]), form]);
+    nome.focus();
+  }
+
+  async function abrir(id) {
+    let c;
+    try { c = (await chamar("GET", "/api/onboarding/" + id)).cartao; } catch (e) { toast(e.message, true); return; }
+    history.replaceState(null, "", "/onboarding?cartao=" + id);
+    const salvar = async (dados, aviso) => {
+      try { await chamar("POST", "/api/onboarding/" + id + "/salvar", dados); toast(aviso); abrir(id); } catch (e) { toast(e.message, true); }
+    };
+
+    // bloco 1: anotações e campos curtos
+    const notas = el("textarea", { rows: "12", placeholder: "Cole aqui as anotações ou a transcrição da reunião (Meet). O escritório lê e devolve o que entendeu.", value: c.notas });
+    const curtos = CURTOS.map(([k, rot]) => [k, el("input", { type: "text", maxlength: "300", value: c[k] || "", "aria-label": rot }), rot]);
+    const b1 = bloco("1. Anotações da reunião", [notas, el("div", { class: "grade-props" }, curtos.map(([, inp, rot]) => el("label", {}, [el("span", { text: rot }), inp]))),
+      el("div", { class: "onb-acoes" }, [botao("Salvar anotações", "btn-primario", () => {
+        const d = { notas: notas.value };
+        curtos.forEach(([k, inp]) => { d[k] = inp.value; });
+        salvar(d, "Salvo. O escritório lê em até ~10 minutos.");
+      })])]);
+
+    // bloco 2: o que o escritório entendeu
+    const leitura = c.leitura;
+    const aviso = !c.notas ? el("p", { class: "muted", text: "Cole as anotações da reunião e salve: o escritório lê em até ~10 minutos." })
+      : c.lendo ? el("p", { class: "onb-lendo", text: "⏳ O escritório está lendo as anotações (até ~10 min)." }) : null;
+    const editaveis = leitura ? CAMPOS.map(([k, rot]) => [k, el("textarea", { rows: "2", value: (leitura.campos || {})[k] || "", "aria-label": rot }), rot]) : [];
+    const b2 = bloco("2. O que o escritório entendeu", [aviso,
+      ...editaveis.map(([k, inp, rot]) => el("label", {}, [el("span", {}, [rot, (c.corrigidos || []).includes(k) ? el("span", { class: "esteira-selo is-link", text: " corrigido" }) : null]), inp])),
+      leitura ? el("div", { class: "onb-acoes" }, [botao("Salvar correções", "btn-contorno", () => {
+        const campos = {};
+        editaveis.forEach(([k, inp]) => { if (inp.value !== ((leitura.campos || {})[k] || "")) campos[k] = inp.value; });
+        if (!Object.keys(campos).length) { toast("Nada mudou."); return; }
+        salvar({ campos }, "Correções salvas.");
+      })]) : null]);
+
+    // bloco 3: o que falta e a boas-vindas
+    const faltas = leitura ? (leitura.falta || []).map((f) => {
+      const marca = el("input", { type: "checkbox" }); marca.checked = !!f.resolvido; marca.disabled = !!f.resolvido;
+      const resp = el("input", { type: "text", maxlength: "1000", value: f.resposta || "", placeholder: "Resposta", disabled: !!f.resolvido });
+      return { f, marca, resp, linha: el("div", { class: "onb-falta" + (f.resolvido ? " is-feito" : "") }, [el("label", { class: "check" }, [marca, el("span", { text: f.texto + (f.quem ? " · " + f.quem : "") })]), resp]) };
+    }) : [];
+    const copiar = botao("Copiar", "btn-contorno btn-mini", async () => {
+      try { await navigator.clipboard.writeText(leitura.boas_vindas); toast("Boas-vindas copiada."); } catch (e) { toast("Não deu para copiar: selecione o texto.", true); }
+    });
+    const b3 = leitura ? bloco("3. O que falta", [
+      faltas.length ? el("div", { class: "onb-faltas" }, faltas.map((x) => x.linha)) : el("p", { class: "muted", text: "Nada falta." }),
+      faltas.some((x) => !x.f.resolvido) ? el("div", { class: "onb-acoes" }, [botao("Salvar respostas", "btn-contorno", () => {
+        const lista = faltas.filter((x) => !x.f.resolvido && (x.marca.checked || x.resp.value.trim())).map((x) => ({ texto: x.f.texto, resposta: x.resp.value }));
+        if (!lista.length) { toast("Marque ou responda um item.", true); return; }
+        salvar({ falta_resolver: lista }, "Respostas salvas.");
+      })]) : null,
+      leitura.boas_vindas ? el("div", { class: "onb-boas" }, [el("div", { class: "gaveta-topo" }, [el("strong", { text: "Boas-vindas (a equipe manda no grupo do cliente)" }), copiar]), el("pre", { class: "onb-texto", text: leitura.boas_vindas })]) : null,
+    ]) : null;
+
+    const acoes = c.feito ? el("p", { class: "muted", text: "Onboarding feito: o cliente já está em Clientes." }) : el("div", { class: "onb-acoes" }, [botao("✓ Onboarding feito", "btn-primario", async () => {
+      const msg = !c.leitura && c.notas ? "O escritório ainda não leu as anotações. Marcar assim mesmo?" : "Marcar o onboarding de " + c.nome + " como feito? Serão criadas as tarefas do início, o cliente entra nas esteiras e aparece em Clientes.";
+      if (!(await confirmar(msg, "Feito"))) return;
+      try { const r = await chamar("POST", "/api/onboarding/" + id + "/feito", {}); toast("Onboarding feito: " + r.criadas.length + " tarefa(s) criada(s)."); location.href = "/onboarding"; } catch (e) { toast(e.message, true); }
+    })]);
+
+    mostrar([
+      el("div", { class: "gaveta-topo" }, [el("h2", { text: c.nome }), botao("Fechar", "btn-contorno btn-mini", fechar)]),
+      el("p", { class: "muted", text: [c.gestor, c.entregavel, c.orcamento ? "Orçamento: " + c.orcamento : ""].filter(Boolean).join(" · ") }),
+      b1, b2, b3, acoes,
+    ]);
+  }
+
   raiz.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-onb]");
     if (!b) return;
+    if (b.dataset.onb === "novo") return novo();
     const card = b.closest(".onb-card");
+    if (b.dataset.onb === "abrir") return abrir(card.dataset.id);
     if (b.dataset.onb === "feito") feito(card); else agendar(card);
   });
+  if (Number(raiz.dataset.abrir) > 0) {
+    if (new URLSearchParams(location.search).get("reaproveitado")) toast("Esse cliente já existia na Rotina: usei o mesmo cadastro.");
+    abrir(raiz.dataset.abrir);
+  }
 
   // arrastar: para Agendado pede a data; para Feito marca como feito; de volta para Agendar tira a data
   let arrastando = null;

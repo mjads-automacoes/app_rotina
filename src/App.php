@@ -321,7 +321,9 @@ final class App
 
         // aba Onboarding (02/12/2026): Agendar Onboarding -> Agendado -> Feito
         if ($caminho === '/onboarding' && $r->metodo === 'GET') {
-            return $this->tela($r, $u, 'onboarding', ['quadro' => $this->n->onboarding->quadro($u, $this->agora())]);
+            // cartao de onboarding (16/12/2026): ?cartao=<id> abre o cartao direto (link que o Diretor manda)
+            return $this->tela($r, $u, 'onboarding', ['quadro' => $this->n->onboarding->quadro($u, $this->agora()), 'abrir' => (int) ($r->query['cartao'] ?? 0),
+                'planos' => $this->n->clientes->entregaveis(), 'gestores' => $u['papel'] === 'admin' ? array_values(array_filter($this->gestores(), static fn (array $x): bool => in_array($x['papel'], ['gestor', 'admin'], true))) : []]);
         }
 
         // aba Esteira (02/12/2026): as duas esteiras numa aba so, com Social Media | Video Maker dentro
@@ -1308,6 +1310,19 @@ final class App
             ($m[2] ?? '') === 'excluir' ? $n->tarefas->itemExcluir($u, (int) $m[1]) : $n->tarefas->itemAlternar($u, (int) $m[1], ($p['feito'] ?? '') === '1' || ($p['feito'] ?? false) === true);
 
             return $ok();
+        }
+
+        // ---- cartao de onboarding (16/12/2026): criar, abrir e salvar anotacoes/correcoes
+        if ($post && $caminho === '/api/onboarding/novo') {
+            return $ok($n->onboarding->novoCartao($u, $p));
+        }
+
+        if ($get && preg_match('#^/api/onboarding/(\d+)$#', $caminho, $m)) {
+            return $ok(['cartao' => $n->onboarding->cartao($u, (int) $m[1])]);
+        }
+
+        if ($post && preg_match('#^/api/onboarding/(\d+)/salvar$#', $caminho, $m)) {
+            return $ok(['cartao' => $n->onboarding->salvarCartao($u, (int) $m[1], $p)]);
         }
 
         // ---- aba Onboarding: agendar a reuniao e marcar como feito
