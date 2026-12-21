@@ -14,14 +14,14 @@ declare(strict_types=1);
  */
 final class Onboarding
 {
-    public const TAREFAS = ['acessos' => 'RESOLVER ACESSOS', 'kickoff' => 'PREPARAR KICKOFF', 'criativo' => 'SOLICITAR CRIATIVO', 'analisar' => 'ANALISAR CLIENTE', 'site' => 'SOLICITAR SITE', 'google' => 'OTIMIZAR PERFIL GOOGLE'];
+    public const TAREFAS = ['acessos' => 'RESOLVER ACESSOS', 'kickoff' => 'PREPARAR KICKOFF', 'criativo' => 'SOLICITAR CRIATIVO', 'analisar' => 'ANALISAR CLIENTE', 'site' => 'SOLICITAR SITE', 'google' => 'OTIMIZAR PERFIL GOOGLE', 'instagram' => 'OTIMIZAR PERFIL INSTAGRAM'];
 
     /** Campos que o escritorio extrai das anotacoes (bloco 2 do cartao). */
     public const CAMPOS_LEITURA = ['oferta', 'servicos', 'publico', 'diferenciais', 'regiao', 'horario', 'tom', 'concorrentes', 'objetivo'];
 
     private const EXTRAS_CARTAO = ['whatsapp_comercial', 'dominio', 'meta_conta_id', 'google_ads_id'];
 
-    public function __construct(private PDO $pdo, private Tarefas $tarefas, private Clientes $clientes, private ?Esteira $esteira = null, private ?Sites $sites = null, private ?PerfilGoogle $perfilGoogle = null)
+    public function __construct(private PDO $pdo, private Tarefas $tarefas, private Clientes $clientes, private ?Esteira $esteira = null, private ?Sites $sites = null, private ?PerfilGoogle $perfilGoogle = null, private ?PerfilInstagram $perfilInstagram = null)
     {
     }
 
@@ -508,14 +508,14 @@ final class Onboarding
         $cam = self::caminhos($entregavel);
         // Perfil Google (15/12/2026): todo cliente novo, qualquer plano
         // sem SOLICITAR CRIATIVO e SOLICITAR SITE desde 16/12/2026: o escritorio produz sozinho
-        $chaves = ['acessos', 'kickoff', 'analisar', ...($this->perfilGoogle !== null ? ['google'] : [])];
+        $chaves = ['acessos', 'kickoff', 'analisar', ...($this->perfilGoogle !== null ? ['google'] : []), ...($this->perfilInstagram !== null ? ['instagram'] : [])];
         $lista = (int) $this->pdo->query('SELECT MIN(id) FROM listas')->fetchColumn();
         $hoje = $agora->format('Y-m-d');
         $criadas = [];
 
         foreach ($chaves as $k) {
             // Perfil Google: origem própria, para o lembrete não contar no "onboarding concluído" (não segura o cliente como Novo)
-            $origem = $k === 'google' ? 'perfil-google:' . $clienteId : 'onb:' . $clienteId . ':' . $k;
+            $origem = match ($k) { 'google' => 'perfil-google:' . $clienteId, 'instagram' => 'perfil-instagram:' . $clienteId, default => 'onb:' . $clienteId . ':' . $k }; // Perfil Instagram (21/12/2026): idem
 
             if ($this->tarefas->existeOrigem($origem)) {
                 continue;
@@ -530,7 +530,7 @@ final class Onboarding
         $this->pdo->prepare('INSERT OR REPLACE INTO meta (chave, valor) VALUES (?, ?)')->execute(['onboarding:' . $clienteId, json_encode([
             'feito_em' => $agora->format(DATE_ATOM), 'por' => (int) $actor['id'], 'entregavel' => $entregavel,
             // a tarefa do Perfil Google é lembrete: não segura o cliente como "Novo" (o prazo dela fica na esteira google)
-            'tarefas' => array_values(array_diff($chaves, ['google'])),
+            'tarefas' => array_values(array_diff($chaves, ['google', 'instagram'])),
             'esteira_social' => $cam['social'], 'esteira_video' => $cam['video'], 'concluido_em' => null,
         ], JSON_UNESCAPED_UNICODE)]);
 
@@ -550,6 +550,11 @@ final class Onboarding
         // Perfil da Empresa no Google (15/12/2026): todo cliente novo entra em "Na fila", com prazo de 3 dias úteis
         if ($this->perfilGoogle !== null) {
             $this->perfilGoogle->adicionar($clienteId, $agora);
+        }
+
+        // Perfil do Instagram (21/12/2026): todo cliente novo, qualquer plano, em "Na fila" com prazo de 3 dias úteis
+        if ($this->perfilInstagram !== null) {
+            $this->perfilInstagram->adicionar($clienteId, $agora);
         }
 
         // com "Video Maker": entra na Esteira de Video Maker e o Agente Diretor avisa o grupo

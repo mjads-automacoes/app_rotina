@@ -29,6 +29,8 @@ abstract class PerfilEsteira
     public const ITENS = [];
     public const SO_MANUAL = [];
     protected const ROTULO_APLIQUEI = 'Apliquei';
+    /** Itens só de leitura, sem caixinha de feito (não contam em itens_faltando). */
+    public const SEM_MARCAR = [];
     private const PAUSAM = ['falta_acesso'];
     private const FINAIS = ['otimizado', 'nao_fazer'];
     /** Botões do gestor: de quais colunas vale, para onde leva (null = fica), se pede texto e o rótulo. */
@@ -209,7 +211,7 @@ abstract class PerfilEsteira
         $st = $this->pdo->prepare($sql . ' ORDER BY e.prazo, c.nome COLLATE NOCASE');
         $st->execute($args);
 
-        return array_map(fn (array $e): array => $this->formatar($e, $agora) + ['ficha' => array_filter(['dominio' => $e['dominio'], 'whatsapp' => $e['whatsapp_comercial'],
+        return array_map(fn (array $e): array => $this->formatar($e, $agora) + self::marcados((string) $e['extra']) + ['ficha' => array_filter(['dominio' => $e['dominio'], 'whatsapp' => $e['whatsapp_comercial'],
             'descricao' => $e['descricao'], 'endereco' => $e['endereco'], 'horario' => $e['horario'], 'observacoes' => $e['observacoes']])], $st->fetchAll());
     }
 
@@ -445,6 +447,15 @@ abstract class PerfilEsteira
     }
 
     // ---- interno
+
+    /** Para o escritório: ids dos itens da proposta já marcados pelo gestor e os que faltam (sem os só de leitura). */
+    private static function marcados(string $json): array
+    {
+        $itens = array_filter(self::extra($json)['proposta'], static fn (array $i): bool => !in_array($i['id'], static::SEM_MARCAR, true));
+
+        return ['itens_feitos' => array_values(array_column(array_filter($itens, static fn (array $i): bool => !empty($i['feito'])), 'id')),
+            'itens_faltando' => array_values(array_column(array_filter($itens, static fn (array $i): bool => empty($i['feito'])), 'id'))];
+    }
 
     /** O escritório pode pôr em "Otimizado"? null = pode; texto = por que não (o botão Conferi do gestor não passa por aqui). */
     protected function motivoParaNaoOtimizar(array $extra): ?string

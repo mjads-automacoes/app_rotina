@@ -113,7 +113,7 @@ t('onboarding feito: tira a marca; exige obrigatórios só de quem tem a marca; 
     lanca(fn () => $n->onboarding->concluir($ana, $id, $agora), 'orçamento');
     $n->pdo->prepare("UPDATE clientes SET orcamento = '1000' WHERE id = ?")->execute([$id]);
     $criadas = $n->onboarding->concluir($ana, $id, $agora);
-    eq(['RESOLVER ACESSOS - PET FELIZ', 'PREPARAR KICKOFF - PET FELIZ', 'ANALISAR CLIENTE - PET FELIZ', 'OTIMIZAR PERFIL GOOGLE - PET FELIZ'], $criadas);
+    eq(['RESOLVER ACESSOS - PET FELIZ', 'PREPARAR KICKOFF - PET FELIZ', 'ANALISAR CLIENTE - PET FELIZ', 'OTIMIZAR PERFIL GOOGLE - PET FELIZ', 'OTIMIZAR PERFIL INSTAGRAM - PET FELIZ'], $criadas);
     $c = $n->clientes->buscar($ana, $id);
     eq([0, 'novo'], [$c['em_onboarding'], $c['status']]);
     eq([$id], array_column($n->clientes->listar($ana), 'id'), 'agora aparece em Clientes');

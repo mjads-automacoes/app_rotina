@@ -19,6 +19,7 @@ final class Nucleo
     public Esteira $esteira;
     public Sites $sites; // Esteira de Sites
     public PerfilGoogle $perfilGoogle; // Perfil da Empresa no Google (15/12/2026)
+    public PerfilInstagram $perfilInstagram; // Perfil do Instagram (21/12/2026)
     public Analise $analise; // Análise do dia
     public Gravacoes $gravacoes; // Gravações com o videomaker
     public PesquisasSocial $pesquisas; // Pesquisa de satisfação do social media
@@ -41,7 +42,8 @@ final class Nucleo
         $this->esteira = new Esteira($pdo, $this->clientes);
         $this->sites = new Sites($pdo, $this->clientes);
         $this->perfilGoogle = new PerfilGoogle($pdo, $this->clientes);
-        $this->onboarding = new Onboarding($pdo, $this->tarefas, $this->clientes, $this->esteira, $this->sites, $this->perfilGoogle);
+        $this->perfilInstagram = new PerfilInstagram($pdo, $this->clientes);
+        $this->onboarding = new Onboarding($pdo, $this->tarefas, $this->clientes, $this->esteira, $this->sites, $this->perfilGoogle, $this->perfilInstagram);
         $this->analise = new Analise($pdo); // Análise do dia
         $this->gravacoes = new Gravacoes($pdo, $this->esteira); // Gravações com o videomaker
         $this->pesquisas = new PesquisasSocial($pdo); // Pesquisa de satisfação do social media

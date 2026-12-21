@@ -71,6 +71,7 @@ final class Auth
         'automacoes' => ['Automações', '/automacoes'], 'designer' => ['Esteira · Social Media', '/esteira?tipo=social'], 'video_maker' => ['Esteira · Video Maker', '/esteira?tipo=video'],
         'sites' => ['Sites', '/sites'], // Esteira de Sites (site automático, 09/12/2026)
         'google' => ['Perfil Google', '/google'], // Perfil da Empresa no Google (15/12/2026)
+        'instagram' => ['Perfil Instagram', '/instagram'], // Perfil do Instagram (21/12/2026)
         'metas' => ['Minhas metas', '/metas'], // Metas dos gestores (14/12/2026)
         'gravacoes' => ['Gravações', '/gravacoes'], // Gravações com o videomaker (09/12/2026)
         'integracoes' => ['Integrações', '/integracoes'], 'equipe' => ['Equipe', '/equipe']];

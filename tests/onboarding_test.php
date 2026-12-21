@@ -14,13 +14,13 @@ t('onboarding feito: cria as tarefas do inicio para o gestor; LP pede site; ao c
     eq(['lp' => false, 'social' => true, 'video' => true], Onboarding::caminhos('Tráfego + Videomaker + Social Media'));
     lanca(fn () => $n->onboarding->concluir($beto, $c, $agora));
     $criadas = $n->onboarding->concluir($ana, $c, $agora);
-    eq(['RESOLVER ACESSOS - OFICINA TESTE', 'PREPARAR KICKOFF - OFICINA TESTE', 'ANALISAR CLIENTE - OFICINA TESTE', 'OTIMIZAR PERFIL GOOGLE - OFICINA TESTE'], $criadas);
+    eq(['RESOLVER ACESSOS - OFICINA TESTE', 'PREPARAR KICKOFF - OFICINA TESTE', 'ANALISAR CLIENTE - OFICINA TESTE', 'OTIMIZAR PERFIL GOOGLE - OFICINA TESTE', 'OTIMIZAR PERFIL INSTAGRAM - OFICINA TESTE'], $criadas);
     lanca(fn () => $n->onboarding->concluir($ana, $c, $agora), 'já foi');
     $tarefas = $n->tarefas->listar($admin, ['cliente_id' => $c], 50);
-    eq(4, count($tarefas), 'sem SOLICITAR CRIATIVO e SOLICITAR SITE (16/12/2026)');
+    eq(5, count($tarefas), 'sem SOLICITAR CRIATIVO e SOLICITAR SITE (16/12/2026); com os lembretes do Perfil Google e do Perfil Instagram');
     $google = array_values(array_filter($tarefas, static fn (array $t): bool => str_starts_with((string) $t['titulo'], 'OTIMIZAR PERFIL GOOGLE')));
     eq(1, count($google), 'lembrete do Perfil Google');
-    $tarefas = array_values(array_filter($tarefas, static fn (array $t): bool => !str_starts_with((string) $t['titulo'], 'OTIMIZAR PERFIL GOOGLE')));
+    $tarefas = array_values(array_filter($tarefas, static fn (array $t): bool => !str_starts_with((string) $t['titulo'], 'OTIMIZAR PERFIL ')));
     eq([(int) $ana['id'], '2026-12-02', 'tarde'], [(int) $tarefas[0]['responsavel_id'], $tarefas[0]['prazo'], $tarefas[0]['turno']], 'para o gestor, hoje, no turno do cliente');
     ok(empty($n->onboarding->estado($c)['concluido_em']));
     // conclui todas: o cliente entra na rotina

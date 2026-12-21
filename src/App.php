@@ -97,6 +97,7 @@ final class App
             $this->n->esteira->lembretes($this->agora());
             $this->n->sites->sincronizar($this->agora()); // Esteira de Sites: clientes com LP entram em "Confirmar"; fora do plano vão para "Não fazer"
             $this->n->perfilGoogle->sincronizar($this->agora()); // Perfil Google: cliente desligado vai para "Não fazer"
+            $this->n->perfilInstagram->sincronizar($this->agora()); // Perfil Instagram: idem
             Clientes::resetAcompanhamento($this->n->pdo, $this->agora());
         } catch (Throwable $e) {
             error_log('[rotina] tick falhou: ' . $e->getMessage());
