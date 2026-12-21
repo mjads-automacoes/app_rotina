@@ -1,23 +1,28 @@
-// Perfil da Empresa no Google (15/12/2026): quadro por coluna, prazo colorido, a proposta do escritório item a item (Copiar + caixinha
-// de feito), pendências com resposta no cartão e os botões do gestor. Dados de GET /api/google; ações em POST /api/google/{id}/{acao}.
+// Perfil da Empresa no Google (15/12/2026) e Perfil do Instagram (21/12/2026, mesma tela): quadro por coluna, prazo colorido, a proposta do escritório item a item (Copiar + caixinha
+// de feito), pendências com resposta no cartão e os botões do gestor. Dados de GET <data-perfil-api>; ações em POST <data-perfil-api>/{id}/{acao}.
+// A <section data-perfil-api> diz a API, onde se aplica (Google/Instagram), o nome da aba e os itens só de leitura (data-sem-marcar).
 // Tudo que vem do servidor entra por textContent (el(..., { text })).
 (function () {
   "use strict";
 
-  const raiz = document.getElementById("google");
+  const raiz = document.querySelector("section[data-perfil-api]");
   if (!raiz) return;
   const { el, toast, chamar, confirmar } = window.Rotina;
-  const quadro = document.getElementById("googleQuadro");
-  const todos = document.getElementById("googleTodos");
-  const admin = document.getElementById("googleAdmin");
+  const API = raiz.dataset.perfilApi;
+  const ONDE = raiz.dataset.perfilOnde || "Google";
+  const NOME = raiz.dataset.perfilNome || "Perfil Google";
+  const SEM_MARCAR = (raiz.dataset.semMarcar || "").split(",").filter(Boolean);
+  const quadro = raiz.querySelector("[data-quadro]");
+  const todos = raiz.querySelector("[data-todos]");
+  const admin = raiz.querySelector("[data-admin]");
   const state = { cartoes: [], colunas: [], fora: [], abertos: new Set() };
 
-  // botões por coluna (espelho de PerfilGoogle::ACOES): [ação, rótulo, pergunta se pede texto]
+  // botões por coluna (espelho de PerfilEsteira::ACOES): [ação, rótulo, pergunta se pede texto]
   const NAO = ["nao_fazer", "Não fazer", "Por que não fazer (cliente sem perfil, perfil de terceiro…)?"];
   const BOTOES = {
     na_fila: [NAO],
     falta_acesso: [NAO],
-    proposta: [["apliquei", "Apliquei no Google"], NAO],
+    proposta: [["apliquei", "Apliquei no " + ONDE], NAO],
     aplicando: [["conferi", "Conferi"], NAO],
     otimizado: [],
     nao_fazer: [],
@@ -27,7 +32,7 @@
 
   async function carregar() {
     try {
-      const r = await chamar("GET", "/api/google" + (todos.checked ? "?todos=1" : ""), undefined, { silencioso: true });
+      const r = await chamar("GET", API + (todos.checked ? "?todos=1" : ""), undefined, { silencioso: true });
       state.cartoes = r.cartoes;
       state.colunas = r.colunas;
       state.fora = r.fora || [];
@@ -60,7 +65,7 @@
 
   async function post(c, acao, corpo, aviso) {
     try {
-      await chamar("POST", "/api/google/" + c.id + "/" + acao, corpo);
+      await chamar("POST", API + "/" + c.id + "/" + acao, corpo);
       if (aviso) toast(aviso);
       carregar();
     } catch (e) { toast(e.message, true); carregar(); }
@@ -88,15 +93,22 @@
 
   function item(c, i) {
     const area = el("p", { class: "google-item-texto", text: i.texto });
+    const b = el("button", { type: "button", class: "btn btn-contorno btn-pequeno", text: "Copiar" });
+    b.addEventListener("click", () => copiar(b, i.texto, area));
+    if (SEM_MARCAR.includes(i.id)) { // só leitura (ex.: "Como está hoje" do Instagram): sem caixinha de feito
+      return el("li", { class: "google-item is-leitura", "data-item": i.id }, [
+        el("div", { class: "google-item-topo" }, [el("span", { class: "google-item-titulo", text: i.titulo }), b]),
+        el("span", { class: "google-modo", text: "só leitura: como o perfil estava antes" }),
+        area,
+      ]);
+    }
     const marca = el("input", { type: "checkbox", "aria-label": "Feito: " + i.titulo });
     marca.checked = !!i.feito;
     marca.disabled = !["proposta", "aplicando"].includes(c.coluna);
     marca.addEventListener("change", () => post(c, "marcar_item", { alvo: i.id }));
-    const b = el("button", { type: "button", class: "btn btn-contorno btn-pequeno", text: "Copiar" });
-    b.addEventListener("click", () => copiar(b, i.texto, area));
     return el("li", { class: "google-item" + (i.feito ? " is-feito" : ""), "data-item": i.id }, [
       el("div", { class: "google-item-topo" }, [el("label", {}, [marca, el("span", { text: i.titulo })]), b]),
-      i.modo === "manual" ? el("span", { class: "google-modo", text: "✋ só manual: faça direto no Google" }) : null,
+      i.modo === "manual" && raiz.dataset.perfilModo ? el("span", { class: "google-modo", text: "✋ só manual: faça direto no " + ONDE }) : null,
       area,
     ]);
   }
@@ -104,7 +116,8 @@
   function cartao(c) {
     const x = c.extra || {};
     const itens = x.proposta || [];
-    const feitos = itens.filter((i) => i.feito).length;
+    const marcaveis = itens.filter((i) => !SEM_MARCAR.includes(i.id));
+    const feitos = marcaveis.filter((i) => i.feito).length;
 
     const pend = (x.pendencias || []).map((p) => {
       const li = el("li", { class: "sites-pendencia" }, [el("strong", { text: p.texto }), el("span", { class: "muted", text: " · " + (p.quem === "guilherme" ? "Guilherme" : "gestor") })]);
@@ -131,7 +144,7 @@
     });
 
     const proposta = el("details", { class: "sites-linha google-proposta" }, [
-      el("summary", { text: "Otimização · " + feitos + " de " + itens.length + " feitos" }),
+      el("summary", { text: "Otimização · " + feitos + " de " + marcaveis.length + " feitos" }),
       el("ul", { class: "google-itens", "aria-label": "Itens da otimização" }, itens.map((i) => item(c, i))),
     ]);
     const chave = "p" + c.id;
@@ -163,8 +176,8 @@
     b.addEventListener("click", async () => {
       if (!sel.value) { toast("Escolha o cliente.", true); return; }
       try {
-        await chamar("POST", "/api/google/por_na_esteira", { cliente_id: Number(sel.value) });
-        toast("Cliente na fila do Perfil Google.");
+        await chamar("POST", API + "/por_na_esteira", { cliente_id: Number(sel.value) });
+        toast("Cliente na fila do " + NOME + ".");
         carregar();
       } catch (e) { toast(e.message, true); }
     });

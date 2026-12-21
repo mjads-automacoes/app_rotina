@@ -123,3 +123,35 @@ t('perfil instagram: v48 dá a aba instagram a quem tem rotina', function (): vo
     eq(true, in_array('instagram', Auth::abasDe($n->auth->buscar((int) $beto['id'])), true), 'quem tinha a Rotina ganha a aba');
     eq(true, in_array('instagram', Auth::abasDe($ana), true), 'padrão do gestor inclui a aba');
 });
+
+t('perfil instagram http: gestor com a aba Instagram usa os botões; sem a aba recebe 403; a tela abre', function (): void {
+    $pdo = banco_teste();
+    $app = new App($pdo, static fn (): DateTimeImmutable => new DateTimeImmutable('2026-12-14 10:00', new DateTimeZone('America/Sao_Paulo')));
+    $n = Nucleo::montar($pdo);
+    $admin = $n->auth->buscar($n->auth->criar('Admin', 'admin@exemplo.com', 'senhaforte1', 'admin'));
+    $ana = $n->auth->buscar($n->auth->criar('Ana', 'ana@exemplo.com', 'senhaforte1', 'gestor'));
+    $beto = $n->auth->buscar($n->auth->criar('Beto', 'beto@exemplo.com', 'senhaforte1', 'gestor'));
+    $n->auth->definirAbas((int) $ana['id'], ['rotina', 'instagram']);
+    $n->auth->definirAbas((int) $beto['id'], ['rotina', 'google']);
+    $id = pi_com_proposta($n, $admin, $ana, 'Oficina Http');
+    $s = [];
+    foreach (['ana' => 'ana@exemplo.com', 'beto' => 'beto@exemplo.com'] as $quem => $email) {
+        $x = new Sessao();
+        $app->handle(new Request('GET', '/login', [], [], [], '10.0.0.1', $x));
+        $app->handle(new Request('POST', '/login', [], ['csrf' => (string) $x->d['csrf'], 'email' => $email, 'senha' => 'senhaforte1'], [], '10.0.0.1', $x));
+        $s[$quem] = $x;
+    }
+    $req = static function (Sessao $x, string $metodo, string $caminho, array $dados = []) use ($app): Response {
+        return $app->handle(new Request($metodo, $caminho, $metodo === 'GET' ? $dados : [], $metodo === 'POST' ? $dados : [], ['X-CSRF-Token' => (string) $x->d['csrf']], '10.0.0.1', $x));
+    };
+    $tela = $req($s['ana'], 'GET', '/instagram');
+    eq(200, $tela->status, 'a tela abre');
+    ok(str_contains($tela->body, 'data-perfil-api="/api/instagram"'), 'a tela usa a API do Instagram');
+    $r = $req($s['ana'], 'GET', '/api/instagram');
+    eq(200, $r->status, 'Ana lê o quadro');
+    eq(6, count(json_decode($r->body, true)['colunas']));
+    eq(200, $req($s['ana'], 'POST', '/api/instagram/' . $id . '/marcar_item', ['alvo' => 'bio'])->status, 'Ana marca item');
+    eq(200, $req($s['ana'], 'POST', '/api/instagram/' . $id . '/apliquei')->status, 'Ana aplica');
+    eq(403, $req($s['beto'], 'GET', '/api/instagram')->status, 'a aba Google não dá acesso ao Instagram');
+    eq(403, $req($s['ana'], 'GET', '/api/google')->status, 'a aba Instagram não dá acesso ao Google');
+});

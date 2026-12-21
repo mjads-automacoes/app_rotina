@@ -2651,6 +2651,7 @@ button.org-midia:hover, button.org-midia:focus-visible { border-color: var(--ace
 .google-item-topo label { display: flex; align-items: center; gap: 6px; font-weight: 700; flex: 1; min-width: 0; }
 .google-item-texto { margin: 0; white-space: pre-wrap; word-break: break-word; max-height: 9em; overflow: auto; }
 .google-modo { font-size: 0.72rem; color: var(--muted); white-space: nowrap; }
+.google-item-titulo { font-weight: 700; flex: 1; min-width: 0; } /* item só de leitura (Perfil Instagram: "Como está hoje") */
 
 /* ============ Identidade Rotina ADS (16/12/2026): logo calendario + check, cor conforme o tema ============ */
 :root { --logo-a: #e3f25e; --logo-b: #9db021; --logo-brilho: rgba(180, 198, 46, 0.45); }

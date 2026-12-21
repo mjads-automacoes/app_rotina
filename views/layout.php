@@ -23,6 +23,8 @@ $menu = [
         'sites' => ['/sites', 'Sites', 'elo'],
         // Perfil da Empresa no Google (15/12/2026): otimização pronta; o gestor aplica e confere
         'google' => ['/google', 'Perfil Google', 'busca'],
+        // Perfil do Instagram (21/12/2026): bio, nome e links prontos; o gestor aplica e o escritório confere
+        'instagram' => ['/instagram', 'Perfil Instagram', 'camera'],
         // Metas dos gestores (14/12/2026): XP, degraus e extrato; fica escondida do gestor enquanto as metas estiverem desligadas
         'metas' => ['/metas', 'Minhas metas', 'medalha'],
     ],
@@ -60,6 +62,7 @@ $scriptsDaPagina = $ativo === 'analise' ? ['analise.js'] : $scriptsDaPagina; // 
 $scriptsDaPagina = $ativo === 'gravacoes' ? ['gravacoes.js'] : $scriptsDaPagina; // Gravações
 $scriptsDaPagina = $ativo === 'sites' ? ['sites.js'] : $scriptsDaPagina; // Esteira de Sites
 $scriptsDaPagina = $ativo === 'google' ? ['google.js'] : $scriptsDaPagina; // Perfil Google
+$scriptsDaPagina = $ativo === 'instagram' ? ['google.js'] : $scriptsDaPagina; // Perfil Instagram (mesma tela do Perfil Google)
 $scriptsDaPagina = $ativo === 'metas' ? ['metas-comum.js', 'metas.js'] : $scriptsDaPagina; // Minhas metas (metas-comum.js: medalhas e festa, iguais na Rotina)
 $scriptsDaPagina = $ativo === 'semana' ? ['semana.js'] : $scriptsDaPagina; // Minha semana
 $ativoMenu = $ativo === 'semana' ? 'rotina' : $ativoMenu; // Minha semana fica dentro da aba Rotina

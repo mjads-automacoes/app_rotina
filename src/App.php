@@ -377,6 +377,11 @@ final class App
             return $this->tela($r, $u, 'google', ['hoje' => $this->agora()->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('Y-m-d')]);
         }
 
+        // Perfil do Instagram (21/12/2026): mesma tela (google.js), a partir de /api/instagram
+        if ($caminho === '/instagram' && $r->metodo === 'GET') {
+            return $this->tela($r, $u, 'instagram', ['hoje' => $this->agora()->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('Y-m-d')]);
+        }
+
         // Gravações com o videomaker (09/12/2026): a tela é montada pelo gravacoes.js a partir de /api/gravacoes
         if ($caminho === '/gravacoes' && $r->metodo === 'GET') {
             return $this->tela($r, $u, 'gravacoes', ['hoje' => $this->agora()->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('Y-m-d')]);
@@ -634,6 +639,7 @@ final class App
             $c === '/gravacoes' || str_starts_with($c, '/api/gravacoes') || str_starts_with($c, '/google/') || $c === '/api/google/desconectar' => 'gravacoes', // Gravações com o videomaker (e a conexão com o Google Agenda)
             $c === '/sites' || str_starts_with($c, '/api/sites') => 'sites', // Esteira de Sites
             $c === '/google' || str_starts_with($c, '/api/google') => 'google', // Perfil da Empresa no Google
+            $c === '/instagram' || str_starts_with($c, '/api/instagram') => 'instagram', // Perfil do Instagram
             $c === '/metas' || str_starts_with($c, '/api/metas') => 'metas', // Metas dos gestores
             default => null,
         };
@@ -1145,6 +1151,19 @@ final class App
 
         if ($post && preg_match('#^/api/google/(\d+)/([a-z_]+)$#', $caminho, $m)) {
             return $ok(['perfil' => $n->perfilGoogle->acaoGestor($u, (int) $m[1], $m[2], (string) ($p['texto'] ?? ''), isset($p['alvo']) ? (string) $p['alvo'] : null, $this->agora())]);
+        }
+
+        // ---- Perfil do Instagram (21/12/2026): idem ao Google
+        if ($caminho === '/api/instagram' && $get) {
+            return $ok(['cartoes' => $n->perfilInstagram->cartoes($u, !empty($r->query['todos']), $this->agora()), 'colunas' => PerfilInstagram::COLUNAS, 'fora' => $n->perfilInstagram->foraDaEsteira($u)]);
+        }
+
+        if ($post && $caminho === '/api/instagram/por_na_esteira') {
+            return $ok(['id' => $n->perfilInstagram->porNaEsteira($u, (int) ($p['cliente_id'] ?? 0), $this->agora())]);
+        }
+
+        if ($post && preg_match('#^/api/instagram/(\d+)/([a-z_]+)$#', $caminho, $m)) {
+            return $ok(['perfil' => $n->perfilInstagram->acaoGestor($u, (int) $m[1], $m[2], (string) ($p['texto'] ?? ''), isset($p['alvo']) ? (string) $p['alvo'] : null, $this->agora())]);
         }
 
         // ---- Gravações com o videomaker (09/12/2026): turnos, pedidos, confirmar/recusar e cancelar
