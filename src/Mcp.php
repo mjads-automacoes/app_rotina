@@ -18,7 +18,7 @@ final class Mcp
     private const URL_PESQUISA = 'https://rotina.whatsredirect.pro/pesquisa/'; // mesma base fixa de Gravacoes
     public const GESTOR_TRAFEGO = 'gestor_trafego'; // Análise do dia
 
-    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre, private ?Esteira $esteira = null, private ?Analise $analise = null, private ?Gravacoes $gravacoes = null, private ?Sites $sites = null, private ?PesquisasSocial $pesquisas = null, private ?Semana $semana = null, private ?PerfilGoogle $perfilGoogle = null, private ?Onboarding $onboarding = null)
+    public function __construct(private PDO $pdo, private Pedidos $pedidos, private Clientes $clientes, private Importacao $cofre, private ?Esteira $esteira = null, private ?Analise $analise = null, private ?Gravacoes $gravacoes = null, private ?Sites $sites = null, private ?PesquisasSocial $pesquisas = null, private ?Semana $semana = null, private ?PerfilGoogle $perfilGoogle = null, private ?Onboarding $onboarding = null, private ?PerfilInstagram $perfilInstagram = null)
     {
     }
 
@@ -293,10 +293,26 @@ final class Mcp
         $contaGoogle = $geral ? [['name' => 'definir_conta_google', 'title' => 'Gravar conta Google Ads do cliente', 'description' => 'Grava o ID da conta Google Ads (10 números) no cadastro do cliente. Preenche quando está vazio; se o cliente já tem OUTRA conta, só troca com substituir: true (confirme antes com o gestor).',
             'inputSchema' => ['type' => 'object', 'properties' => ['cliente_id' => ['type' => 'integer'], 'google_ads_id' => ['type' => 'string', 'description' => '123-456-7890 ou 1234567890'], 'substituir' => ['type' => 'boolean']], 'required' => ['cliente_id', 'google_ads_id']]]] : [];
 
+        // Perfil do Instagram (21/12/2026): só a chave geral do Escritório; a API do Instagram só lê, quem aplica é o gestor
+        $instagram = $agente === self::ESCRITORIO && $this->perfilInstagram !== null ? [
+            ['name' => 'listar_instagram', 'title' => 'Perfis para ajustar (Perfil Instagram)', 'description' => 'Cartões da esteira do Perfil do Instagram que o escritório trabalha (sem Otimizado e Não fazer), do prazo mais curto ao mais longo, com proposta, pendências, ações do gestor, itens_feitos / itens_faltando e o que a Rotina sabe do cliente.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['coluna' => ['type' => 'string', 'enum' => array_column(PerfilInstagram::COLUNAS, 'id')]]], 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'instagram_mover', 'title' => 'Mover perfil do Instagram', 'description' => 'Move o cartão para uma coluna do escritório (' . implode(', ', PerfilInstagram::DO_ESCRITORIO) . '). "Proposta pronta" só com a proposta gravada; "Otimizado" só depois do Apliquei do gestor e com todos os itens marcados (menos o "antes"). "Falta acesso" pausa o prazo. "Não fazer" é só do gestor. O Instagram não é editado pela API: quem aplica é o gestor.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'coluna' => ['type' => 'string', 'enum' => PerfilInstagram::DO_ESCRITORIO], 'nota' => ['type' => 'string', 'description' => 'O que foi feito (aparece na linha do tempo).']], 'required' => ['id', 'coluna']]],
+            ['name' => 'instagram_proposta', 'title' => 'Gravar a proposta do Instagram', 'description' => 'Troca a proposta inteira (o gestor vê item a item, com Copiar e caixinha de feito; o "antes" é só leitura). Ids: ' . implode(', ', PerfilInstagram::ITENS) . '. Todos modo manual. Item com o mesmo texto mantém o "feito" do gestor.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'itens' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['id' => ['type' => 'string', 'enum' => PerfilInstagram::ITENS], 'titulo' => ['type' => 'string'], 'texto' => ['type' => 'string'], 'modo' => ['type' => 'string', 'enum' => ['manual']]], 'required' => ['id', 'titulo', 'texto', 'modo']]]], 'required' => ['id', 'itens']]],
+            ['name' => 'instagram_pendencias', 'title' => 'Pendências do perfil do Instagram', 'description' => 'Troca a lista do que falta (o gestor responde no cartão). Item com o mesmo texto mantém a resposta (reabrir: true quando a resposta não resolveu); lista vazia = nada falta.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'pendencias' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['texto' => ['type' => 'string'], 'quem' => ['type' => 'string', 'enum' => ['gestor', 'guilherme']], 'reabrir' => ['type' => 'boolean']], 'required' => ['texto']]]], 'required' => ['id', 'pendencias']]],
+            ['name' => 'instagram_respostas', 'title' => 'O que o gestor fez no Instagram', 'description' => 'Botões que o gestor apertou (apliquei, conferi, não fazer com o motivo) e respostas de pendência ainda não tratadas. Trate cada uma e chame instagram_marcar_tratado.',
+                'inputSchema' => ['type' => 'object', 'properties' => (object) []], 'annotations' => ['readOnlyHint' => true]],
+            ['name' => 'instagram_marcar_tratado', 'title' => 'Marcar como tratado (Instagram)', 'description' => 'Depois de tratar uma ação ou resposta do gestor (id que veio em instagram_respostas).',
+                'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer', 'description' => 'id do cartão'], 'item' => ['type' => 'string', 'description' => 'id da ação']], 'required' => ['id', 'item']]],
+        ] : [];
+
         $vincular = $geral ? [['name' => 'vincular_cliente_pedido', 'title' => 'Ligar pedido ao cliente', 'description' => 'Liga um pedido (de WhatsApp, com nome de cliente que não bateu) ao cliente certo do cadastro, para o gestor do cliente poder aprovar. Pedido que já tem outro cliente só troca com substituir: true.',
             'inputSchema' => ['type' => 'object', 'properties' => $idPedido + ['cliente_id' => ['type' => 'integer'], 'substituir' => ['type' => 'boolean']], 'required' => ['pedido', 'cliente_id']]]] : [];
 
-        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$retorno, ...$contaGoogle, ...$vincular, ...$esteira, ...$sites, ...$google, ...$onboarding, ...$extras, ...$this->ferramentasAnalise($agente), ...$this->ferramentasGravacoes($agente)];
+        return [...$this->ferramentasPedidos($idPedido, $geral, $agentes), $whats, ...$retorno, ...$contaGoogle, ...$vincular, ...$esteira, ...$sites, ...$google, ...$instagram, ...$onboarding, ...$extras, ...$this->ferramentasAnalise($agente), ...$this->ferramentasGravacoes($agente)];
     }
 
     private function ferramentasPedidos(array $idPedido, bool $geral, array $agentes): array
@@ -547,6 +563,16 @@ final class Mcp
         return $fn($this->perfilGoogle);
     }
 
+    /** Ferramentas do Perfil Instagram: so a chave geral do Escritorio (21/12/2026). */
+    private function soInstagram(string $agente, callable $fn): array
+    {
+        if ($agente !== self::ESCRITORIO || $this->perfilInstagram === null) {
+            throw new InvalidArgumentException('Ferramenta só da chave geral do Escritório.');
+        }
+
+        return $fn($this->perfilInstagram);
+    }
+
     /** Ferramentas da Esteira de Social Media: so o agente de Social Media e o Escritorio. */
     private function soSocial(string $agente, callable $fn): array
     {
@@ -653,6 +679,12 @@ final class Mcp
                 'google_proposta' => $this->soGoogle($agente, fn (PerfilGoogle $g): array => $g->proposta((int) ($args['id'] ?? 0), is_array($args['itens'] ?? null) ? $args['itens'] : [])),
                 'google_pendencias' => $this->soGoogle($agente, fn (PerfilGoogle $g): array => $g->pendencias((int) ($args['id'] ?? 0), is_array($args['pendencias'] ?? null) ? $args['pendencias'] : [])),
                 'google_respostas' => $this->soGoogle($agente, fn (PerfilGoogle $g): array => ['respostas' => $g->respostas()]),
+                'listar_instagram' => $this->soInstagram($agente, fn (PerfilInstagram $g): array => ['perfis' => $g->paraEscritorio(isset($args['coluna']) ? (string) $args['coluna'] : null)]),
+                'instagram_mover' => $this->soInstagram($agente, fn (PerfilInstagram $g): array => $g->moverEscritorio((int) ($args['id'] ?? 0), (string) ($args['coluna'] ?? ''), (string) ($args['nota'] ?? ''))),
+                'instagram_proposta' => $this->soInstagram($agente, fn (PerfilInstagram $g): array => $g->proposta((int) ($args['id'] ?? 0), is_array($args['itens'] ?? null) ? $args['itens'] : [])),
+                'instagram_pendencias' => $this->soInstagram($agente, fn (PerfilInstagram $g): array => $g->pendencias((int) ($args['id'] ?? 0), is_array($args['pendencias'] ?? null) ? $args['pendencias'] : [])),
+                'instagram_respostas' => $this->soInstagram($agente, fn (PerfilInstagram $g): array => ['respostas' => $g->respostas()]),
+                'instagram_marcar_tratado' => $this->soInstagram($agente, fn (PerfilInstagram $g): array => $g->marcarTratado((int) ($args['id'] ?? 0), (string) ($args['item'] ?? ''))),
                 'google_marcar_tratado' => $this->soGoogle($agente, fn (PerfilGoogle $g): array => $g->marcarTratado((int) ($args['id'] ?? 0), (string) ($args['item'] ?? ''))),
                 // Análise do dia
                 'listar_clientes' => $this->soAnalise($agente, fn (Analise $a): array => ['clientes' => $a->clientes()]),

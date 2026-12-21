@@ -155,3 +155,38 @@ t('perfil instagram http: gestor com a aba Instagram usa os botões; sem a aba r
     eq(403, $req($s['beto'], 'GET', '/api/instagram')->status, 'a aba Google não dá acesso ao Instagram');
     eq(403, $req($s['ana'], 'GET', '/api/google')->status, 'a aba Instagram não dá acesso ao Google');
 });
+
+t('perfil instagram (MCP): escritório lista e grava proposta do instagram; Otimizado com item sem marcar devolve o erro; outros agentes não veem', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $c = pi_cliente($n, $ana, 'Via MCP');
+    $n->onboarding->concluir($ana, $c, new DateTimeImmutable('2026-12-11 10:00'));
+    $chamar = fn (string $ag, string $f, array $a = []): array => $n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => $f, 'arguments' => $a]], $ag)['result'];
+    $json = fn (array $r): array => json_decode($r['content'][0]['text'], true);
+    $nomes = array_column($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], 'escritorio')['result']['tools'], 'name');
+    foreach (['listar_instagram', 'instagram_mover', 'instagram_proposta', 'instagram_pendencias', 'instagram_respostas', 'instagram_marcar_tratado'] as $f) {
+        ok(in_array($f, $nomes, true), "escritório vê $f");
+    }
+    ok(!in_array('listar_instagram', array_column($n->mcp->mensagem(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], 'dev_sites')['result']['tools'], 'name'), true), 'dev_sites não vê');
+    ok($chamar('social_media', 'listar_instagram')['isError'] ?? false, 'social_media não usa');
+    $l = $json($chamar('escritorio', 'listar_instagram'))['perfis'];
+    eq(['Via MCP', 'na_fila'], [$l[0]['cliente_nome'], $l[0]['coluna']]);
+    $id = $l[0]['id'];
+    ok($chamar('escritorio', 'instagram_mover', ['id' => $id, 'coluna' => 'nao_fazer'])['isError'] ?? false, 'Não fazer é do gestor');
+    ok($chamar('escritorio', 'instagram_proposta', ['id' => $id, 'itens' => [['id' => 'bio', 'titulo' => 'Bio', 'texto' => 'x', 'modo' => 'api']]])['isError'] ?? false, 'modo api recusado');
+    eq(2, $json($chamar('escritorio', 'instagram_proposta', ['id' => $id, 'itens' => [
+        ['id' => 'antes', 'titulo' => 'Como está hoje', 'texto' => 'Bio: Oficina', 'modo' => 'manual'],
+        ['id' => 'bio', 'titulo' => 'Bio', 'texto' => 'Oficina em Birigui.', 'modo' => 'manual'],
+    ]]))['itens']);
+    $chamar('escritorio', 'instagram_pendencias', ['id' => $id, 'pendencias' => [['texto' => 'WhatsApp comercial do cliente', 'quem' => 'gestor']]]);
+    eq('proposta', $json($chamar('escritorio', 'instagram_mover', ['id' => $id, 'coluna' => 'proposta', 'nota' => 'proposta pronta']))['coluna']);
+    $n->perfilInstagram->acaoGestor($ana, $id, 'apliquei');
+    $r = $chamar('escritorio', 'instagram_mover', ['id' => $id, 'coluna' => 'otimizado', 'nota' => 'conferido pela API']);
+    ok($r['isError'] ?? false, 'Otimizado com item sem marcar recusado');
+    ok(str_contains($r['content'][0]['text'], 'Faltam itens marcados: Bio.'), 'diz o que falta');
+    eq(['bio'], $json($chamar('escritorio', 'listar_instagram', ['coluna' => 'aplicando']))['perfis'][0]['itens_faltando']);
+    $resp = $json($chamar('escritorio', 'instagram_respostas'))['respostas'];
+    eq('apliquei', $resp[0]['acao']);
+    $chamar('escritorio', 'instagram_marcar_tratado', ['id' => $id, 'item' => $resp[0]['id']]);
+    eq([], $json($chamar('escritorio', 'instagram_respostas'))['respostas']);
+    eq([], $json($chamar('escritorio', 'google_respostas'))['respostas'], 'as respostas do Google ficam separadas');
+});
