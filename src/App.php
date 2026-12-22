@@ -60,6 +60,11 @@ final class App
             return $this->pesquisaPublica($r, substr($caminho, strlen('/pesquisa/')));
         }
 
+        // Webhook do ClickUp para o Onboarding (22/12/2026): o token de 32 hex no link e a credencial; sem login e sem CSRF
+        if (str_starts_with($caminho, '/webhook/clickup/')) {
+            return $this->webhookClickup($r, substr($caminho, strlen('/webhook/clickup/')));
+        }
+
         if ($r->metodo === 'POST' && !$this->csrfOk($r)) {
             return $api ? Response::json(['ok' => false, 'message' => 'Sessão expirada. Recarregue a página.'], 403)
                 : $this->erro($r, 403, 'Sessão expirada', 'Recarregue a página e tente de novo.');
@@ -187,6 +192,29 @@ final class App
     }
 
     /** Endereco MCP (JSON-RPC por HTTP). Resposta em JSON; GET nao abre fluxo (405). */
+    private function webhookClickup(Request $r, string $token): Response
+    {
+        if (!preg_match('/^[0-9a-f]{32}$/', $token) || !$this->n->onboarding->webhookValido($token)) {
+            return Response::json(['ok' => false, 'message' => 'Link inválido.'], 404);
+        }
+
+        if ($r->metodo !== 'POST') {
+            return Response::json(['ok' => true, 'message' => 'Link do webhook da Rotina ativo. O ClickUp envia por POST.']);
+        }
+
+        $tarefa = $r->post === [] ? null : $this->n->importacao->tarefaDoWebhook($r->post);
+
+        if ($tarefa === null) {
+            return Response::json(['ok' => false, 'message' => 'Não veio o nome do cliente (tarefa do ClickUp).'], 400);
+        }
+
+        try {
+            return Response::json(['ok' => true] + $this->n->onboarding->doClickup($tarefa, $this->n->importacao));
+        } catch (InvalidArgumentException $e) {
+            return Response::json(['ok' => false, 'message' => $e->getMessage()], 400);
+        }
+    }
+
     private function mcp(Request $r): Response
     {
         if ($r->metodo !== 'POST') {
@@ -1348,6 +1376,16 @@ final class App
         }
 
         // ---- cartao de onboarding (16/12/2026): criar, abrir e salvar anotacoes/correcoes
+        // link do webhook do ClickUp (so admin): ver e trocar
+        if ($caminho === '/api/onboarding/webhook' && ($get || $post)) {
+            return $ok(['caminho' => '/webhook/clickup/' . $n->onboarding->tokenWebhook($u, $post && !empty($p['novo']))]);
+        }
+
+        // menu ⋮ do cartao (22/12/2026): editar e excluir
+        if ($post && preg_match('#^/api/onboarding/(\d+)/(editar|excluir)$#', $caminho, $m)) {
+            return $m[2] === 'editar' ? $ok(['cartao' => $n->onboarding->editarCartao($u, (int) $m[1], $p)]) : $ok(['resultado' => $n->onboarding->excluirCartao($u, (int) $m[1])]);
+        }
+
         if ($post && $caminho === '/api/onboarding/novo') {
             return $ok($n->onboarding->novoCartao($u, $p));
         }

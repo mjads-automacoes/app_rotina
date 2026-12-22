@@ -68,6 +68,70 @@
     nome.focus();
   }
 
+  // ---- link do webhook do ClickUp (22/12/2026, só admin): copiar e trocar
+  async function webhook() {
+    let caminho;
+    try { caminho = (await chamar("GET", "/api/onboarding/webhook")).caminho; } catch (e) { toast(e.message, true); return; }
+    const campo = el("input", { type: "text", readonly: true, value: location.origin + caminho, "aria-label": "Link do webhook", class: "onb-webhook-link" });
+    const copiar = botao("Copiar link", "btn-primario", async () => {
+      try { await navigator.clipboard.writeText(campo.value); toast("Link copiado."); } catch (e) { campo.select(); toast("Selecionei o link: copie com Ctrl+C.", true); }
+    });
+    const trocar = botao("Gerar link novo", "btn-contorno", async () => {
+      if (!(await confirmar("Gerar um link novo? O link antigo para de funcionar e você precisa colar o novo no ClickUp.", "Gerar link novo"))) return;
+      try { campo.value = location.origin + (await chamar("POST", "/api/onboarding/webhook", { novo: 1 })).caminho; toast("Link novo gerado."); } catch (e) { toast(e.message, true); }
+    });
+    mostrar([
+      el("div", { class: "gaveta-topo" }, [el("h2", { text: "Webhook do ClickUp" }), botao("Fechar", "btn-contorno btn-mini", fechar)]),
+      el("p", { class: "muted", text: "Cole este link no ClickUp. Cada cliente que ele mandar vira um cartão em “Agendar Onboarding”, com a descrição e os campos da tarefa nas anotações (o escritório lê como as anotações da reunião)." }),
+      campo,
+      el("div", { class: "onb-acoes" }, [copiar, trocar]),
+      el("h3", { text: "Como ligar no ClickUp" }),
+      el("ol", { class: "onb-passos" }, [
+        el("li", { text: "Abra a lista dos clientes no ClickUp e clique em Automações (⚡)." }),
+        el("li", { text: "Escolha o gatilho: “Quando uma tarefa é criada” (ou quando o status muda para o de cliente novo)." }),
+        el("li", { text: "Na ação, escolha “Chamar webhook” e cole o link acima." }),
+        el("li", { text: "Salve. Pronto: o próximo cliente já aparece aqui." }),
+      ]),
+      el("p", { class: "muted", text: "Gestor: vem do status ou do responsável da tarefa, quando o nome bate com alguém da Equipe; se não bater, o cartão fica “Sem responsável”. Plano, orçamento e contato vêm dos campos da tarefa. Cliente que já teve onboarding ou já está na rotina não é mexido. Não compartilhe o link: quem tiver ele consegue criar cartões." }),
+    ]);
+    campo.select();
+  }
+
+  // ---- menu ⋮ do cartão (22/12/2026): Editar e Excluir
+  async function editar(card) {
+    let c;
+    try { c = (await chamar("GET", "/api/onboarding/" + card.dataset.id)).cartao; } catch (e) { toast(e.message, true); return; }
+    const nome = el("input", { type: "text", maxlength: "120", required: true, value: c.nome });
+    const plano = el("select", { required: true }, [el("option", { value: "", text: "Escolha o plano" }), ...(opcoes.planos || []).map((x) => el("option", { value: x.id, text: x.nome }))]);
+    plano.value = c.entregaveis || "";
+    const gestor = (opcoes.gestores || []).length ? el("select", {}, [el("option", { value: "", text: "Escolha o gestor" }), ...opcoes.gestores.map((x) => el("option", { value: String(x.id), text: x.nome }))]) : null;
+    if (gestor) gestor.value = c.gestor_id ? String(c.gestor_id) : "";
+    const orc = el("input", { type: "text", maxlength: "60", value: c.orcamento || "", placeholder: "Ex.: R$ 1.500 por mês" });
+    const form = el("form", { class: "onb-form" }, [
+      el("label", {}, [el("span", { text: "Nome do cliente" }), nome]),
+      gestor ? el("label", {}, [el("span", { text: "Gestor" }), gestor]) : null,
+      el("label", {}, [el("span", { text: "Plano" }), plano]),
+      el("label", {}, [el("span", { text: "Orçamento de anúncios" }), orc]),
+      el("div", { class: "onb-acoes" }, [el("button", { type: "submit", class: "btn btn-primario", text: "Salvar" })]),
+    ]);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      try { await chamar("POST", "/api/onboarding/" + card.dataset.id + "/editar", { nome: nome.value, entregaveis: plano.value, orcamento: orc.value, gestor_id: gestor ? gestor.value : "" }); toast("Cartão salvo."); location.reload(); }
+      catch (e) { toast(e.message, true); }
+    });
+    mostrar([el("div", { class: "gaveta-topo" }, [el("h2", { text: "Editar cartão" }), botao("Fechar", "btn-contorno btn-mini", fechar)]), form]);
+    nome.focus();
+  }
+
+  async function excluir(card) {
+    if (!(await confirmar("Excluir o cartão de " + card.dataset.nome + "? Se o cliente ainda for só “novo”, ele é apagado da Rotina junto com as tarefas em aberto. Se ele já existia antes (por exemplo, veio da esteira do social), só sai do Onboarding e continua em Clientes.", "Excluir"))) return;
+    try {
+      const r = await chamar("POST", "/api/onboarding/" + card.dataset.id + "/excluir", {});
+      toast(r.resultado === "excluido" ? "Cartão excluído." : "Cartão tirado do Onboarding; o cliente continua em Clientes.");
+      location.reload();
+    } catch (e) { toast(e.message, true); }
+  }
+
   async function abrir(id) {
     let c;
     try { c = (await chamar("GET", "/api/onboarding/" + id)).cartao; } catch (e) { toast(e.message, true); return; }
@@ -136,10 +200,17 @@
     const b = ev.target.closest("[data-onb]");
     if (!b) return;
     if (b.dataset.onb === "novo") return novo();
+    if (b.dataset.onb === "webhook") return webhook();
     const card = b.closest(".onb-card");
+    const pontos = b.closest(".onb-pontos");
+    if (pontos) pontos.open = false;
+    if (b.dataset.onb === "editar") return editar(card);
+    if (b.dataset.onb === "excluir") return excluir(card);
     if (b.dataset.onb === "abrir") return abrir(card.dataset.id);
     if (b.dataset.onb === "feito") feito(card); else agendar(card);
   });
+  // fecha o menu ⋮ ao clicar fora dele
+  document.addEventListener("click", (ev) => { raiz.querySelectorAll(".onb-pontos[open]").forEach((d) => { if (!d.contains(ev.target)) d.open = false; }); });
   if (Number(raiz.dataset.abrir) > 0) {
     if (new URLSearchParams(location.search).get("reaproveitado")) toast("Esse cliente já existia na Rotina: usei o mesmo cadastro.");
     abrir(raiz.dataset.abrir);

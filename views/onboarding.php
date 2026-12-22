@@ -16,7 +16,10 @@ $quando = static fn (?string $d): string => $d === null ? '' : date(strlen($d) >
       <h1>Onboarding</h1>
       <p class="muted">Cliente novo entra aqui. Clique no cartão para colar as anotações da reunião: o escritório lê, mostra o que entendeu e o que falta. <strong>Feito</strong> cria as tarefas do início, coloca o cliente nas esteiras e ele aparece em Clientes.</p>
     </div>
-    <button type="button" class="btn btn-primario" data-onb="novo">+ Cliente novo</button>
+    <div class="onb-topo-acoes">
+      <button type="button" class="btn btn-primario" data-onb="novo">+ Cliente novo</button>
+      <?php if ($usuario['papel'] === 'admin'): ?><button type="button" class="btn btn-contorno" data-onb="webhook" title="Link para o ClickUp mandar clientes novos direto para cá">🔗 Webhook do ClickUp</button><?php endif; ?>
+    </div>
   </header>
 
   <div class="kanban esteira-quadro onb-quadro">
@@ -30,6 +33,13 @@ $quando = static fn (?string $d): string => $d === null ? '' : date(strlen($d) >
                 <a class="cliente-nome" href="/clientes/<?= (int) $c['id'] ?>"><?= e($c['nome']) ?></a>
               <?php else: ?>
                 <button type="button" class="cliente-nome onb-abrir" data-onb="abrir"><?= e($c['nome']) ?></button>
+                <details class="onb-pontos">
+                  <summary class="btn btn-icone btn-mini" title="Mais opções" aria-label="Mais opções de <?= e($c['nome']) ?>">⋮</summary>
+                  <div class="onb-pontos-menu" role="menu">
+                    <button type="button" role="menuitem" data-onb="editar">✏️ Editar</button>
+                    <button type="button" role="menuitem" class="is-perigo" data-onb="excluir">🗑️ Excluir</button>
+                  </div>
+                </details>
               <?php endif; ?>
               <span class="muted esteira-resp"><?= e($c['gestor']) ?></span>
               <?php if (!empty($c['lendo'])): ?><span class="esteira-linha"><span class="esteira-selo">⏳ escritório lendo</span></span><?php endif; ?>

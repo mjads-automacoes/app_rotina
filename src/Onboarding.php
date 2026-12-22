@@ -168,6 +168,109 @@ final class Onboarding
         return ['id' => $id, 'reaproveitado' => false];
     }
 
+    // ---------- webhook do ClickUp (pedido do dono 22/12/2026): cliente novo do ClickUp vira cartao em "Agendar Onboarding" ----------
+
+    private const CHAVE_WEBHOOK = 'onboarding_webhook_token';
+
+    /** Token do link (32 hex). Cria na primeira vez; $novo = true troca (o link antigo para de funcionar). So admin. */
+    public function tokenWebhook(array $actor, bool $novo = false): string
+    {
+        if ($actor['papel'] !== 'admin') {
+            throw new AcessoNegado('Só o administrador vê o link do webhook.');
+        }
+
+        $atual = $this->pdo->query("SELECT valor FROM configuracoes WHERE chave = '" . self::CHAVE_WEBHOOK . "'")->fetchColumn();
+
+        if (!$novo && is_string($atual) && preg_match('/^[0-9a-f]{32}$/', $atual)) {
+            return $atual;
+        }
+
+        $token = bin2hex(random_bytes(16));
+        $this->pdo->prepare('INSERT INTO configuracoes (chave, valor) VALUES (?, ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor')->execute([self::CHAVE_WEBHOOK, $token]);
+
+        return $token;
+    }
+
+    public function webhookValido(string $token): bool
+    {
+        $atual = $this->pdo->query("SELECT valor FROM configuracoes WHERE chave = '" . self::CHAVE_WEBHOOK . "'")->fetchColumn();
+
+        return is_string($atual) && strlen($atual) === 32 && hash_equals($atual, $token);
+    }
+
+    /**
+     * Cliente que chegou do ClickUp pelo webhook: cria o cartao em "Agendar Onboarding" (ou reaproveita o cliente que
+     * ainda nao teve onboarding). Gestor pelo status ou pelo responsavel da tarefa; plano, orcamento e o resto da ficha
+     * pelos campos (mesma leitura da importacao). Descricao e campos viram as anotacoes do cartao, para o escritorio ler.
+     * Quem ja teve onboarding ou ja esta na rotina nao e mexido.
+     */
+    public function doClickup(array $t, Importacao $imp): array
+    {
+        $d = $imp->dadosDaTarefa($t);
+        $campos = (array) (json_decode((string) $d['clickup_dados'], true)['campos'] ?? []);
+        $taskId = (string) ($t['id'] ?? '');
+        $gestor = $imp->gestorDoStatus((string) ($t['status']['status'] ?? ''));
+
+        foreach ($gestor === null ? $t['assignees'] ?? [] : [] as $a) {
+            $gestor ??= $imp->gestorDoStatus((string) ($a['username'] ?? ''));
+        }
+
+        $linhas = array_map(static fn (array $c): string => $c['nome'] . ': ' . $c['valor'], $campos);
+        $notas = mb_substr(trim($d['observacoes'] . ($linhas !== [] ? "\n\n" . implode("\n", $linhas) : '')), 0, 30000);
+        $naRotina = Clientes::situacoesNaRotina($this->pdo);
+        $existente = null;
+
+        if ($taskId !== '') {
+            $existente = $this->clientes->buscarPorClickup(null, $taskId);
+        }
+
+        if ($existente === null) {
+            $chave = self::chaveNome($d['nome']);
+
+            foreach ($this->pdo->query("SELECT * FROM clientes WHERE status <> 'desligado' ORDER BY id")->fetchAll() as $c) {
+                if (self::chaveNome((string) $c['nome']) === $chave) {
+                    $existente = $c;
+                    break;
+                }
+            }
+        }
+
+        if ($existente !== null && ($existente['status'] ?? '') !== 'desligado') {
+            $id = (int) $existente['id'];
+            $jaNaRotina = in_array((string) $existente['status'], $naRotina, true) && trim((string) $existente['dias']) !== '';
+
+            if ($this->estado($id) !== null || $jaNaRotina) {
+                return ['id' => $id, 'situacao' => 'ja_existe'];
+            }
+
+            $ob = json_decode((string) $existente['onboarding'], true);
+            $ob = is_array($ob) ? $ob : [];
+            $ob['cartao'] ??= self::carimbo();
+            $ob['origem'] = 'clickup';
+
+            if ($notas !== '' && trim((string) ($ob['notas'] ?? '')) === '') {
+                $ob['notas'] = $notas;
+                $ob['notas_em'] = self::carimbo();
+            }
+
+            $this->pdo->prepare('UPDATE clientes SET em_onboarding = 1, gestor_id = COALESCE(gestor_id, ?), clickup_id = COALESCE(clickup_id, ?),
+                clickup_dados = COALESCE(clickup_dados, ?), onboarding = ?, atualizado_em = ? WHERE id = ?')
+                ->execute([$gestor, $taskId !== '' ? $taskId : null, $d['clickup_dados'], json_encode($ob, JSON_UNESCAPED_UNICODE), date(DATE_ATOM), $id]);
+            $imp->preencherFicha($id, $imp->extrairFicha($campos));
+
+            return ['id' => $id, 'situacao' => 'atualizado'];
+        }
+
+        $dados = ['nome' => $d['nome'], 'link' => $d['link'], 'observacoes' => $d['observacoes'], 'status' => 'novo',
+            'clickup_id' => $taskId !== '' ? $taskId : null, 'clickup_dados' => $d['clickup_dados']];
+        $id = $gestor !== null ? $this->clientes->criar(Nucleo::sistema(), $dados + ['gestor_id' => $gestor]) : $this->clientes->criarSemGestor($dados);
+        $ob = ['cartao' => self::carimbo(), 'origem' => 'clickup'] + ($notas !== '' ? ['notas' => $notas, 'notas_em' => self::carimbo()] : []);
+        $this->pdo->prepare('UPDATE clientes SET em_onboarding = 1, onboarding = ? WHERE id = ?')->execute([json_encode($ob, JSON_UNESCAPED_UNICODE), $id]);
+        $imp->preencherFicha($id, $imp->extrairFicha($campos));
+
+        return ['id' => $id, 'situacao' => 'criado'];
+    }
+
     /** Versao das anotacoes (com microssegundos: duas edicoes no mesmo segundo nao se confundem). */
     private static function carimbo(): string
     {
@@ -194,13 +297,60 @@ final class Onboarding
         $planos = array_column($this->clientes->entregaveis(), 'nome', 'id');
 
         return ['id' => $id, 'nome' => (string) $c['nome'], 'gestor' => (string) ($gestor->fetchColumn() ?: 'Sem responsável'), 'gestor_id' => (int) $c['gestor_id'],
-            'entregavel' => (string) ($planos[$c['entregaveis']] ?? ''), 'orcamento' => (string) $c['orcamento'], 'data' => $this->agenda($id),
+            'entregavel' => (string) ($planos[$c['entregaveis']] ?? ''), 'entregaveis' => (string) $c['entregaveis'], 'orcamento' => (string) $c['orcamento'], 'data' => $this->agenda($id),
             'em_onboarding' => (int) $c['em_onboarding'] === 1, 'feito' => $this->estado($id) !== null,
             'whatsapp_comercial' => (string) ($c['whatsapp_comercial'] ?? ''), 'dominio' => (string) ($c['dominio'] ?? ''),
             'meta_conta_id' => (string) ($c['meta_conta_id'] ?? ''), 'google_ads_id' => (string) ($c['google_ads_id'] ?? ''),
             'drive' => (string) ($ob['drive'] ?? ''), 'instagram' => (string) ($ob['instagram'] ?? ''), 'notas' => (string) ($ob['notas'] ?? ''),
             'leitura' => is_array($ob['leitura'] ?? null) ? $ob['leitura'] : null, 'corrigidos' => array_values((array) ($ob['corrigidos'] ?? [])),
             'lendo' => self::lendo($ob)];
+    }
+
+    /** Menu ⋮ do cartao (22/12/2026), "Editar": nome, plano, orcamento e (admin) gestor. Cartao ja feito nao muda aqui. */
+    public function editarCartao(array $actor, int $id, array $dados): array
+    {
+        $this->clientes->buscar($actor, $id);
+
+        if ($this->estado($id) !== null) {
+            throw new InvalidArgumentException('Onboarding já feito: edite pela ficha do cliente.');
+        }
+
+        $mudar = ['nome' => trim((string) ($dados['nome'] ?? '')), 'entregaveis' => trim((string) ($dados['entregaveis'] ?? '')), 'orcamento' => trim((string) ($dados['orcamento'] ?? ''))];
+        $gestorId = $actor['papel'] === 'admin' ? (int) ($dados['gestor_id'] ?? 0) : (int) $actor['id'];
+        $this->exigirObrigatorios($mudar['nome'], $gestorId, $mudar['entregaveis'], $mudar['orcamento']);
+
+        if ($actor['papel'] === 'admin') {
+            $mudar['gestor_id'] = $gestorId;
+        }
+
+        $this->clientes->atualizar($actor, $id, $mudar);
+
+        return $this->cartao($actor, $id);
+    }
+
+    /**
+     * Menu ⋮ do cartao, "Excluir": cliente que ainda e so "novo" (nasceu para o onboarding) e apagado, com as tarefas em
+     * aberto; cliente que ja existia (ex.: veio da esteira do social) so sai do Onboarding e continua em Clientes.
+     */
+    public function excluirCartao(array $actor, int $id): string
+    {
+        $c = $this->clientes->buscar($actor, $id);
+
+        if ($this->estado($id) !== null) {
+            throw new InvalidArgumentException('Onboarding já feito: o cartão não pode ser excluído daqui.');
+        }
+
+        $this->pdo->prepare('DELETE FROM meta WHERE chave = ?')->execute(['onb_agenda:' . $id]);
+
+        if ((string) $c['status'] === 'novo') {
+            $this->clientes->excluir($actor, $id);
+
+            return 'excluido';
+        }
+
+        $this->pdo->prepare("UPDATE clientes SET em_onboarding = 0, onboarding = '{}', atualizado_em = ? WHERE id = ?")->execute([date(DATE_ATOM), $id]);
+
+        return 'fora_do_onboarding';
     }
 
     /** Salva o que a equipe escreveu no cartao (anotacoes, links, contas, correcoes da leitura, respostas do que falta). */

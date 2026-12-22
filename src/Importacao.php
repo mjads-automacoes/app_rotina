@@ -1065,6 +1065,52 @@ final class Importacao
         return count($mudar);
     }
 
+    /**
+     * Tarefa do ClickUp que chegou pelo webhook do Onboarding (16/12/2026). Aceita o corpo da automacao "Chamar webhook"
+     * ({payload: {...}}) ou a tarefa direto. Com o token salvo, busca a tarefa completa na API (campos e descricao);
+     * sem token, usa o que veio. Sem nome: null.
+     */
+    public function tarefaDoWebhook(array $corpo): ?array
+    {
+        $t = is_array($corpo['payload'] ?? null) ? $corpo['payload'] : (is_array($corpo['task'] ?? null) ? $corpo['task'] : $corpo);
+        $id = (string) ($t['id'] ?? $corpo['task_id'] ?? '');
+        $id = preg_match('/^[A-Za-z0-9_-]{1,40}$/', $id) ? $id : '';
+
+        if ($id !== '' && $this->temToken()) {
+            try {
+                $api = $this->get('/task/' . rawurlencode($id) . '?include_markdown_description=true');
+                $t = !empty($api['id']) ? $api : $t;
+            } catch (Throwable) {
+                // ClickUp fora do ar ou token vencido: segue com o que veio no webhook
+            }
+        }
+
+        if (!isset($t['custom_fields']) && is_array($t['fields'] ?? null)) {
+            $t['custom_fields'] = $t['fields'];
+        }
+
+        if (!isset($t['description']) && isset($t['text_content']) && is_string($t['text_content'])) {
+            $t['description'] = $t['text_content'];
+        }
+
+        if (isset($t['status']) && !is_array($t['status'])) {
+            $t['status'] = ['status' => (string) $t['status']];
+        }
+
+        $t['id'] = $id;
+        $t['custom_fields'] = array_values(array_filter((array) ($t['custom_fields'] ?? []), static fn ($cf): bool => is_array($cf) && isset($cf['name'])));
+        $t['tags'] = array_values(array_filter((array) ($t['tags'] ?? []), 'is_array'));
+        $t['assignees'] = array_values(array_filter((array) ($t['assignees'] ?? []), 'is_array'));
+
+        return is_scalar($t['name'] ?? null) && trim((string) $t['name']) !== '' ? $t : null;
+    }
+
+    /** Dados do cliente tirados da tarefa (mesmo mapeamento da importacao). */
+    public function dadosDaTarefa(array $t): array
+    {
+        return $this->mapear($t);
+    }
+
     private function mapear(array $t): array
     {
         $status = (string) ($t['status']['status'] ?? '');

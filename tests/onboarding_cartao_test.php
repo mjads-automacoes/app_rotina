@@ -335,3 +335,70 @@ t('listar_clientes traz slug e ficha_pendente (cartão feito sem ficha montada)'
     $por = array_column($n->analise->clientes(), null, 'id');
     eq([false, 'cliente-sync'], [$por[$id]['ficha_pendente'], $por[$id]['slug']]);
 });
+
+t('webhook do ClickUp (22/12/2026): só admin vê/troca o link; POST cria cartão em Agendar com gestor do responsável e notas; repetido não duplica; token errado 404', function (): void {
+    $pdo = banco_teste();
+    $app = new App($pdo, static fn (): DateTimeImmutable => new DateTimeImmutable('2026-12-22 10:00', new DateTimeZone('America/Sao_Paulo')));
+    $n = Nucleo::montar($pdo);
+    $n->auth->criar('Admin', 'admin@exemplo.com', 'senhaforte1', 'admin');
+    $anaId = $n->auth->criar('Ana Souza', 'ana@exemplo.com', 'senhaforte1', 'gestor');
+    $s = [];
+    foreach (['admin' => 'admin@exemplo.com', 'ana' => 'ana@exemplo.com'] as $quem => $email) {
+        $x = new Sessao();
+        $app->handle(new Request('GET', '/login', [], [], [], '10.0.0.1', $x));
+        $app->handle(new Request('POST', '/login', [], ['csrf' => (string) $x->d['csrf'], 'email' => $email, 'senha' => 'senhaforte1'], [], '10.0.0.1', $x));
+        $s[$quem] = $x;
+    }
+    $req = static fn (Sessao $x, string $metodo, string $caminho, array $dados = []): Response =>
+        $app->handle(new Request($metodo, $caminho, $metodo === 'GET' ? $dados : [], $metodo === 'POST' ? $dados : [], ['X-CSRF-Token' => (string) $x->d['csrf']], '10.0.0.1', $x));
+    eq(403, $req($s['ana'], 'GET', '/api/onboarding/webhook')->status, 'gestor não vê o link');
+    ok(!str_contains($req($s['ana'], 'GET', '/onboarding')->body, 'data-onb="webhook"'), 'gestor não vê o botão');
+    ok(str_contains($req($s['admin'], 'GET', '/onboarding')->body, 'data-onb="webhook"'), 'admin vê o botão');
+    $caminho = json_decode($req($s['admin'], 'GET', '/api/onboarding/webhook')->body, true)['caminho'];
+    ok(preg_match('#^/webhook/clickup/[0-9a-f]{32}$#', $caminho) === 1, $caminho);
+    eq($caminho, json_decode($req($s['admin'], 'GET', '/api/onboarding/webhook')->body, true)['caminho'], 'o mesmo link');
+
+    $fora = static fn (string $c, array $corpo): Response => $app->handle(new Request('POST', $c, [], $corpo, ['Content-Type' => 'application/json'], '10.0.0.9', new Sessao()));
+    $corpo = ['auto_id' => 'a1', 'payload' => ['id' => '86abc', 'name' => 'Oficina Teste Webhook', 'status' => ['status' => 'novo cliente'], 'text_content' => 'Cliente quer leads de troca de óleo.',
+        'assignees' => [['username' => 'Ana Souza']], 'custom_fields' => [['name' => 'Cidade', 'type' => 'short_text', 'value' => 'Fortaleza']]]];
+    $r = $fora($caminho, $corpo);
+    eq(200, $r->status, $r->body);
+    $j = json_decode($r->body, true);
+    eq('criado', $j['situacao']);
+    $c = $n->clientes->buscar(Nucleo::sistema(), (int) $j['id']);
+    eq([$anaId, 'novo', 1, '86abc'], [(int) $c['gestor_id'], $c['status'], (int) $c['em_onboarding'], $c['clickup_id']]);
+    ok(str_contains((string) $c['onboarding']['notas'], 'troca de óleo') && str_contains((string) $c['onboarding']['notas'], 'Cidade: Fortaleza'), 'descrição e campos nas anotações');
+    $q = $n->onboarding->quadro($n->auth->buscar($anaId), new DateTimeImmutable('2026-12-22'));
+    eq(['Oficina Teste Webhook'], array_column($q['agendar'], 'nome'), 'em Agendar Onboarding da Ana');
+    eq('atualizado', json_decode($fora($caminho, $corpo)->body, true)['situacao'], 'mesma tarefa de novo');
+    eq(1, (int) $pdo->query("SELECT COUNT(*) FROM clientes WHERE clickup_id = '86abc'")->fetchColumn(), 'sem duplicar');
+    eq(400, $fora($caminho, ['payload' => ['id' => '1']])->status, 'sem nome');
+    eq(404, $fora('/webhook/clickup/' . str_repeat('0', 32), $corpo)->status, 'token errado');
+    $novo = json_decode($req($s['admin'], 'POST', '/api/onboarding/webhook', ['novo' => 1])->body, true)['caminho'];
+    ok($novo !== $caminho, 'link novo');
+    eq(404, $fora($caminho, $corpo)->status, 'o antigo para de funcionar');
+    $semGestor = json_decode($fora($novo, ['payload' => ['id' => '86xyz', 'name' => 'Loja Sem Dono']])->body, true);
+    eq(0, (int) $n->clientes->buscar(Nucleo::sistema(), (int) $semGestor['id'])['gestor_id'], 'sem responsável quando não bate');
+});
+
+t('menu ⋮ do cartão (22/12/2026): editar muda nome/plano/orçamento; excluir apaga o "novo" e só tira do Onboarding quem já existia; feito não muda', function (): void {
+    [$n, $admin, $ana, $beto] = nucleo_teste();
+    $plano = ocart_plano($n);
+    $id = $n->onboarding->novoCartao($ana, ['nome' => 'Padaria Editar', 'entregaveis' => $plano, 'orcamento' => '900'])['id'];
+    $c = $n->onboarding->editarCartao($ana, $id, ['nome' => 'Padaria Editada', 'entregaveis' => $plano, 'orcamento' => 'R$ 1.200']);
+    eq(['Padaria Editada', 'R$ 1.200', $plano], [$c['nome'], $c['orcamento'], $c['entregaveis']]);
+    lanca(fn () => $n->onboarding->editarCartao($ana, $id, ['nome' => '', 'entregaveis' => $plano, 'orcamento' => '900']), 'nome');
+    lanca(fn () => $n->onboarding->excluirCartao($beto, $id), '');
+    eq('excluido', $n->onboarding->excluirCartao($ana, $id));
+    eq(0, (int) $n->pdo->query('SELECT COUNT(*) FROM clientes WHERE id = ' . (int) $id)->fetchColumn(), 'apagado');
+    $social = $n->clientes->criarSemGestor(['nome' => 'Loja do Social', 'status' => 'ativo']);
+    $id2 = $n->onboarding->novoCartao($ana, ['nome' => 'loja do social', 'entregaveis' => $plano, 'orcamento' => '700'])['id'];
+    eq($social, $id2);
+    $n->onboarding->agendar($ana, $id2, '2026-12-23T10:00');
+    eq('fora_do_onboarding', $n->onboarding->excluirCartao($ana, $id2));
+    eq([0, null], [(int) $n->clientes->buscar($admin, $id2)['em_onboarding'], $n->onboarding->agenda($id2)], 'continua em Clientes, sem data');
+    $id3 = $n->onboarding->novoCartao($ana, ['nome' => 'Feito Ja', 'entregaveis' => $plano, 'orcamento' => '700'])['id'];
+    $n->onboarding->concluir($ana, $id3, new DateTimeImmutable('2026-12-22 10:00'));
+    lanca(fn () => $n->onboarding->excluirCartao($ana, $id3), 'já feito');
+    lanca(fn () => $n->onboarding->editarCartao($ana, $id3, ['nome' => 'X', 'entregaveis' => $plano, 'orcamento' => '700']), 'já feito');
+});
