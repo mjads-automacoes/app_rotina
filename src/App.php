@@ -1382,6 +1382,12 @@ final class App
         }
 
         // menu ⋮ do cartao (22/12/2026): editar e excluir
+        if ($post && preg_match('#^/api/onboarding/(\d+)/voltar$#', $caminho, $m)) {
+            $n->onboarding->voltarParaAgendar($u, (int) $m[1]);
+
+            return $ok();
+        }
+
         if ($post && preg_match('#^/api/onboarding/(\d+)/(editar|excluir)$#', $caminho, $m)) {
             return $m[2] === 'editar' ? $ok(['cartao' => $n->onboarding->editarCartao($u, (int) $m[1], $p)]) : $ok(['resultado' => $n->onboarding->excluirCartao($u, (int) $m[1])]);
         }

@@ -635,6 +635,41 @@ final class Onboarding
         return is_array($v) ? $v : null;
     }
 
+    /**
+     * Menu ⋮ do cartao feito (22/12/2026, so admin), "Voltar para Agendar": desfaz o "Feito". Apaga as tarefas do inicio
+     * ainda em aberto (as concluidas ficam no historico), tira o cliente das esteiras em que ele entrou por causa do feito
+     * (so as entradas criadas depois do feito: quem ja estava numa esteira continua) e o cartao volta para "Agendar Onboarding".
+     */
+    public function voltarParaAgendar(array $actor, int $clienteId): void
+    {
+        if ($actor['papel'] !== 'admin') {
+            throw new AcessoNegado('Só o administrador volta um onboarding feito.');
+        }
+
+        $this->clientes->buscar($actor, $clienteId);
+        $feito = $this->estado($clienteId);
+
+        if ($feito === null) {
+            throw new InvalidArgumentException('O onboarding deste cliente ainda não foi feito.');
+        }
+
+        $this->pdo->beginTransaction();
+
+        try {
+            $this->pdo->prepare("DELETE FROM tarefas WHERE cliente_id = ? AND (origem_chave LIKE ? OR origem_chave IN (?, ?))
+                AND status_id IN (SELECT id FROM status WHERE tipo != 'fechado')")
+                ->execute([$clienteId, 'onb:' . $clienteId . ':%', 'perfil-google:' . $clienteId, 'perfil-instagram:' . $clienteId]);
+            $this->pdo->prepare("DELETE FROM esteira WHERE cliente_id = ? AND tipo IN ('social', 'video', 'site', 'google', 'instagram') AND criado_em >= ?")
+                ->execute([$clienteId, (string) $feito['feito_em']]);
+            $this->pdo->prepare('DELETE FROM meta WHERE chave IN (?, ?)')->execute(['onboarding:' . $clienteId, 'onb_agenda:' . $clienteId]);
+            $this->pdo->prepare('UPDATE clientes SET em_onboarding = 1, atualizado_em = ? WHERE id = ?')->execute([date(DATE_ATOM), $clienteId]);
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+    }
+
     /** Botao "Onboarding feito": cria as tarefas (uma vez so). Devolve os titulos criados. */
     public function concluir(array $actor, int $clienteId, DateTimeImmutable $agora): array
     {

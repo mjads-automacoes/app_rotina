@@ -132,6 +132,12 @@
     } catch (e) { toast(e.message, true); }
   }
 
+  async function voltar(card) {
+    if (!(await confirmar("Voltar " + card.dataset.nome + " para \u201cAgendar Onboarding\u201d? As tarefas do início ainda em aberto são apagadas (as concluídas ficam) e o cliente sai das esteiras em que entrou pelo Feito. Quando marcar Feito de novo, tudo é criado outra vez.", "Voltar para Agendar"))) return;
+    try { await chamar("POST", "/api/onboarding/" + card.dataset.id + "/voltar", {}); toast("Cliente de volta em Agendar Onboarding."); location.reload(); }
+    catch (e) { toast(e.message, true); }
+  }
+
   async function abrir(id) {
     let c;
     try { c = (await chamar("GET", "/api/onboarding/" + id)).cartao; } catch (e) { toast(e.message, true); return; }
@@ -206,6 +212,7 @@
     if (pontos) pontos.open = false;
     if (b.dataset.onb === "editar") return editar(card);
     if (b.dataset.onb === "excluir") return excluir(card);
+    if (b.dataset.onb === "voltar") return voltar(card);
     if (b.dataset.onb === "abrir") return abrir(card.dataset.id);
     if (b.dataset.onb === "feito") feito(card); else agendar(card);
   });

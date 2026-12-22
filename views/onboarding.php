@@ -30,7 +30,15 @@ $quando = static fn (?string $d): string => $d === null ? '' : date(strlen($d) >
           <?php foreach ($itens as $c): ?>
             <article class="cartao esteira-card onb-card" draggable="<?= $col === 'feito' ? 'false' : 'true' ?>" data-id="<?= (int) $c['id'] ?>" data-coluna="<?= e($col) ?>" data-nome="<?= e($c['nome']) ?>" data-data="<?= e((string) $c['data']) ?>">
               <?php if ($col === 'feito'): ?>
-                <a class="cliente-nome" href="/clientes/<?= (int) $c['id'] ?>"><?= e($c['nome']) ?></a>
+                <a class="cliente-nome onb-abrir" href="/clientes/<?= (int) $c['id'] ?>"><?= e($c['nome']) ?></a>
+                <?php if ($usuario['papel'] === 'admin'): ?>
+                <details class="onb-pontos">
+                  <summary class="btn btn-icone btn-mini" title="Mais opções" aria-label="Mais opções de <?= e($c['nome']) ?>">⋮</summary>
+                  <div class="onb-pontos-menu" role="menu">
+                    <button type="button" role="menuitem" data-onb="voltar">↩️ Voltar para Agendar</button>
+                  </div>
+                </details>
+                <?php endif; ?>
               <?php else: ?>
                 <button type="button" class="cliente-nome onb-abrir" data-onb="abrir"><?= e($c['nome']) ?></button>
                 <details class="onb-pontos">

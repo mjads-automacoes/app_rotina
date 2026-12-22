@@ -402,3 +402,25 @@ t('menu ⋮ do cartão (22/12/2026): editar muda nome/plano/orçamento; excluir 
     lanca(fn () => $n->onboarding->excluirCartao($ana, $id3), 'já feito');
     lanca(fn () => $n->onboarding->editarCartao($ana, $id3, ['nome' => 'X', 'entregaveis' => $plano, 'orcamento' => '700']), 'já feito');
 });
+
+t('voltar para Agendar (22/12/2026): só admin; apaga tarefas abertas do início e as esteiras criadas pelo feito; Feito de novo recria', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $plano = ocart_plano($n);
+    $antes = $n->clientes->criarSemGestor(['nome' => 'Loja Antiga', 'status' => 'novo']);
+    $n->pdo->prepare("INSERT INTO esteira (tipo, cliente_id, coluna, criado_em, atualizado_em) VALUES ('social', ?, 'a_produzir', '2026-01-01T00:00:00-03:00', '2026-01-01T00:00:00-03:00')")->execute([$antes]);
+    $id = $n->onboarding->novoCartao($admin, ['nome' => 'loja antiga', 'gestor_id' => $ana['id'], 'entregaveis' => $plano, 'orcamento' => '800'])['id'];
+    eq($antes, $id);
+    $criadas = $n->onboarding->concluir($admin, $id, new DateTimeImmutable('2026-12-22 10:00'));
+    ok(count($criadas) >= 3, 'tarefas criadas');
+    $esteiras = (int) $n->pdo->query('SELECT COUNT(*) FROM esteira WHERE cliente_id = ' . $id)->fetchColumn();
+    lanca(fn () => $n->onboarding->voltarParaAgendar($ana, $id), 'administrador');
+    $n->onboarding->voltarParaAgendar($admin, $id);
+    eq(null, $n->onboarding->estado($id));
+    eq(0, (int) $n->pdo->query("SELECT COUNT(*) FROM tarefas WHERE cliente_id = $id AND origem_chave LIKE 'onb:%'")->fetchColumn(), 'tarefas abertas apagadas');
+    eq(1, (int) $n->pdo->query('SELECT COUNT(*) FROM esteira WHERE cliente_id = ' . $id)->fetchColumn(), 'só a esteira antiga ficou');
+    ok($esteiras >= 1, 'tinha esteiras');
+    $q = $n->onboarding->quadro($admin, new DateTimeImmutable('2026-12-22'));
+    eq([$id], array_column($q['agendar'], 'id'), 'de volta em Agendar');
+    ok(count($n->onboarding->concluir($admin, $id, new DateTimeImmutable('2026-12-23 10:00'))) >= 3, 'Feito de novo recria as tarefas');
+    lanca(fn () => $n->onboarding->voltarParaAgendar($admin, $n->onboarding->novoCartao($admin, ['nome' => 'Nunca Feito', 'gestor_id' => $ana['id'], 'entregaveis' => $plano, 'orcamento' => '800'])['id']), 'ainda não foi feito');
+});
