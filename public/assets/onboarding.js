@@ -142,6 +142,24 @@
     catch (e) { toast(e.message, true); }
   }
 
+  // responsável do cartão (22/12/2026, só admin): troca direto no cartão
+  function responsavel(c) {
+    if (!(opcoes.gestores || []).length) return null;
+    const sel = el("select", { "aria-label": "Responsável" }, [el("option", { value: "", text: "Sem responsável" }), ...opcoes.gestores.map((x) => el("option", { value: String(x.id), text: x.nome }))]);
+    sel.value = c.gestor_id ? String(c.gestor_id) : "";
+    sel.addEventListener("change", async () => {
+      if (!sel.value) { toast("Escolha o responsável.", true); sel.value = c.gestor_id ? String(c.gestor_id) : ""; return; }
+      try {
+        const r = await chamar("POST", "/api/onboarding/" + c.id + "/responsavel", { gestor_id: sel.value });
+        c.gestor_id = r.cartao.gestor_id;
+        toast("Responsável: " + r.cartao.gestor + (c.feito ? ". As tarefas do início em aberto passaram para ele." : "."));
+        const card = raiz.querySelector('.onb-card[data-id="' + c.id + '"] .esteira-resp');
+        if (card) card.textContent = r.cartao.gestor;
+      } catch (e) { toast(e.message, true); sel.value = c.gestor_id ? String(c.gestor_id) : ""; }
+    });
+    return el("label", { class: "onb-responsavel" }, [el("span", { text: "Responsável" }), sel]);
+  }
+
   async function abrir(id) {
     let c;
     try { c = (await chamar("GET", "/api/onboarding/" + id)).cartao; } catch (e) { toast(e.message, true); return; }
@@ -204,7 +222,8 @@
 
     mostrar([
       el("div", { class: "gaveta-topo" }, [el("h2", { text: c.nome }), botao("Fechar", "btn-contorno btn-mini", fechar)]),
-      el("p", { class: "muted", text: [c.gestor, c.entregavel, c.orcamento ? "Orçamento: " + c.orcamento : ""].filter(Boolean).join(" · ") }),
+      responsavel(c),
+      el("p", { class: "muted", text: [(opcoes.gestores || []).length ? "" : c.gestor, c.entregavel, c.orcamento ? "Orçamento: " + c.orcamento : ""].filter(Boolean).join(" · ") }),
       b1, b2, b3, acoes,
     ]);
   }

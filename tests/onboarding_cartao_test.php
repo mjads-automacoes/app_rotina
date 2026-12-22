@@ -449,3 +449,14 @@ t('ficha no Feito (22/12/2026): leitura do escritório + "Rótulo: valor" das an
     $n->onboarding->gravarLeitura($id2, ['campos' => ['cidade' => 'Recife', 'estado' => 'PE'], 'falta' => [], 'boas_vindas' => '', 'notas_em' => $n->clientes->buscar($ana, $id2)['onboarding']['notas_em']], new DateTimeImmutable('2026-12-22 12:00'));
     eq(['Recife', 'PE'], [$n->clientes->buscar($ana, $id2)['cidade'], $n->clientes->buscar($ana, $id2)['estado']], 'leitura depois do feito');
 });
+
+t('responsável no cartão (22/12/2026): só admin troca; com o feito, as tarefas do início em aberto vão para o novo gestor', function (): void {
+    [$n, $admin, $ana, $beto] = nucleo_teste();
+    $id = $n->onboarding->novoCartao($ana, ['nome' => 'Troca Gestor', 'entregaveis' => ocart_plano($n), 'orcamento' => '900'])['id'];
+    lanca(fn () => $n->onboarding->trocarResponsavel($ana, $id, (int) $beto['id']), 'administrador');
+    eq((int) $beto['id'], $n->onboarding->trocarResponsavel($admin, $id, (int) $beto['id'])['gestor_id']);
+    $n->onboarding->concluir($admin, $id, new DateTimeImmutable('2026-12-22 10:00'));
+    $n->onboarding->trocarResponsavel($admin, $id, (int) $ana['id']);
+    eq([(int) $ana['id']], array_values(array_unique(array_map('intval', $n->pdo->query("SELECT responsavel_id FROM tarefas WHERE cliente_id = $id AND origem_chave LIKE 'onb:%'")->fetchAll(PDO::FETCH_COLUMN)))), 'tarefas com a Ana');
+    lanca(fn () => $n->onboarding->trocarResponsavel($admin, $id, 0), 'responsável');
+});

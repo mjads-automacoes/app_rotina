@@ -311,6 +311,28 @@ final class Onboarding
             'lendo' => self::lendo($ob)];
     }
 
+    /**
+     * Responsavel do cartao (pedido do dono 22/12/2026, so admin): troca o gestor do cliente direto no cartao. Com o
+     * onboarding ja feito, as tarefas do inicio ainda em aberto passam para o novo gestor.
+     */
+    public function trocarResponsavel(array $actor, int $id, int $gestorId): array
+    {
+        if ($actor['papel'] !== 'admin') {
+            throw new AcessoNegado('Só o administrador troca o responsável.');
+        }
+
+        if ($gestorId <= 0) {
+            throw new InvalidArgumentException('Escolha o responsável.');
+        }
+
+        $this->clientes->atualizar($actor, $id, ['gestor_id' => $gestorId]);
+        $this->pdo->prepare("UPDATE tarefas SET responsavel_id = ? WHERE cliente_id = ? AND (origem_chave LIKE ? OR origem_chave IN (?, ?))
+            AND status_id IN (SELECT id FROM status WHERE tipo != 'fechado')")
+            ->execute([$gestorId, $id, 'onb:' . $id . ':%', 'perfil-google:' . $id, 'perfil-instagram:' . $id]);
+
+        return $this->cartao($actor, $id);
+    }
+
     /** Menu ⋮ do cartao (22/12/2026), "Editar": nome, plano, orcamento e (admin) gestor. Cartao ja feito nao muda aqui. */
     public function editarCartao(array $actor, int $id, array $dados): array
     {

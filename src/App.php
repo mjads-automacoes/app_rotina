@@ -1382,6 +1382,10 @@ final class App
         }
 
         // menu ⋮ do cartao (22/12/2026): editar e excluir
+        if ($post && preg_match('#^/api/onboarding/(\d+)/responsavel$#', $caminho, $m)) {
+            return $ok(['cartao' => $n->onboarding->trocarResponsavel($u, (int) $m[1], (int) ($p['gestor_id'] ?? 0))]);
+        }
+
         if ($post && preg_match('#^/api/onboarding/(\d+)/voltar$#', $caminho, $m)) {
             $n->onboarding->voltarParaAgendar($u, (int) $m[1]);
 
