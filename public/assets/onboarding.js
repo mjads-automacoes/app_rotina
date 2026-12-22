@@ -31,6 +31,10 @@
   // ---- cartão de onboarding (16/12/2026): anotações da reunião, o que o escritório entendeu, o que falta e a boas-vindas
   const opcoes = JSON.parse((document.getElementById("onbOpcoes") || {}).textContent || "{}");
   const ui = { gaveta: document.getElementById("gaveta"), fundo: document.getElementById("gavetaFundo") };
+  // dados da ficha que o escritório tira das anotações (22/12/2026): vão para a ficha do cliente no "Feito"
+  const CAMPOS_FICHA = [["empresa", "Nome da empresa"], ["contato_nome", "Nome do contato"], ["contato_telefone", "Telefone"], ["contato_email", "E-mail"], ["cnpj", "CNPJ / CPF"],
+    ["cidade", "Cidade"], ["estado", "Estado (sigla)"], ["endereco", "Endereço"], ["site", "Site"], ["dominio", "Domínio"], ["whatsapp_comercial", "WhatsApp comercial"],
+    ["meta_conta_id", "Conta de anúncios Meta (ID)"], ["google_ads_id", "Conta Google Ads (ID)"], ["cores", "Cores da marca"], ["logo", "Logo (link)"], ["plataformas", "Plataformas"]];
   const CAMPOS = [["oferta", "Oferta e preço"], ["servicos", "Serviços"], ["publico", "Público"], ["diferenciais", "Diferenciais"], ["regiao", "Região atendida"],
     ["horario", "Horário de atendimento"], ["tom", "Tom de voz"], ["concorrentes", "Concorrentes"], ["objetivo", "Objetivo das campanhas"]];
   const CURTOS = [["drive", "Pasta no Drive (link)"], ["instagram", "Instagram"], ["whatsapp_comercial", "WhatsApp comercial"], ["dominio", "Site (domínio)"],
@@ -160,9 +164,12 @@
     const leitura = c.leitura;
     const aviso = !c.notas ? el("p", { class: "muted", text: "Cole as anotações da reunião e salve: o escritório lê em até ~10 minutos." })
       : c.lendo ? el("p", { class: "onb-lendo", text: "⏳ O escritório está lendo as anotações (até ~10 min)." }) : null;
-    const editaveis = leitura ? CAMPOS.map(([k, rot]) => [k, el("textarea", { rows: "2", value: (leitura.campos || {})[k] || "", "aria-label": rot }), rot]) : [];
+    const editaveis = leitura ? [...CAMPOS, ...CAMPOS_FICHA].map(([k, rot]) => [k, el("textarea", { rows: CAMPOS_FICHA.some(([f]) => f === k) ? "1" : "2", value: (leitura.campos || {})[k] || "", "aria-label": rot }), rot]) : [];
+    const rotulo = ([k, inp, rot]) => el("label", {}, [el("span", {}, [rot, (c.corrigidos || []).includes(k) ? el("span", { class: "esteira-selo is-link", text: " corrigido" }) : null]), inp]);
     const b2 = bloco("2. O que o escritório entendeu", [aviso,
-      ...editaveis.map(([k, inp, rot]) => el("label", {}, [el("span", {}, [rot, (c.corrigidos || []).includes(k) ? el("span", { class: "esteira-selo is-link", text: " corrigido" }) : null]), inp])),
+      ...editaveis.slice(0, CAMPOS.length).map(rotulo),
+      leitura ? el("h4", { class: "onb-subtitulo", text: "Para a ficha do cliente (preenche no \u201cFeito\u201d, só o que estiver vazio)" }) : null,
+      leitura ? el("div", { class: "onb-ficha-grade" }, editaveis.slice(CAMPOS.length).map(rotulo)) : null,
       leitura ? el("div", { class: "onb-acoes" }, [botao("Salvar correções", "btn-contorno", () => {
         const campos = {};
         editaveis.forEach(([k, inp]) => { if (inp.value !== ((leitura.campos || {})[k] || "")) campos[k] = inp.value; });
@@ -190,7 +197,7 @@
     ]) : null;
 
     const acoes = c.feito ? el("p", { class: "muted", text: "Onboarding feito: o cliente já está em Clientes." }) : el("div", { class: "onb-acoes" }, [botao("✓ Onboarding feito", "btn-primario", async () => {
-      const msg = !c.leitura && c.notas ? "O escritório ainda não leu as anotações. Marcar assim mesmo?" : "Marcar o onboarding de " + c.nome + " como feito? Serão criadas as tarefas do início, o cliente entra nas esteiras e aparece em Clientes.";
+      const msg = !c.leitura && c.notas ? "O escritório ainda não leu as anotações. Marcar assim mesmo?" : "Marcar o onboarding de " + c.nome + " como feito? Serão criadas as tarefas do início, a ficha do cliente é preenchida com as anotações, o cliente entra nas esteiras e aparece em Clientes.";
       if (!(await confirmar(msg, "Feito"))) return;
       try { const r = await chamar("POST", "/api/onboarding/" + id + "/feito", {}); toast("Onboarding feito: " + r.criadas.length + " tarefa(s) criada(s)."); location.href = "/onboarding"; } catch (e) { toast(e.message, true); }
     })]);

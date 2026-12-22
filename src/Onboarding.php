@@ -17,7 +17,12 @@ final class Onboarding
     public const TAREFAS = ['acessos' => 'RESOLVER ACESSOS', 'kickoff' => 'PREPARAR KICKOFF', 'criativo' => 'SOLICITAR CRIATIVO', 'analisar' => 'ANALISAR CLIENTE', 'site' => 'SOLICITAR SITE', 'google' => 'OTIMIZAR PERFIL GOOGLE', 'instagram' => 'OTIMIZAR PERFIL INSTAGRAM'];
 
     /** Campos que o escritorio extrai das anotacoes (bloco 2 do cartao). */
-    public const CAMPOS_LEITURA = ['oferta', 'servicos', 'publico', 'diferenciais', 'regiao', 'horario', 'tom', 'concorrentes', 'objetivo'];
+    /** Dados da ficha que o escritorio tambem tira das anotacoes (pedido do dono 22/12/2026): vao para a ficha no "Feito". */
+    public const CAMPOS_FICHA_LEITURA = ['empresa', 'contato_nome', 'contato_telefone', 'contato_email', 'cnpj', 'cidade', 'estado', 'endereco', 'site', 'dominio',
+        'whatsapp_comercial', 'meta_conta_id', 'google_ads_id', 'cores', 'logo', 'plataformas'];
+    public const CAMPOS_LEITURA = ['oferta', 'servicos', 'publico', 'diferenciais', 'regiao', 'horario', 'tom', 'concorrentes', 'objetivo',
+        'empresa', 'contato_nome', 'contato_telefone', 'contato_email', 'cnpj', 'cidade', 'estado', 'endereco', 'site', 'dominio',
+        'whatsapp_comercial', 'meta_conta_id', 'google_ads_id', 'cores', 'logo', 'plataformas'];
 
     private const EXTRAS_CARTAO = ['whatsapp_comercial', 'dominio', 'meta_conta_id', 'google_ads_id'];
 
@@ -551,7 +556,7 @@ final class Onboarding
 
         $boas = mb_substr(trim((string) ($dados['boas_vindas'] ?? '')), 0, 4000);
 
-        foreach ([...array_values($campos), ...array_column($falta, 'texto'), $boas] as $t) {
+        foreach ([...array_values(array_diff_key($campos, ['cnpj' => 1])), ...array_column($falta, 'texto'), $boas] as $t) {
             self::semSensivel($t);
         }
 
@@ -575,6 +580,11 @@ final class Onboarding
         $ob['leitura'] = ['campos' => $campos, 'falta' => $falta, 'boas_vindas' => $boas, 'lida_em' => $agora->format(DATE_ATOM),
             'notas_em' => isset($dados['notas_em']) && $dados['notas_em'] !== '' ? (string) $dados['notas_em'] : ($ob['notas_em'] ?? null)];
         $this->pdo->prepare('UPDATE clientes SET onboarding = ? WHERE id = ?')->execute([json_encode($ob, JSON_UNESCAPED_UNICODE), $id]);
+
+        // leitura que chega depois do "Feito": a ficha recebe o que ainda estiver vazio
+        if ($this->estado($id) !== null) {
+            $this->preencherFicha($id);
+        }
 
         return $this->cartao(Nucleo::sistema(), $id);
     }
@@ -670,6 +680,97 @@ final class Onboarding
         }
     }
 
+    private const ESTADOS = ['acre' => 'AC', 'alagoas' => 'AL', 'amapa' => 'AP', 'amazonas' => 'AM', 'bahia' => 'BA', 'ceara' => 'CE', 'distrito federal' => 'DF',
+        'espirito santo' => 'ES', 'goias' => 'GO', 'maranhao' => 'MA', 'mato grosso' => 'MT', 'mato grosso do sul' => 'MS', 'minas gerais' => 'MG', 'para' => 'PA',
+        'paraiba' => 'PB', 'parana' => 'PR', 'pernambuco' => 'PE', 'piaui' => 'PI', 'rio de janeiro' => 'RJ', 'rio grande do norte' => 'RN',
+        'rio grande do sul' => 'RS', 'rondonia' => 'RO', 'roraima' => 'RR', 'santa catarina' => 'SC', 'sao paulo' => 'SP', 'sergipe' => 'SE', 'tocantins' => 'TO'];
+
+    /**
+     * Ficha do cliente com tudo o que veio do cartao de onboarding (pedido do dono 22/12/2026). Ordem: o que ja esta na
+     * ficha fica (nunca sobrescreve); depois a leitura do escritorio; depois os "Rotulo: valor" das anotacoes. Descricao =
+     * oferta, servicos, publico...; Observacoes = as anotacoes inteiras. Valor que a ficha recusa (formato errado) e pulado.
+     * Devolve quantos campos foram preenchidos.
+     */
+    public function preencherFicha(int $id): int
+    {
+        $c = $this->dadosCartao($id);
+        $ob = is_array($c['onboarding']) ? $c['onboarding'] : [];
+        $l = array_map(static fn ($v): string => trim((string) $v), (array) ($ob['leitura']['campos'] ?? []));
+        $notas = trim((string) ($ob['notas'] ?? ''));
+        $cand = [];
+
+        foreach ([...self::CAMPOS_FICHA_LEITURA, 'horario'] as $k) {
+            if (($l[$k] ?? '') !== '' && $k !== 'plataformas') {
+                $cand[$k === 'site' ? 'link' : $k][] = $l[$k];
+            }
+        }
+
+        if (isset($cand['estado'])) {
+            $cand['estado'][0] = self::ESTADOS[self::chaveNome($cand['estado'][0])] ?? $cand['estado'][0];
+        }
+
+        if (isset($cand['link']) && !preg_match('#^https?://#i', $cand['link'][0])) {
+            $cand['link'][0] = 'https://' . $cand['link'][0];
+        }
+
+        if ($notas !== '') {
+            foreach ((new Importacao($this->pdo, $this->clientes))->extrairFicha([['nome' => 'dados', 'valor' => $notas]]) as $k => $v) {
+                $cand[$k][] = (string) $v; // segunda opcao: vale se a da leitura for recusada
+            }
+        }
+
+        $partes = [];
+
+        foreach (['oferta' => 'Oferta', 'servicos' => 'Serviços', 'publico' => 'Público', 'diferenciais' => 'Diferenciais', 'regiao' => 'Região', 'objetivo' => 'Objetivo'] as $k => $rot) {
+            if (($l[$k] ?? '') !== '') {
+                $partes[] = $rot . ': ' . $l[$k];
+            }
+        }
+
+        if ($partes !== []) {
+            $cand['descricao'] = [mb_substr(implode(' · ', $partes), 0, 500)];
+        }
+
+        if ($notas !== '') {
+            $cand['observacoes'] = [mb_substr($notas, 0, Clientes::OBSERVACOES_MAX)];
+        }
+
+        $pl = mb_strtolower($l['plataformas'] ?? '');
+        $plats = array_keys(array_filter(['google' => str_contains($pl, 'google'), 'meta' => (bool) preg_match('/meta|facebook|instagram/', $pl),
+            'tiktok' => str_contains($pl, 'tiktok'), 'linkedin' => str_contains($pl, 'linkedin')]));
+
+        if ($plats !== []) {
+            $cand['plataformas'] = [$plats];
+        }
+
+        $total = 0;
+
+        foreach ($cand as $campo => $opcoes) {
+            $atual = $c[$campo] ?? null;
+
+            if (!array_key_exists($campo, $c) || trim(is_array($atual) ? implode(',', $atual) : (string) $atual) !== '') {
+                continue;
+            }
+
+            foreach ($opcoes as $valor) {
+                if ($valor === '' || $valor === []) {
+                    continue;
+                }
+
+                try {
+                    $this->clientes->atualizar(Nucleo::sistema(), $id, [$campo => $valor]);
+                    $c[$campo] = $valor;
+                    $total++;
+                    break;
+                } catch (InvalidArgumentException) {
+                    // formato que a ficha nao aceita (ex.: e-mail errado): tenta a proxima opcao ou fica para a equipe
+                }
+            }
+        }
+
+        return $total;
+    }
+
     /** Botao "Onboarding feito": cria as tarefas (uma vez so). Devolve os titulos criados. */
     public function concluir(array $actor, int $clienteId, DateTimeImmutable $agora): array
     {
@@ -721,6 +822,8 @@ final class Onboarding
 
         // sai da aba Onboarding e aparece em Clientes (continua "Novo" ate as tarefas do inicio terminarem)
         $this->pdo->prepare('UPDATE clientes SET em_onboarding = 0 WHERE id = ?')->execute([$clienteId]);
+        // ficha do cliente preenchida com tudo o que veio do cartao (22/12/2026)
+        $this->preencherFicha($clienteId);
 
         // "Completo" ou com "Social Media": entra na Esteira de Social Media, em Re-Branding (cliente novo)
         if ($cam['social'] && $this->esteira !== null) {

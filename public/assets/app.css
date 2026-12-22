@@ -2706,3 +2706,6 @@ button.onb-abrir:hover { text-decoration: underline; }
 /* menu lateral (22/12/2026): com muitas abas, a lista rola dentro do menu em vez de criar barra de rolagem na página */
 .menu > * { flex-shrink: 0; }
 .menu > nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.onb-subtitulo { margin: 14px 0 6px; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.onb-ficha-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 12px; }
+.onb-ficha-grade textarea { min-height: 0; height: 42px; resize: vertical; }

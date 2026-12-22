@@ -424,3 +424,28 @@ t('voltar para Agendar (22/12/2026): só admin; apaga tarefas abertas do início
     ok(count($n->onboarding->concluir($admin, $id, new DateTimeImmutable('2026-12-23 10:00'))) >= 3, 'Feito de novo recria as tarefas');
     lanca(fn () => $n->onboarding->voltarParaAgendar($admin, $n->onboarding->novoCartao($admin, ['nome' => 'Nunca Feito', 'gestor_id' => $ana['id'], 'entregaveis' => $plano, 'orcamento' => '800'])['id']), 'ainda não foi feito');
 });
+
+t('ficha no Feito (22/12/2026): leitura do escritório + "Rótulo: valor" das anotações preenchem só o vazio; leitura depois do Feito também preenche', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $plano = ocart_plano($n);
+    $id = $n->onboarding->novoCartao($ana, ['nome' => 'Oficina Ficha', 'entregaveis' => $plano, 'orcamento' => '900',
+        'notas' => "Reunião com o dono.\nNome da empresa: Oficina Ficha LTDA\nE-mail: contato@oficinaficha.com.br\nTelefone: (85) 99999-1234"])['id'];
+    $n->onboarding->salvarCartao($ana, $id, ['whatsapp_comercial' => '(85) 98888-7777']);
+    $notasEm = $n->clientes->buscar($ana, $id)['onboarding']['notas_em'];
+    $n->onboarding->gravarLeitura($id, ['campos' => ['oferta' => 'Troca de óleo R$ 99', 'publico' => 'Motoristas do bairro', 'cidade' => 'Fortaleza', 'estado' => 'Ceará',
+        'site' => 'oficinaficha.com.br', 'plataformas' => 'Google Ads e Meta Ads', 'contato_email' => 'errado', 'whatsapp_comercial' => '(85) 90000-0000', 'cnpj' => '11.222.333/0001-81'],
+        'falta' => [], 'boas_vindas' => 'Oi', 'notas_em' => $notasEm], new DateTimeImmutable('2026-12-22 10:00'));
+    $n->onboarding->concluir($ana, $id, new DateTimeImmutable('2026-12-22 11:00'));
+    $c = $n->clientes->buscar($ana, $id);
+    eq(['Oficina Ficha LTDA', 'contato@oficinaficha.com.br', 'Fortaleza', 'CE', 'https://oficinaficha.com.br', ['google', 'meta'], '(85) 98888-7777', '11.222.333/0001-81'],
+        [$c['empresa'], $c['contato_email'], $c['cidade'], $c['estado'], $c['link'], $c['plataformas'], $c['whatsapp_comercial'], $c['cnpj']]);
+    ok(str_contains($c['contato_telefone'], '99999'), 'telefone das anotações: ' . $c['contato_telefone']);
+    ok(str_contains($c['descricao'], 'Oferta: Troca de óleo') && str_contains($c['descricao'], 'Público: Motoristas'), 'descrição: ' . $c['descricao']);
+    ok(str_contains($c['observacoes'], 'Reunião com o dono'), 'observações = anotações');
+
+    $id2 = $n->onboarding->novoCartao($ana, ['nome' => 'Leitura Depois', 'entregaveis' => $plano, 'orcamento' => '900', 'notas' => 'Cliente de Recife.'])['id'];
+    $n->onboarding->concluir($ana, $id2, new DateTimeImmutable('2026-12-22 11:00'));
+    eq('', $n->clientes->buscar($ana, $id2)['cidade']);
+    $n->onboarding->gravarLeitura($id2, ['campos' => ['cidade' => 'Recife', 'estado' => 'PE'], 'falta' => [], 'boas_vindas' => '', 'notas_em' => $n->clientes->buscar($ana, $id2)['onboarding']['notas_em']], new DateTimeImmutable('2026-12-22 12:00'));
+    eq(['Recife', 'PE'], [$n->clientes->buscar($ana, $id2)['cidade'], $n->clientes->buscar($ana, $id2)['estado']], 'leitura depois do feito');
+});
