@@ -10,6 +10,8 @@ declare(strict_types=1);
  */
 final class Pedidos
 {
+    /** Maior texto aceito em pedido, ajuste e resposta (23/12/2026: briefings da equipe chegam a 30 mil). */
+    public const TEXTO_MAX = 60000;
     public const STATUS = [
         'a_fazer' => 'A fazer', 'fazendo' => 'Fazendo', 'falta_informacao' => 'Falta informação', 'para_aprovacao' => 'Para aprovação',
         'ajuste' => 'Ajuste', 'concluido' => 'Concluído', 'cancelado' => 'Cancelado',
@@ -480,7 +482,7 @@ final class Pedidos
         $quem = trim((string) ($d['solicitante'] ?? ''));
         $usuario = $this->pessoaDoWhatsapp($quem) ?? false;
 
-        $campos = ['descricao' => mb_substr($descricao, 0, 20000), 'whatsapp_de' => mb_substr($quem, 0, 120)];
+        $campos = ['descricao' => $descricao, 'whatsapp_de' => mb_substr($quem, 0, 120)];
         $this->pdo->prepare('INSERT INTO pedidos (agente, tipo, cliente_id, cliente_nome, prioridade, prazo, solicitante_id, aprovador_id, status, campos, origem, criado_em, atualizado_em)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute([$agente, $tipo, $cliente ? (int) $cliente['id'] : null, $cliente ? $cliente['nome'] : mb_substr($nomeCliente, 0, 120), $prioridade, $prazo,
@@ -792,14 +794,20 @@ final class Pedidos
         return !is_bool($v) && !is_int($v) && !is_float($v) && trim((string) $v) === '';
     }
 
-    /** Limita o tamanho do que vem do formulario (textos e listas). */
+    /** Limita o que vem do formulario: listas e niveis sao podados; texto longo demais avisa. */
     private static function podar(mixed $v, int $nivel = 0): mixed
     {
         if (is_array($v)) {
             return $nivel > 4 ? [] : array_map(static fn ($x) => self::podar($x, $nivel + 1), array_slice($v, 0, 50, true));
         }
 
-        return is_string($v) ? mb_substr($v, 0, 5000) : (is_bool($v) || is_int($v) || is_float($v) ? $v : null);
+        if (is_string($v)) {
+            self::exigirTamanho($v);
+
+            return $v;
+        }
+
+        return is_bool($v) || is_int($v) || is_float($v) ? $v : null;
     }
 
     private function buscar(int $id): array
@@ -914,7 +922,7 @@ final class Pedidos
     private function evento(int $id, array $autor, string $tipo, string $texto, array $dados = []): void
     {
         $this->pdo->prepare('INSERT INTO pedido_eventos (pedido_id, autor, usuario_id, tipo, texto, dados, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$id, (string) ($autor['nome'] ?? ''), $autor['id'] ?? null, $tipo, mb_substr($texto, 0, 20000), json_encode($dados, JSON_UNESCAPED_UNICODE), date(DATE_ATOM)]);
+            ->execute([$id, (string) ($autor['nome'] ?? ''), $autor['id'] ?? null, $tipo, mb_substr($texto, 0, self::TEXTO_MAX + 1000), json_encode($dados, JSON_UNESCAPED_UNICODE), date(DATE_ATOM)]);
     }
 
     private function exigirTexto(string $texto, string $mensagem): void
@@ -922,15 +930,18 @@ final class Pedidos
         if (trim($texto) === '') {
             throw new InvalidArgumentException($mensagem);
         }
-        // Antes o limite era 5.000 caracteres e o texto longo dava a mesma mensagem do texto vazio
-        // ("Explique o ajuste que precisa."), sem dizer o motivo. Briefings da equipe passam de 7.000.
-        $max = 20000;
+        self::exigirTamanho($texto);
+    }
+
+    /** Texto acima do limite avisa a pessoa; nunca e cortado sem ela saber. */
+    private static function exigirTamanho(string $texto): void
+    {
         $tamanho = mb_strlen($texto);
-        if ($tamanho > $max) {
+        if ($tamanho > self::TEXTO_MAX) {
             throw new InvalidArgumentException(sprintf(
                 'Texto longo demais: %s caracteres (o máximo é %s). Resuma ou mande o detalhe num link.',
                 number_format($tamanho, 0, ',', '.'),
-                number_format($max, 0, ',', '.')
+                number_format(self::TEXTO_MAX, 0, ',', '.')
             ));
         }
     }

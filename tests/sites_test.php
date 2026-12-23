@@ -95,7 +95,7 @@ t('sites: botões do gestor levam à coluna certa, fora de hora são recusados e
     $n->sites->acaoGestor($ana, $id, 'mandei_cliente');
     eq('com_cliente', $n->sites->obter($id)['coluna']);
     lanca(fn () => $n->sites->acaoGestor($ana, $id, 'pedir_ajuste'), 'ajuste');
-    lanca(fn () => $n->sites->acaoGestor($ana, $id, 'pedir_ajuste', str_repeat('a', 20001)), 'longo demais');
+    lanca(fn () => $n->sites->acaoGestor($ana, $id, 'pedir_ajuste', str_repeat('a', 60001)), 'longo demais');
     $n->sites->acaoGestor($ana, $id, 'pedir_ajuste', 'Trocar a foto do topo. ' . str_repeat('detalhe ', 900));
     eq('ajuste', $n->sites->obter($id)['coluna']);
     $n->sites->moverEscritorio($id, 'previa');

@@ -57,7 +57,7 @@ t('pedidos: agente pergunta, solicitante responde, agente entrega (v1), ajuste, 
     eq(1, $n->pedidos->agenteEntregar($id, ['resumo' => 'Arte pronta', 'arquivos' => [['nome' => 'arte.png', 'url' => 'https://x.com/a.png'], 'javascript:alert(1)'], 'checklist' => ['Preço na arte']], 'Agente Social'));
     lanca(fn () => $n->pedidos->decidir($beto, $id, 'aprovar'), 'não encontrado');
     lanca(fn () => $n->pedidos->decidir($ana, $id, 'ajuste'), 'ajuste');
-    lanca(fn () => $n->pedidos->decidir($ana, $id, 'ajuste', str_repeat('a', 20001)), 'longo demais');
+    lanca(fn () => $n->pedidos->decidir($ana, $id, 'ajuste', str_repeat('a', 60001)), 'longo demais');
     $n->pedidos->decidir($ana, $id, 'ajuste', 'Aumentar a logo. ' . str_repeat('detalhe ', 1000)); // ~8 mil caracteres: briefing longo passa (antes o limite era 5 mil)
     $ev = $n->pedidos->obter($ana, $id)['eventos'];
     eq(true, mb_strlen($ev[count($ev) - 1]['texto']) > 7000, 'ajuste longo guardado inteiro');
@@ -69,4 +69,41 @@ t('pedidos: agente pergunta, solicitante responde, agente entrega (v1), ajuste, 
     eq(['criado', 'status', 'pergunta', 'resposta', 'entrega', 'ajuste', 'entrega', 'aprovado'], array_column($p['eventos'], 'tipo'));
     eq([['nome' => 'arte.png', 'url' => 'https://x.com/a.png']], $p['eventos'][4]['dados']['arquivos'], 'so links http(s)');
     lanca(fn () => $n->pedidos->decidir($ana, $id, 'cancelar', 'x'), 'encerrado');
+});
+
+t('pedidos: texto de ate 60 mil caracteres e guardado inteiro; acima disso avisa em vez de cortar', function (): void {
+    [$n, , $ana] = nucleo_teste();
+    $cli = $n->clientes->criar($ana, ['nome' => 'OFICINA LONGA']);
+    $longo = str_repeat('ação ', 11999) . 'final'; // 60.000 caracteres, com acento
+    eq(60000, mb_strlen($longo));
+    $valores = [];
+    foreach ($n->pedidos->esquema()['agents']['social_media']['forms']['outro']['fields'] as $c) {
+        if (!empty($c['required']) && !isset($c['required_if'])) {
+            $valores[$c['id']] = isset($c['allow_none_option']) ? ['nenhum' => 'x'] : 'ok';
+        }
+    }
+    $campo = array_search('ok', $valores, true);
+    $novo = fn (string $txt): int => $n->pedidos->criar($ana, ['agente' => 'social_media', 'tipo' => 'outro', 'cliente_id' => $cli, 'prazo' => date('Y-m-d'), 'campos' => [$campo => $txt] + $valores]);
+    $guardado = static fn (int $id): array => $n->pedidos->obter($ana, $id);
+
+    // formulario (antes cortava em 5 mil sem avisar)
+    $id = $novo($longo);
+    eq($longo, $guardado($id)['campos'][$campo]);
+    lanca(fn () => $novo($longo . 'x'), 'longo demais');
+
+    // ajuste pela Rotina e pelo WhatsApp
+    $n->pedidos->agenteEntregar($id, ['resumo' => 'v1'], 'Agente');
+    $n->pedidos->decidir($ana, $id, 'ajuste', $longo);
+    $ev = $guardado($id)['eventos'];
+    eq($longo, $ev[count($ev) - 1]['texto']);
+    $n->pedidos->agenteEntregar($id, ['resumo' => 'v2'], 'Agente');
+    $n->pedidos->retornoWhatsapp($id, 'ajuste', $longo, 'Ana');
+    $ev = $guardado($id)['eventos'];
+    eq($longo, $ev[count($ev) - 1]['texto']);
+
+    // pedido novo pelo WhatsApp
+    $w = $n->pedidos->registrarWhatsapp(['agente' => 'social_media', 'pedido' => $longo, 'cliente' => 'OFICINA LONGA', 'solicitante' => 'Ana'], 'Escritório');
+    $w = is_array($w) ? (int) $w['id'] : (int) $w;
+    $admin = json_decode((string) $n->pdo->query('SELECT campos FROM pedidos WHERE id = ' . $w)->fetchColumn(), true);
+    eq($longo, $admin['descricao']);
 });

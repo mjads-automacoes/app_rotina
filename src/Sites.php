@@ -39,7 +39,7 @@ final class Sites
         'publiquei' => [['previa', 'com_cliente', 'aprovado'], 'publicado', false, 'Publiquei'],
         'responder_pendencia' => [null, null, true, 'Resposta'],
     ];
-    private const TEXTO_MAX = 20000;
+    private const TEXTO_MAX = Pedidos::TEXTO_MAX;
     /** Briefing do gestor (16/12/2026): botão "Incrementar pedido", até o site entrar em produção. */
     public const BRIEFING_CAMPOS = ['o_que', 'topo', 'referencias', 'gtm', 'outras'];
     public const BRIEFING_COLUNAS = ['confirmar', 'na_fila', 'falta_dado', 'em_producao'];
