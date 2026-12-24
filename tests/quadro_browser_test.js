@@ -94,6 +94,8 @@ echo 'ok';
     })()`);
     const escolher = (id, v) => ev(`(() => { const s = document.getElementById('${id}'); s.value = '${v}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     const menu = async (nome, item) => {
+      // a rolagem devolvida depois de redesenhar avisa um quadro depois, e rolar fecha o menu: espera assentar
+      await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 30))))');
       await ev(`${card(nome)}.querySelector('.cq-menu-btn').click()`);
       const itens = await ev("[...document.querySelectorAll('.cq-menu [role=menuitem]')].map((b) => b.textContent).join('|')");
       if (item) await ev(`[...document.querySelectorAll('.cq-menu [role=menuitem]')].find((b) => b.textContent === ${JSON.stringify(item)}).click()`);
