@@ -806,3 +806,15 @@ t('POST /api/semana/turno troca só o turno; sem CSRF 403; turno igual 422; clie
     eq(403, api($app, $ana, '/api/semana/turno', ['cliente_id' => $beto, 'turno' => 'tarde'])['status'], 'outro gestor');
     eq('manha', (string) $pdo->query("SELECT turno FROM clientes WHERE id = $beto")->fetchColumn(), 'nada muda no do Beto');
 });
+
+t('API do quadro: ordem das tarefas (responsavel muda; quem so ve a tarefa recebe 403)', function (): void {
+    [$app, $pdo, , $ana] = cenario_http();
+    $a = api($app, $ana, '/api/tarefas', ['titulo' => 'Remodelar', 'lista_id' => 2, 'prazo' => '2027-01-01'])['id'];
+    $b = api($app, $ana, '/api/tarefas', ['titulo' => 'Ponto de contato', 'lista_id' => 2, 'prazo' => '2027-01-02'])['id'];
+    $r = api($app, $ana, '/api/tarefas/ordem', ['tarefa_id' => $b, 'antes_de' => $a]);
+    eq([200, true], [$r['status'], $r['ordenada']]);
+    eq(['Ponto de contato', 'Remodelar'], array_column(apiget($app, $ana, '/api/tarefas', ['ordem' => 'quadro', 'lista_id' => '2'])['tarefas'], 'titulo'));
+    eq(['Remodelar', 'Ponto de contato'], array_column(apiget($app, $ana, '/api/tarefas', ['lista_id' => '2'])['tarefas'], 'titulo'), 'sem o filtro, segue por prazo');
+    $pdo->exec("UPDATE tarefas SET responsavel_id = (SELECT id FROM usuarios WHERE email = 'beto@exemplo.com') WHERE id = " . (int) $a);
+    eq(403, api($app, $ana, '/api/tarefas/ordem', ['tarefa_id' => $a, 'antes_de' => $b])['status']);
+});

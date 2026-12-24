@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Db
 {
-    public const VERSAO = 48; // Perfil Instagram (aba Instagram): v48; Onboarding com as informações do cliente: v47; Perfil Google (aba Google): v46; Análise do dia para todos os gestores: v45; Metas dos gestores: v44; Minha semana: registro de eventos da carteira (cliente_eventos): v43; Piloto da Análise do dia com a Victória: v42; Esteira social por semana + artes: v41; Pesquisa de satisfação do social: v40; Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
+    public const VERSAO = 49; // Ordem manual das tarefas no Quadro da Rotina: v49; Perfil Instagram (aba Instagram): v48; Onboarding com as informações do cliente: v47; Perfil Google (aba Google): v46; Análise do dia para todos os gestores: v45; Metas dos gestores: v44; Minha semana: registro de eventos da carteira (cliente_eventos): v43; Piloto da Análise do dia com a Victória: v42; Esteira social por semana + artes: v41; Pesquisa de satisfação do social: v40; Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
 
     public static function open(string $caminho): PDO
     {
@@ -255,6 +255,11 @@ final class Db
                 self::v48($pdo);
             }
 
+            // Ordem manual das tarefas no Quadro da Rotina (24/12/2026)
+            if ($atual < 49) {
+                self::v49($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -340,6 +345,14 @@ final class Db
             if (in_array('rotina', $abas, true) && !in_array('google', $abas, true)) {
                 $st->execute([implode(',', [...$abas, 'google']), $u['id']]);
             }
+        }
+    }
+
+    /** v49 (24/12/2026, pedido do dono): posicao da tarefa na coluna do Quadro, escolhida arrastando (vazio = automatica, por prazo). */
+    private static function v49(PDO $pdo): void
+    {
+        if (!in_array('ordem_quadro', array_column($pdo->query('PRAGMA table_info(tarefas)')->fetchAll(), 'name'), true)) {
+            $pdo->exec('ALTER TABLE tarefas ADD COLUMN ordem_quadro INTEGER');
         }
     }
 

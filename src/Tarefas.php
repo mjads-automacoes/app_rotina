@@ -35,13 +35,18 @@ final class Tarefas
         FROM tarefas t JOIN status s ON s.id = t.status_id JOIN listas l ON l.id = t.lista_id
         LEFT JOIN clientes c ON c.id = t.cliente_id LEFT JOIN usuarios u ON u.id = t.responsavel_id';
 
+    private const ORDEM_PRAZO = '(t.prazo IS NULL), t.prazo, t.prioridade, t.id';
+
+    /** Quadro da Rotina (24/12/2026): urgente ainda sem posicao no topo, depois o que foi arrumado a mao, depois o resto por prazo. */
+    private const ORDEM_QUADRO = '(CASE WHEN t.ordem_quadro IS NOT NULL THEN 1 WHEN t.prioridade = 1 THEN 0 ELSE 2 END), t.ordem_quadro, ' . self::ORDEM_PRAZO;
+
     private function formatar(array $t): array
     {
         foreach (['id', 'lista_id', 'status_id', 'prioridade', 'itens_total', 'itens_feitos'] as $k) {
             $t[$k] = (int) $t[$k];
         }
 
-        foreach (['cliente_id', 'responsavel_id', 'criado_por'] as $k) {
+        foreach (['cliente_id', 'responsavel_id', 'criado_por', 'ordem_quadro'] as $k) {
             $t[$k] = $t[$k] === null ? null : (int) $t[$k];
         }
 
@@ -91,7 +96,8 @@ final class Tarefas
             $onde[] = "s.tipo = 'fechado'";
         }
 
-        $st = $this->pdo->prepare(self::BASE . ' WHERE ' . implode(' AND ', $onde) . ' ORDER BY (t.prazo IS NULL), t.prazo, t.prioridade, t.id LIMIT ' . $limite);
+        $ordem = ($f['ordem'] ?? '') === 'quadro' ? self::ORDEM_QUADRO : self::ORDEM_PRAZO;
+        $st = $this->pdo->prepare(self::BASE . ' WHERE ' . implode(' AND ', $onde) . ' ORDER BY ' . $ordem . ' LIMIT ' . $limite);
         $st->execute($args);
         $tarefas = array_map([$this, 'formatar'], $st->fetchAll());
         $porId = $this->etiquetasDe(array_column($tarefas, 'id'));
@@ -217,6 +223,12 @@ final class Tarefas
         $comparar('cliente_id', 'cliente', $v['cliente_id'], (string) ($atual['cliente_nome'] ?? '—'), $v['cliente_id'] === null ? '—' : (string) $this->pdo->query('SELECT nome FROM clientes WHERE id = ' . (int) $v['cliente_id'])->fetchColumn());
         $comparar('responsavel_id', 'responsavel', $v['responsavel_id'], (string) ($atual['responsavel_nome'] ?? '—'), $v['responsavel_id'] === null ? '—' : (string) $this->pdo->query('SELECT nome FROM usuarios WHERE id = ' . (int) $v['responsavel_id'])->fetchColumn());
 
+        // o quadro passa a ser de outra pessoa: a posicao escolhida nao vale mais
+        if (in_array('responsavel_id = ?', $sets, true)) {
+            $sets[] = 'ordem_quadro = ?';
+            $args[] = null;
+        }
+
         $this->pdo->beginTransaction();
 
         try {
@@ -265,7 +277,7 @@ final class Tarefas
 
         try {
             // iniciada_em: guarda o primeiro "iniciar" (tempo de execucao); voltar para "a fazer" zera
-            $this->pdo->prepare("UPDATE tarefas SET status_id = ?, concluida_em = ?, atualizado_em = ?,
+            $this->pdo->prepare("UPDATE tarefas SET status_id = ?, concluida_em = ?, atualizado_em = ?, ordem_quadro = NULL,
                 iniciada_em = CASE WHEN ? = 'aberto' THEN NULL WHEN ? = 'andamento' THEN COALESCE(iniciada_em, ?) ELSE COALESCE(iniciada_em, ?) END WHERE id = ?")
                 ->execute([$statusId, $novo['tipo'] === 'fechado' ? $agora : null, $agora, $novo['tipo'], $novo['tipo'], $agora, $agora, $id]);
             $this->log($id, $actor, 'status', $t['status_nome'] . ' → ' . $novo['nome']);
@@ -281,6 +293,73 @@ final class Tarefas
         }
 
         $this->automacoes?->disparar('status_mudou', ['tarefa' => $this->obter(Nucleo::sistema(), $id), 'de_status_id' => $t['status_id'], 'para_status_id' => $statusId, 'para_tipo' => $novo['tipo']]);
+    }
+
+    /**
+     * Poe a tarefa numa posicao da coluna do Quadro: antes de $antesDe, ou depois de $depoisDe (os cartoes vizinhos na tela);
+     * sem vizinho na coluna, no fim. $statusId: solta em outra coluna. A coluna junta as listas pelo nome do status.
+     * Devolve se a ordem foi gravada (quem nao e o responsavel nem admin troca a coluna, mas nao a ordem).
+     */
+    public function ordenarQuadro(array $actor, int $id, ?int $antesDe, ?int $depoisDe, ?int $statusId = null): bool
+    {
+        $t = $this->obter($actor, $id);
+        $mudou = $statusId !== null && $statusId !== $t['status_id'];
+
+        if ($mudou) {
+            $this->mover($actor, $id, $statusId);
+            $t = $this->obter($actor, $id);
+        }
+
+        if ($actor['papel'] !== 'admin' && $t['responsavel_id'] !== (int) $actor['id']) {
+            if ($mudou) {
+                return false;
+            }
+
+            throw new AcessoNegado('Só o responsável ou o administrador muda a ordem deste quadro.');
+        }
+
+        if ($t['status_tipo'] === 'fechado') {
+            return false; // concluidas nao tem ordem
+        }
+
+        $nome = mb_strtolower($t['status_nome']); // no PHP: o lower() do SQLite nao trata acento
+        $this->pdo->beginTransaction();
+
+        try {
+            $st = $this->pdo->prepare("SELECT t.id, t.ordem_quadro, s.nome AS status_nome FROM tarefas t JOIN status s ON s.id = t.status_id
+                WHERE t.responsavel_id IS ? AND s.tipo != 'fechado' AND NOT (t.cliente_id IS NULL AND t.turno IS NOT NULL) ORDER BY " . self::ORDEM_QUADRO);
+            $st->execute([$t['responsavel_id']]);
+            $coluna = array_filter($st->fetchAll(), static fn (array $x): bool => mb_strtolower((string) $x['status_nome']) === $nome);
+            $posicoes = array_column($coluna, 'ordem_quadro', 'id');
+            $ids = array_values(array_diff(array_map('intval', array_keys($posicoes)), [$id]));
+
+            $antes = $antesDe === null ? false : array_search($antesDe, $ids, true);
+            $depois = $depoisDe === null ? false : array_search($depoisDe, $ids, true);
+            $onde = $antes !== false ? $antes : ($depois !== false ? $depois + 1 : count($ids));
+            array_splice($ids, $onde, 0, [$id]);
+
+            // grava do topo ate o ultimo cartao posicionado; abaixo dele a coluna segue automatica
+            $ultimo = $onde;
+
+            foreach ($ids as $i => $x) {
+                if ($x !== $id && $posicoes[$x] !== null) {
+                    $ultimo = max($ultimo, $i);
+                }
+            }
+
+            $grava = $this->pdo->prepare('UPDATE tarefas SET ordem_quadro = ? WHERE id = ?');
+
+            foreach (array_slice($ids, 0, $ultimo + 1) as $i => $x) {
+                $grava->execute([$i + 1, $x]);
+            }
+
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+
+        return true;
     }
 
     public function moverPorTipo(array $actor, int $id, string $tipo): void

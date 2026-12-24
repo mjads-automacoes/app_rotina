@@ -1325,7 +1325,7 @@ final class App
 
         // ---- tarefas
         if ($caminho === '/api/tarefas' && $get) {
-            $f = array_intersect_key($r->query, array_flip(['lista_id', 'status_id', 'cliente_id', 'responsavel_id', 'prioridade', 'etiqueta', 'busca', 'de', 'ate', 'abertas', 'concluidas']));
+            $f = array_intersect_key($r->query, array_flip(['lista_id', 'status_id', 'cliente_id', 'responsavel_id', 'prioridade', 'etiqueta', 'busca', 'de', 'ate', 'abertas', 'concluidas', 'ordem']));
 
             return $ok(['tarefas' => $n->tarefas->listar($u, $f)]);
         }
@@ -1337,6 +1337,13 @@ final class App
 
         if ($caminho === '/api/tarefas' && $post) {
             return $ok(['id' => $n->tarefas->criar($u, $this->camposTarefa($p))]);
+        }
+
+        // posicao na coluna do Quadro (24/12/2026): os vizinhos sao os cartoes que estao na tela
+        if ($caminho === '/api/tarefas/ordem' && $post) {
+            $num = static fn (string $k): ?int => (int) ($p[$k] ?? 0) ?: null;
+
+            return $ok(['ordenada' => $n->tarefas->ordenarQuadro($u, (int) ($p['tarefa_id'] ?? 0), $num('antes_de'), $num('depois_de'), $num('status_id'))]);
         }
 
         if (preg_match('#^/api/tarefas/(\d+)(?:/(status|excluir|comentarios|itens))?$#', $caminho, $m)) {
