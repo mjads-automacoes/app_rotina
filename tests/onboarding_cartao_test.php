@@ -456,7 +456,9 @@ t('responsável no cartão (22/12/2026): só admin troca; com o feito, as tarefa
     lanca(fn () => $n->onboarding->trocarResponsavel($ana, $id, (int) $beto['id']), 'administrador');
     eq((int) $beto['id'], $n->onboarding->trocarResponsavel($admin, $id, (int) $beto['id'])['gestor_id']);
     $n->onboarding->concluir($admin, $id, new DateTimeImmutable('2026-12-22 10:00'));
+    $n->pdo->exec("UPDATE tarefas SET ordem_quadro = 1 WHERE cliente_id = $id");
     $n->onboarding->trocarResponsavel($admin, $id, (int) $ana['id']);
     eq([(int) $ana['id']], array_values(array_unique(array_map('intval', $n->pdo->query("SELECT responsavel_id FROM tarefas WHERE cliente_id = $id AND origem_chave LIKE 'onb:%'")->fetchAll(PDO::FETCH_COLUMN)))), 'tarefas com a Ana');
+    eq(0, (int) $n->pdo->query("SELECT COUNT(*) FROM tarefas WHERE cliente_id = $id AND ordem_quadro IS NOT NULL")->fetchColumn(), 'sem a posicao do quadro antigo');
     lanca(fn () => $n->onboarding->trocarResponsavel($admin, $id, 0), 'responsável');
 });

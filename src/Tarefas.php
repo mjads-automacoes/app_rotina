@@ -326,11 +326,12 @@ final class Tarefas
         $this->pdo->beginTransaction();
 
         try {
-            $st = $this->pdo->prepare("SELECT t.id, t.ordem_quadro, s.nome AS status_nome FROM tarefas t JOIN status s ON s.id = t.status_id
+            $st = $this->pdo->prepare("SELECT t.id, t.ordem_quadro, t.prioridade, s.nome AS status_nome FROM tarefas t JOIN status s ON s.id = t.status_id
                 WHERE t.responsavel_id IS ? AND s.tipo != 'fechado' AND NOT (t.cliente_id IS NULL AND t.turno IS NOT NULL) ORDER BY " . self::ORDEM_QUADRO);
             $st->execute([$t['responsavel_id']]);
             $coluna = array_filter($st->fetchAll(), static fn (array $x): bool => mb_strtolower((string) $x['status_nome']) === $nome);
             $posicoes = array_column($coluna, 'ordem_quadro', 'id');
+            $prioridades = array_column($coluna, 'prioridade', 'id');
             $ids = array_values(array_diff(array_map('intval', array_keys($posicoes)), [$id]));
 
             $antes = $antesDe === null ? false : array_search($antesDe, $ids, true);
@@ -338,11 +339,12 @@ final class Tarefas
             $onde = $antes !== false ? $antes : ($depois !== false ? $depois + 1 : count($ids));
             array_splice($ids, $onde, 0, [$id]);
 
-            // grava do topo ate o ultimo cartao posicionado; abaixo dele a coluna segue automatica
+            // grava do topo ate o ultimo cartao posicionado; abaixo dele a coluna segue automatica. Urgente sem posicao conta
+            // junto: solta, ela subiria para cima do que acabou de ser posicionado
             $ultimo = $onde;
 
             foreach ($ids as $i => $x) {
-                if ($x !== $id && $posicoes[$x] !== null) {
+                if ($x !== $id && ($posicoes[$x] !== null || (int) $prioridades[$x] === 1)) {
                     $ultimo = max($ultimo, $i);
                 }
             }

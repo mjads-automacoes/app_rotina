@@ -120,6 +120,10 @@ echo 'ok';
     await arrastar('Sem prazo', card('Vencida'));
     assert.ok(await esperar("!!document.querySelector('.notificacao')"), 'avisa a falha');
     await espera('Vencida|Ponto|Remodelar|Futura|Sem prazo', 'volta ao que está salvo');
+    await ev("window.fetch = () => Promise.reject(new Error('sem rede'))");
+    await arrastar('Ponto', card('Rodando'));
+    await sleep(400);
+    await espera('Vencida|Ponto|Remodelar|Futura|Sem prazo', 'sem rede nenhuma, o cartão volta');
     await ev('window.fetch = window.__f');
 
     // ---- menu do cartao
@@ -164,6 +168,8 @@ echo 'ok';
     await espera('Vencida|Remodelar|Futura|Ponto|Sem prazo', 'por prioridade');
     await ir('/conta'); await ir('/#tarefas');
     await espera('Vencida|Remodelar|Futura|Ponto|Sem prazo', 'a escolha é lembrada');
+    assert.equal(await ev("document.getElementById('fOrdenar').parentElement.querySelector('button').textContent.trim()"), 'Prioridade', 'o seletor mostra a escolha lembrada');
+    assert.equal((await menu('Futura')) || '', '', 'tarefa já para amanhã não tem o que adiar');
     await escolher('fOrdenar', 'minha');
     await espera('Remodelar|Ponto|Sem prazo|Futura|Vencida', 'Minha ordem continua guardada');
 
@@ -171,6 +177,15 @@ echo 'ok';
     await menu('Ponto', 'Adiar para amanhã');
     assert.ok(await esperar("document.querySelector('[data-rapido=\"hoje\"]').textContent === 'Hoje 2'"), 'adiada sai de hoje');
     await espera('Remodelar|Ponto|Sem prazo|Futura|Vencida', 'adiar não muda a posição');
+
+    // ---- a tela nao volta para a primeira coluna, e o foco fica no cartao
+    await ev("document.querySelector('.quadro').scrollLeft = 300");
+    await menu('Ponto', 'Descer');
+    await espera('Remodelar|Sem prazo|Ponto|Futura|Vencida', 'descer com a tela rolada');
+    assert.equal(await ev("document.querySelector('.quadro').scrollLeft"), 300, 'a rolagem lateral fica');
+    assert.ok(await esperar(`document.activeElement === ${card('Ponto')}.querySelector('.cq-menu-btn')`), 'o foco volta ao ⋮');
+    await menu('Ponto', 'Subir');
+    await espera('Remodelar|Ponto|Sem prazo|Futura|Vencida', 'de volta');
 
     // ---- recolher coluna
     await ev(`${col('Em execução')}.querySelector('.coluna-quadro-topo').click()`);

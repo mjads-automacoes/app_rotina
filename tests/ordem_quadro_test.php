@@ -75,3 +75,14 @@ t('ordem do quadro: so o responsavel e o admin; trocar o responsavel zera a posi
     eq(false, $n->tarefas->ordenarQuadro($ana, $i['C'], null, null, $exec), 'a coluna muda, a ordem nao');
     eq($exec, $n->tarefas->obter($ana, $i['C'])['status_id']);
 });
+
+t('ordem do quadro: mover para cima ou para o meio de urgentes sem posicao', function (): void {
+    [$n, , $ana, , $i, $ver] = quadro_ana();
+    $u = $n->tarefas->criar($ana, ['titulo' => 'U', 'lista_id' => 2, 'prioridade' => 1, 'prazo' => '2027-01-08']);
+    $v = $n->tarefas->criar($ana, ['titulo' => 'V', 'lista_id' => 2, 'prioridade' => 1, 'prazo' => '2027-01-09']);
+    eq('UVABCD', $ver());
+    $n->tarefas->ordenarQuadro($ana, $i['C'], $v, null);
+    eq('UCVABD', $ver(), 'entre duas urgentes');
+    $n->tarefas->ordenarQuadro($ana, $i['D'], $u, null);
+    eq('DUCVAB', $ver(), 'topo');
+});

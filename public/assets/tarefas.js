@@ -78,10 +78,11 @@
       try {
         const g = ui.resp.value ? "&gestor=" + encodeURIComponent(ui.resp.value) : "";
         const r = await chamar("GET", "/api/rotina?data=" + encodeURIComponent(hoje()) + g, undefined, { silencioso: true });
+        if (vez !== state.vez) return;
         const d = r.semana[hoje()];
         state.check = d ? ["manha", "tarde", "fechamento"].map((t) => [t, (d.turnos[t] || { checklist: [] }).checklist]) : [];
-      } catch (e) { state.check = null; }
-      if (vez === state.vez) desenhar();
+      } catch (e) { if (vez !== state.vez) return; state.check = null; }
+      desenhar();
     } catch (e) { toast(e.message, true); }
   }
 
@@ -99,16 +100,17 @@
   }
 
   // poe a tarefa ao lado do cartao vizinho (e em outra coluna, com statusId); em erro, a tela volta ao que esta salvo
-  async function posicionar(id, { antesDe, depoisDe, statusId }) {
+  // (desfazer: o cartao volta para a coluna de antes mesmo se a rede tiver caido de vez)
+  async function posicionar(id, { antesDe, depoisDe, statusId }, desfazer) {
     try { await chamar("POST", "/api/tarefas/ordem", { tarefa_id: id, antes_de: antesDe || 0, depois_de: depoisDe || 0, status_id: statusId || 0 }); }
-    catch (e) { toast(e.message, true); }
+    catch (e) { toast(e.message, true); if (desfazer) desfazer(); desenhar(); }
     await recarregar();
     if (state.aberta === id) abrir(id);
   }
 
-  async function mudarStatus(id, statusId) {
+  async function mudarStatus(id, statusId, desfazer) {
     try { await chamar("POST", "/api/tarefas/" + id + "/status", { status_id: statusId }); await recarregar(); if (state.aberta === id) abrir(id); }
-    catch (e) { toast(e.message, true); await recarregar(); }
+    catch (e) { toast(e.message, true); if (desfazer) desfazer(); desenhar(); await recarregar(); }
   }
 
   function linha(t) {
@@ -180,6 +182,7 @@
     const doQuadro = ordenadas(semChecklist.filter(rapidos[state.rapido]));
     // coluna marcada "so aparece com tarefas" some quando esta vazia (pedido do dono 02/12/2026)
     const visiveis = colunas.filter(({ s, casa }) => !s.so_com_tarefas || doQuadro.some(casa));
+    const rolagem = (ui.conteudo.querySelector(".quadro") || {}).scrollLeft || 0; // redesenhar nao volta para a primeira coluna
     ui.conteudo.replaceChildren(el("div", { class: "quadro" }, [checklistDoDia(), ...visiveis.map(({ s, casa }) => {
       const ts = doQuadro.filter(casa);
       const recolhida = state.pref.recolhidas.includes(chaveColuna(s.nome));
@@ -189,6 +192,7 @@
         adicionarNaColuna(s),
       ]);
     })]));
+    if (rolagem) ui.conteudo.querySelector(".quadro").scrollLeft = rolagem;
   }
 
   // Checklist do dia: simples, por turno, com caixinha para marcar (conclui/reabre na Rotina)
@@ -504,10 +508,12 @@
     const alvo = daLista.find((x) => x.id === parseInt(col.dataset.status, 10)) || daLista.find((x) => x.nome.toLocaleLowerCase("pt-BR") === (col.dataset.statusNome || "").toLocaleLowerCase("pt-BR")) || daLista.find((x) => x.tipo === col.dataset.statusTipo);
     if (!mesmaColuna && (!alvo || alvo.id === t.status_id)) return;
     if (mesmaColuna && col.classList.contains("is-recolhida")) return;
+    const antes = { status_id: t.status_id, status_tipo: t.status_tipo, status_nome: t.status_nome };
+    const desfazer = () => Object.assign(t, antes);
     if (!mesmaColuna) { t.status_id = alvo.id; t.status_tipo = alvo.tipo; t.status_nome = alvo.nome; }
     if (!minhaOrdem() || col.classList.contains("is-recolhida")) { // sem posicao na tela: entra na ordem automatica
       desenhar();
-      mudarStatus(t.id, alvo.id);
+      mudarStatus(t.id, alvo.id, desfazer);
       return;
     }
     const outros = outrosCartoes(col);
@@ -518,7 +524,7 @@
       if ((todos[todos.indexOf(cartao) + 1] || null) === abaixo) return; // soltou no mesmo lugar
     }
     if (cartao) col.insertBefore(cartao, abaixo || col.querySelector(".coluna-quadro-rodape"));
-    posicionar(t.id, { antesDe: idDe(abaixo), depoisDe: idDe(acima), statusId: mesmaColuna ? null : alvo.id });
+    posicionar(t.id, { antesDe: idDe(abaixo), depoisDe: idDe(acima), statusId: mesmaColuna ? null : alvo.id }, desfazer);
   });
 
   // ---- menu do cartao: a ordem sem arrastar (celular e teclado)
@@ -532,7 +538,8 @@
     if (devolverFoco) botao.focus();
   }
   function amanha() {
-    const [a, m, d] = hoje().split("-").map(Number);
+    // o dia de agora, nao o de quando a aba foi aberta
+    const [a, m, d] = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }).split("-").map(Number);
     return new Date(Date.UTC(a, m - 1, d + 1)).toISOString().slice(0, 10);
   }
   function abrirMenu(t, botao) {
@@ -548,14 +555,20 @@
       if (i < cartoes.length - 1) itens.push(["Descer", () => posicionar(t.id, { depoisDe: idDe(cartoes[i + 1]) })], ["Mover para o fim", () => posicionar(t.id, { depoisDe: idDe(cartoes[cartoes.length - 1]) })]);
     }
     // so tarefa criada a mao: adiar uma automatica mexeria nos clientes do dia
-    if (t.origem === "manual" && t.status_tipo !== "fechado") itens.push(["Adiar para amanhã", async () => {
+    if (t.origem === "manual" && t.status_tipo !== "fechado" && (!t.prazo || t.prazo < amanha())) itens.push(["Adiar para amanhã", async () => {
       try { await chamar("POST", "/api/tarefas/" + t.id, { prazo: amanha() }); toast("Adiada para amanhã."); } catch (e) { toast(e.message, true); }
       await recarregar();
     }]);
-    if (!itens.length) { toast("Para arrumar a ordem, escolha Minha ordem."); return; }
+    if (!itens.length) { toast(minhaOrdem() || t.status_tipo === "fechado" ? "Nada para mudar nesta tarefa." : "Para arrumar a ordem, escolha Minha ordem."); return; }
     const menu = el("div", { class: "cq-menu", role: "menu", "aria-label": "Opções da tarefa" }, itens.map(([texto, acao]) => {
       const b = el("button", { type: "button", role: "menuitem", text: texto });
-      b.addEventListener("click", () => { fecharMenu(); acao(); });
+      b.addEventListener("click", async () => {
+        fecharMenu();
+        await acao();
+        // o cartao foi redesenhado: devolve o foco ao ⋮ dele, para seguir pelo teclado
+        const novo = ui.conteudo.querySelector('.card-tarefa[data-id="' + t.id + '"] .cq-menu-btn');
+        if (novo && document.activeElement === document.body) novo.focus({ preventScroll: true });
+      });
       return b;
     }));
     menu.addEventListener("keydown", (ev) => {
@@ -580,6 +593,7 @@
 
   // ---- ordenar por, filtro rapido e colunas recolhidas
   ui.ordenar.value = state.pref.ordenar;
+  ui.ordenar.dispatchEvent(new Event("change")); // o seletor visual (app.js) so le o valor no change
   ui.ordenar.addEventListener("change", () => { salvarPref({ ordenar: ui.ordenar.value }); desenhar(); });
   ui.rapido.addEventListener("click", (ev) => { const b = ev.target.closest("[data-rapido]"); if (b) { state.rapido = b.dataset.rapido; desenhar(); } });
   const recolher = (topo) => {

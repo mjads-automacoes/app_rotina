@@ -326,9 +326,9 @@ final class Onboarding
         }
 
         $this->clientes->atualizar($actor, $id, ['gestor_id' => $gestorId]);
-        $this->pdo->prepare("UPDATE tarefas SET responsavel_id = ? WHERE cliente_id = ? AND (origem_chave LIKE ? OR origem_chave IN (?, ?))
+        $this->pdo->prepare("UPDATE tarefas SET ordem_quadro = CASE WHEN responsavel_id = ? THEN ordem_quadro END, responsavel_id = ? WHERE cliente_id = ? AND (origem_chave LIKE ? OR origem_chave IN (?, ?))
             AND status_id IN (SELECT id FROM status WHERE tipo != 'fechado')")
-            ->execute([$gestorId, $id, 'onb:' . $id . ':%', 'perfil-google:' . $id, 'perfil-instagram:' . $id]);
+            ->execute([$gestorId, $gestorId, $id, 'onb:' . $id . ':%', 'perfil-google:' . $id, 'perfil-instagram:' . $id]);
 
         return $this->cartao($actor, $id);
     }
