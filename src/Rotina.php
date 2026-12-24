@@ -245,13 +245,13 @@ final class Rotina
      * Visao geral (pedido do dono 01/12/2026): resumo simples do que cada gestor ativo esta fazendo ou deixando de fazer (administradores ficam de fora).
      * Hoje = tarefas com turno e prazo hoje (como na tela Rotina); atrasadas = abertas com prazo antes de hoje.
      */
-    public function visaoGeral(DateTimeImmutable $agora): array
+    public function visaoGeral(DateTimeImmutable $agora, ?int $soPessoa = null): array
     {
         $hoje = $agora->format('Y-m-d');
         $segunda = $agora->modify('monday this week')->format('Y-m-d');
         $pessoas = [];
 
-        foreach ($this->pdo->query("SELECT id, nome, papel FROM usuarios WHERE ativo = 1 AND papel != 'admin' ORDER BY nome")->fetchAll() as $p) {
+        foreach ($this->pdo->query("SELECT id, nome, papel FROM usuarios WHERE ativo = 1 AND papel != 'admin'" . ($soPessoa === null ? '' : ' AND id = ' . $soPessoa) . ' ORDER BY nome')->fetchAll() as $p) {
             $pessoas[(int) $p['id']] = ['id' => (int) $p['id'], 'nome' => (string) $p['nome'], 'papel' => (string) $p['papel'], 'carteira' => 0,
                 'clientes' => ['total' => 0, 'feitos' => 0, 'andamento' => 0, 'parados' => 0], 'checklist' => ['total' => 0, 'feitos' => 0],
                 'atrasadas' => 0, 'semana' => 0, 'ultima' => null, 'pendencias' => []];

@@ -454,7 +454,7 @@ final class App
         }
         // Visao geral (pedido do dono 01/12/2026): quem ve e decidido pelas abas da Equipe
         if ($caminho === '/visao-geral' && $r->metodo === 'GET') {
-            return $this->tela($r, $u, 'visao_geral', ['vg' => $this->n->rotina->visaoGeral($this->agora())]);
+            return $this->visaoGeral($r, $u);
         }
 
         if ($caminho === '/automacoes' && $r->metodo === 'GET') {
@@ -1615,6 +1615,31 @@ final class App
     }
 
     /** Renderiza a view dentro do layout (com menu se houver usuario; centralizado se nao). */
+    /** Visao geral: painel da operacao (24/12/2026) + equipe hoje. Mes ou gestor invalido no endereco = mes atual e todos. */
+    private function visaoGeral(Request $r, array $u): Response
+    {
+        $agora = $this->agora();
+        $painel = $this->n->painel;
+        $atual = $agora->format('Y-m');
+        $gestores = $painel->gestores();
+        $gestor = is_string($r->query['gestor'] ?? null) ? (int) $r->query['gestor'] : 0;
+        $gestor = in_array($gestor, array_map('intval', array_column($gestores, 'id')), true) ? $gestor : null;
+        $mes = is_string($r->query['mes'] ?? null) ? $r->query['mes'] : '';
+        $desde = $painel->clientes($atual, null, $agora)['desde'] ?? $atual;
+        $meses = [];
+        for ($m = $agora->modify('first day of this month'); count($meses) < 12 && $m->format('Y-m') >= min($desde, $atual); $m = $m->modify('-1 month')) {
+            $meses[] = $m->format('Y-m');
+        }
+        $mes = in_array($mes, $meses, true) ? $mes : $atual;
+
+        return $this->tela($r, $u, 'visao_geral', ['vg' => $this->n->rotina->visaoGeral($agora, $gestor), 'painel' => [
+            'mes' => $mes, 'meses' => $meses, 'gestor' => $gestor, 'gestores' => $gestores, 'abas' => Auth::abasEfetivas($u),
+            'clientes' => $painel->clientes($mes, $gestor, $agora), 'movimento' => $painel->movimento($mes, $gestor, $u['papel'] === 'admin'),
+            'atencao' => $painel->atencao($gestor, $agora), 'agentes' => $painel->agentes($mes, $gestor), 'criativos' => $painel->criativos($mes, $gestor, $agora),
+            'social' => $painel->social($mes, $gestor), 'pendencias' => $painel->pendencias($gestor, $agora),
+        ]]);
+    }
+
     private function tela(Request $r, ?array $u, string $view, array $vars = [], int $status = 200): Response
     {
         $flash = $r->sessao->d['flash'] ?? null;

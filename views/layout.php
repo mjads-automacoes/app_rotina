@@ -64,6 +64,7 @@ $scriptsDaPagina = $ativo === 'sites' ? ['sites.js'] : $scriptsDaPagina; // Este
 $scriptsDaPagina = $ativo === 'google' ? ['google.js'] : $scriptsDaPagina; // Perfil Google
 $scriptsDaPagina = $ativo === 'instagram' ? ['google.js'] : $scriptsDaPagina; // Perfil Instagram (mesma tela do Perfil Google)
 $scriptsDaPagina = $ativo === 'metas' ? ['metas-comum.js', 'metas.js'] : $scriptsDaPagina; // Minhas metas (metas-comum.js: medalhas e festa, iguais na Rotina)
+$scriptsDaPagina = $ativo === 'visao_geral' ? ['visao.js'] : $scriptsDaPagina; // Visão geral
 $scriptsDaPagina = $ativo === 'semana' ? ['semana.js'] : $scriptsDaPagina; // Minha semana
 $ativoMenu = $ativo === 'semana' ? 'rotina' : $ativoMenu; // Minha semana fica dentro da aba Rotina
 ?><!doctype html>

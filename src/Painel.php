@@ -32,7 +32,7 @@ final class Painel
         }
 
         $churns = $semMotivo = [];
-        foreach ($this->linhas("SELECT mes, estado, COUNT(*) AS n FROM metas_churn WHERE estado IN ('pendente', 'comercial', 'operacao')", 'gestor_id', $gestorId, 'GROUP BY mes, estado') as $l) {
+        foreach ($this->linhas("SELECT mes, estado, COUNT(*) AS n FROM metas_churn WHERE cliente_id IN (SELECT id FROM clientes) AND estado IN ('pendente', 'comercial', 'operacao')", 'gestor_id', $gestorId, 'GROUP BY mes, estado') as $l) {
             $churns[$l['mes']] = ($churns[$l['mes']] ?? 0) + (int) $l['n'];
             if ($l['estado'] === 'pendente') {
                 $semMotivo[$l['mes']] = (int) $l['n'];
@@ -53,6 +53,28 @@ final class Painel
 
         return ['ativos' => count($this->ativos($gestorId)), 'novos' => $novos[$mes] ?? 0, 'churns' => $churns[$mes] ?? 0,
             'churns_sem_motivo' => $semMotivo[$mes] ?? 0, 'meses' => $meses, 'desde' => $desde];
+    }
+
+    /** Quem entrou e quem saiu no mes, com nome. A observacao do churn so vem quando pedida (tela: so administrador). */
+    public function movimento(string $mes, ?int $gestorId, bool $comObservacao): array
+    {
+        $novos = [];
+        $st = $this->pdo->query("SELECT m.valor, c.id, c.nome, c.gestor_id, u.nome AS gestor FROM meta m JOIN clientes c ON c.id = CAST(substr(m.chave, 12) AS INTEGER)
+            LEFT JOIN usuarios u ON u.id = c.gestor_id WHERE m.chave LIKE 'onboarding:%'");
+        foreach ($st->fetchAll() as $l) {
+            $feito = (string) (json_decode((string) $l['valor'], true)['feito_em'] ?? '');
+            if ($feito !== '' && self::vale($gestorId, $l['gestor_id']) && str_starts_with(self::diaSp($feito), $mes)) {
+                $novos[] = ['cliente_id' => (int) $l['id'], 'nome' => (string) $l['nome'], 'gestor_id' => $l['gestor_id'] === null ? null : (int) $l['gestor_id'], 'gestor' => (string) $l['gestor'], 'dia' => self::diaSp($feito)];
+            }
+        }
+        usort($novos, static fn (array $a, array $b): int => [$b['dia'], $a['nome']] <=> [$a['dia'], $b['nome']]);
+        $motivos = ['pendente' => 'Sem motivo', 'comercial' => 'Comercial', 'operacao' => 'Operação'];
+        $churns = array_map(static fn (array $h): array => ['cliente_id' => (int) $h['cliente_id'], 'nome' => (string) $h['nome'], 'gestor_id' => $h['gestor_id'] === null ? null : (int) $h['gestor_id'],
+            'gestor' => (string) $h['gestor'], 'dia' => (string) $h['desde'], 'motivo' => $motivos[$h['estado']], 'observacao' => $comObservacao ? (string) $h['observacao'] : ''],
+            $this->linhas("SELECT h.*, c.nome, u.nome AS gestor FROM metas_churn h JOIN clientes c ON c.id = h.cliente_id LEFT JOIN usuarios u ON u.id = h.gestor_id
+                WHERE h.estado IN ('pendente', 'comercial', 'operacao') AND h.mes = " . $this->pdo->quote($mes), 'h.gestor_id', $gestorId, 'ORDER BY h.desde DESC, c.nome'));
+
+        return ['novos' => $novos, 'churns' => $churns];
     }
 
     public function atencao(?int $gestorId, DateTimeImmutable $agora): array
@@ -157,11 +179,11 @@ final class Painel
     {
         $hoje = $agora->format('Y-m-d');
         $g = ['gestores' => [], 'social' => [], 'escritorio' => [], 'diretoria' => []];
-        $item = static function (string $texto, string $cliente, mixed $idGestor, ?string $gestor, ?string $prazo, string $parado, string $aba, string $link) use ($hoje): array {
+        $item = static function (string $texto, string $cliente, mixed $idGestor, ?string $gestor, ?string $prazo, string $parado, string $aba, string $link, int $qtd = 1) use ($hoje): array {
             $vencida = $prazo !== null && $prazo !== '' && substr($prazo, 0, 10) < $hoje;
 
             return ['texto' => $texto, 'cliente' => $cliente, 'gestor_id' => $idGestor === null ? null : (int) $idGestor, 'gestor' => (string) $gestor,
-                'dias' => self::dias($vencida ? substr((string) $prazo, 0, 10) : self::diaSp($parado), $hoje), 'vencida' => $vencida, 'aba' => $aba, 'link' => $link];
+                'dias' => self::dias($vencida ? substr((string) $prazo, 0, 10) : self::diaSp($parado), $hoje), 'vencida' => $vencida, 'aba' => $aba, 'link' => $link, 'qtd' => $qtd];
         };
 
         $desligados = array_flip($this->pdo->query("SELECT id FROM clientes WHERE status = 'desligado'")->fetchAll(PDO::FETCH_COLUMN));
@@ -189,11 +211,12 @@ final class Painel
                 (string) $p['cliente'], $p['gestor_id'], $p['gestor'], (string) $p['prazo'], (string) $p['atualizado_em'], 'agentes', '/agentes/' . $p['id']);
         }
 
-        $sql = "SELECT t.titulo, t.prazo, t.responsavel_id, u.nome AS gestor, COALESCE(c.nome, '') AS cliente FROM tarefas t JOIN status s ON s.id = t.status_id
+        // uma linha por pessoa: as tarefas ja aparecem uma a uma em "Equipe hoje" e tomariam a lista toda
+        $sql = "SELECT COUNT(*) AS n, MIN(t.prazo) AS prazo, t.responsavel_id, u.nome AS gestor FROM tarefas t JOIN status s ON s.id = t.status_id
             JOIN usuarios u ON u.id = t.responsavel_id LEFT JOIN clientes c ON c.id = t.cliente_id
             WHERE s.tipo != 'fechado' AND u.ativo = 1 AND u.papel != 'admin' AND (c.status IS NULL OR c.status != 'desligado') AND t.prazo < " . $this->pdo->quote($hoje);
-        foreach ($this->linhas($sql, 't.responsavel_id', $gestorId) as $t) {
-            $g['gestores'][] = $item('Tarefa: ' . $t['titulo'], (string) $t['cliente'], $t['responsavel_id'], $t['gestor'], (string) $t['prazo'], (string) $t['prazo'], 'rotina', '/?gestor=' . (int) $t['responsavel_id']);
+        foreach ($this->linhas($sql, 't.responsavel_id', $gestorId, 'GROUP BY t.responsavel_id') as $t) {
+            $g['gestores'][] = $item($t['n'] . ((int) $t['n'] === 1 ? ' tarefa atrasada' : ' tarefas atrasadas'), '', $t['responsavel_id'], $t['gestor'], (string) $t['prazo'], (string) $t['prazo'], 'rotina', '/?gestor=' . (int) $t['responsavel_id'], (int) $t['n']);
         }
 
         // post de semana passada ainda parado = vencido
@@ -216,10 +239,11 @@ final class Painel
         $r = ['total' => 0, 'vencidas' => 0, 'grupos' => []];
         foreach ($g as $id => $itens) {
             usort($itens, static fn (array $a, array $b): int => [$b['vencida'], $b['dias'], $a['cliente'], $a['texto']] <=> [$a['vencida'], $a['dias'], $b['cliente'], $b['texto']]);
-            $vencidas = count(array_filter($itens, static fn (array $i): bool => $i['vencida']));
-            $r['total'] += count($itens);
+            $total = array_sum(array_column($itens, 'qtd'));
+            $vencidas = array_sum(array_column(array_filter($itens, static fn (array $i): bool => $i['vencida']), 'qtd'));
+            $r['total'] += $total;
             $r['vencidas'] += $vencidas;
-            $r['grupos'][] = ['id' => $id, 'nome' => $nomesGrupo[$id], 'total' => count($itens), 'vencidas' => $vencidas, 'itens' => array_slice($itens, 0, self::LISTA_MAX)];
+            $r['grupos'][] = ['id' => $id, 'nome' => $nomesGrupo[$id], 'total' => $total, 'vencidas' => $vencidas, 'itens' => array_slice($itens, 0, self::LISTA_MAX)];
         }
 
         return $r;

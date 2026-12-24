@@ -4,45 +4,6 @@ declare(strict_types=1);
 
 // Painel da operação na Visão geral (24/12/2026): números, atenção, agentes, criativos, social e pendências.
 
-/** Insere uma linha na tabela e devolve o id. */
-function pn_ins(PDO $pdo, string $tabela, array $d): int
-{
-    $pdo->prepare("INSERT INTO $tabela (" . implode(', ', array_keys($d)) . ') VALUES (' . implode(', ', array_fill(0, count($d), '?')) . ')')->execute(array_values($d));
-
-    return (int) $pdo->lastInsertId();
-}
-
-function pn_agora(): DateTimeImmutable
-{
-    return new DateTimeImmutable('2026-12-24T10:00:00-03:00');
-}
-
-function pn_pedido(PDO $pdo, string $agente, string $status, ?int $cliente, array $mais = []): int
-{
-    return pn_ins($pdo, 'pedidos', $mais + ['agente' => $agente, 'tipo' => 'criativos', 'cliente_id' => $cliente, 'prazo' => '2026-12-30', 'status' => $status,
-        'criado_em' => '2026-12-20T09:00:00-03:00', 'atualizado_em' => '2026-12-22T09:00:00-03:00']);
-}
-
-function pn_entrega(PDO $pdo, int $pedido, string $quando): void
-{
-    pn_ins($pdo, 'pedido_eventos', ['pedido_id' => $pedido, 'tipo' => 'entrega', 'criado_em' => $quando]);
-}
-
-function pn_analise(PDO $pdo, int $cliente, string $data, string $nivel): void
-{
-    pn_ins($pdo, 'analises', ['data' => $data, 'cliente_id' => $cliente, 'nivel' => $nivel, 'criado_em' => $data . 'T08:00:00-03:00']);
-}
-
-function pn_cartao(PDO $pdo, string $tipo, int $cliente, string $coluna, array $mais = []): int
-{
-    return pn_ins($pdo, 'esteira', $mais + ['tipo' => $tipo, 'cliente_id' => $cliente, 'coluna' => $coluna, 'criado_em' => '2026-12-20T09:00:00-03:00', 'atualizado_em' => '2026-12-22T09:00:00-03:00']);
-}
-
-function pn_grupo(array $p, string $id): array
-{
-    return array_column($p['grupos'], null, 'id')[$id];
-}
-
 t('painel: clientes ativos, novos pelo onboarding feito e churns do mes', function (): void {
     [$n, , $ana, $beto, $ids] = cenario_auto();
     $pdo = $n->pdo;
@@ -162,6 +123,13 @@ t('painel: pendencias por quem resolve', function (): void {
     $p = $n->painel->pendencias(null, pn_agora());
     eq(['gestores', 'social', 'escritorio', 'diretoria'], array_column($p['grupos'], 'id'));
     $g = pn_grupo($p, 'gestores');
+    $n->tarefas->criar($ana, ['titulo' => 'Outra', 'prazo' => '2026-12-22', 'responsavel_id' => $ana['id']]);
+    $g = pn_grupo($n->painel->pendencias(null, pn_agora()), 'gestores');
+    eq([5, 4], [$g['total'], count($g['itens'])], 'as tarefas contam uma a uma, mas ficam numa linha por pessoa');
+    $tar = array_values(array_filter($g['itens'], static fn (array $i): bool => $i['aba'] === 'rotina'))[0];
+    eq(['2 tarefas atrasadas', 2, 4], [$tar['texto'], $tar['qtd'], $tar['dias']], 'dias = da mais antiga');
+    $n->pdo->exec("DELETE FROM tarefas WHERE titulo = 'Outra'");
+    $g = pn_grupo($p, 'gestores');
     eq(4, $g['total'], 'criativo, site, google e a tarefa da Ana: ' . json_encode(array_column($g['itens'], 'texto')));
     eq(2, $g['vencidas']);
     ok($g['itens'][0]['vencida'] && $g['itens'][1]['vencida'] && !$g['itens'][2]['vencida'], 'vencidas primeiro');
@@ -184,4 +152,26 @@ t('painel: a lista de pendencias mostra 30 e o total certo', function (): void {
     }
     $g = pn_grupo($n->painel->pendencias(null, pn_agora()), 'gestores');
     eq([35, 30], [$g['total'], count($g['itens'])]);
+});
+
+t('painel: novos e churns do mes com nome; observacao so quando pedida', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    pn_ins($n->pdo, 'meta', ['chave' => 'onboarding:' . $ids['novo'], 'valor' => '{"feito_em":"2026-12-10T10:00:00-03:00"}']);
+    pn_ins($n->pdo, 'metas_churn', ['cliente_id' => $ids['bill'], 'gestor_id' => $ana['id'], 'mes' => '2026-12', 'desde' => '2026-12-15', 'estado' => 'comercial', 'observacao' => 'segredo']);
+    $m = $n->painel->movimento('2026-12', null, false);
+    eq([['NOVO', 'Ana', '2026-12-10']], array_map(fn ($x) => [$x['nome'], $x['gestor'], $x['dia']], $m['novos']));
+    eq([['BILL BORRACHA', 'Comercial', '']], array_map(fn ($x) => [$x['nome'], $x['motivo'], $x['observacao']], $m['churns']));
+    eq('segredo', $n->painel->movimento('2026-12', null, true)['churns'][0]['observacao']);
+    eq([], $n->painel->movimento('2026-11', null, true)['churns']);
+});
+
+t('grafico: colunas com uma marca por valor, zeros sem erro e texto escapado', function (): void {
+    $svg = Grafico::colunas(['dez', 'jan'], [['nome' => 'Novos', 'classe' => 's1', 'valores' => [4, 0]], ['nome' => 'A<b>', 'classe' => 's2', 'valores' => [2, 1]]]);
+    eq(3, substr_count($svg, 'data-dica='));
+    ok(str_contains($svg, 'aria-label="dez: Novos 4, A&lt;b&gt; 2; jan: Novos 0, A&lt;b&gt; 1"'), $svg);
+    ok(!str_contains($svg, '<b>') && !str_contains($svg, 'style='), 'escapado e sem estilo embutido');
+    eq(0, substr_count(Grafico::colunas(['dez'], [['nome' => 'Novos', 'classe' => 's1', 'valores' => [0]]]), 'data-dica='));
+    ok(str_contains(Grafico::colunas([], []), '<svg'), 'vazio nao quebra');
+    ok(str_contains(Grafico::barras([['nome' => 'X & Y', 'valor' => 0]]), 'X &amp; Y'), 'barras com zero');
+    eq(2, substr_count(Grafico::faixa([['nome' => 'Vermelho', 'classe' => 'vermelho', 'valor' => 1], ['nome' => 'Verde', 'classe' => 'verde', 'valor' => 3], ['nome' => 'Amarelo', 'classe' => 'amarelo', 'valor' => 0]]), 'data-dica='));
 });

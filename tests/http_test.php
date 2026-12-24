@@ -818,3 +818,34 @@ t('API do quadro: ordem das tarefas (responsavel muda; quem so ve a tarefa receb
     $pdo->exec("UPDATE tarefas SET responsavel_id = (SELECT id FROM usuarios WHERE email = 'beto@exemplo.com') WHERE id = " . (int) $a);
     eq(403, api($app, $ana, '/api/tarefas/ordem', ['tarefa_id' => $a, 'antes_de' => $b])['status']);
 });
+
+t('visao geral: painel com numeros, quadros, filtros e links so do que a pessoa abre', function (): void {
+    [$app, $pdo, $admin, $ana] = cenario_http();
+    $n = Nucleo::montar($pdo);
+    $idAna = (int) $pdo->query("SELECT id FROM usuarios WHERE email = 'ana@exemplo.com'")->fetchColumn();
+    $idBeto = (int) $pdo->query("SELECT id FROM usuarios WHERE email = 'beto@exemplo.com'")->fetchColumn();
+    $mes = '2026-11'; // o relogio do teste
+    $c = $n->clientes->criar(['id' => $idAna, 'papel' => 'gestor', 'nome' => 'Ana'], ['nome' => 'A<b>&C', 'dias' => ['segunda'], 'turno' => 'manha']);
+    $b = $n->clientes->criar(['id' => $idBeto, 'papel' => 'gestor', 'nome' => 'Beto'], ['nome' => 'DO BETO', 'dias' => ['segunda'], 'turno' => 'manha', 'status' => 'alerta']);
+    pn_ins($pdo, 'metas_carteira', ['data' => $mes . '-01', 'cliente_id' => $c, 'gestor_id' => $idAna]);
+    pn_ins($pdo, 'metas_churn', ['cliente_id' => $c, 'gestor_id' => $idAna, 'mes' => $mes, 'desde' => $mes . '-01', 'estado' => 'pendente', 'observacao' => 'segredo do dono']);
+    $ped = pn_pedido($pdo, 'criativos', 'para_aprovacao', $b);
+    $h = req($app, $admin, 'GET', '/visao-geral')->body;
+    foreach (['Clientes ativos', 'Clientes novos', 'Churns', 'Em atenção', 'Pendências', 'Entraram e saíram', 'Clientes em atenção', 'Operação dos agentes', 'Criativos feitos por semana', 'Social media da semana', 'Pendências, por quem resolve', 'Equipe hoje', 'Feito hoje'] as $texto) {
+        ok(str_contains($h, $texto), 'falta: ' . $texto);
+    }
+    ok(str_contains($h, 'A&lt;b&gt;&amp;C') && !str_contains($h, 'A<b>'), 'nome escapado');
+    ok(!preg_match('/<[^>]*\sstyle=/', $h), 'sem estilo embutido');
+    ok(str_contains($h, 'segredo do dono') && str_contains($h, '/agentes/' . $ped), 'admin ve a observacao e o link');
+    $r = req($app, $admin, 'GET', '/visao-geral', [], ['mes' => 'xx', 'gestor' => '999']);
+    eq(200, $r->status);
+    ok(str_contains($r->body, 'value="' . $mes . '" selected'), 'volta para o mes atual');
+    eq(200, req($app, $admin, 'GET', '/visao-geral', [], ['mes' => ['a'], 'gestor' => ['b']])->status, 'lista no endereco nao quebra');
+    $soAna = req($app, $admin, 'GET', '/visao-geral', [], ['gestor' => (string) $idAna])->body;
+    ok(!str_contains($soAna, 'DO BETO') && str_contains($soAna, 'A&lt;b&gt;'), 'filtro por gestor');
+    req($app, $admin, 'POST', '/equipe/' . $idAna . '/editar', ['csrf' => (string) $admin->d['csrf'], 'nome' => 'Ana', 'email' => 'ana@exemplo.com', 'abas_enviado' => '1', 'abas' => ['visao_geral', 'agentes']]);
+    $da = req($app, $ana, 'GET', '/visao-geral')->body;
+    ok(str_contains($da, 'DO BETO'), 'quem tem a aba ve a operacao toda');
+    ok(!str_contains($da, 'segredo do dono'), 'sem a observacao do churn');
+    ok(!str_contains($da, '/agentes/' . $ped) && !str_contains($da, 'href="/metas"') && !str_contains($da, 'href="/clientes/'), 'sem link que ela nao abre');
+});

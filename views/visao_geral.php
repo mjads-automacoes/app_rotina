@@ -1,5 +1,5 @@
 <?php
-/** @var Request $r @var array $usuario @var array $vg */
+/** @var Request $r @var array $usuario @var array $vg @var array $painel */
 // Visao geral (pedido do dono 01/12/2026): resumo simples do que cada pessoa esta fazendo ou deixando de fazer hoje.
 $agora = new DateTimeImmutable($vg['agora']);
 $res = $vg['resumo'];
@@ -31,6 +31,8 @@ $iniciais = static function (string $nome): string {
 
     return mb_strtoupper(mb_substr($partes[0], 0, 1) . (count($partes) > 1 ? mb_substr((string) end($partes), 0, 1) : mb_substr($partes[0], 1, 1)));
 };
+$mesesNomes = ['', 'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+$nomeMes = static fn (string $m): string => $mesesNomes[(int) substr($m, 5)] . ' de ' . substr($m, 0, 4);
 $cores = ['#ec4899', '#3b82f6', '#14b8a6', '#f59e0b', '#8b5cf6', '#ef4444', '#22c55e', '#06b6d4'];
 ?>
 <header class="pagina-topo vg-topo">
@@ -38,8 +40,16 @@ $cores = ['#ec4899', '#3b82f6', '#14b8a6', '#f59e0b', '#8b5cf6', '#ef4444', '#22
     <h1>Visão geral</h1>
     <p class="muted">Hoje, <?= e($dias[(int) $agora->format('w')]) ?> <?= e($agora->format('d/m')) ?> · atualizado às <?= e($agora->format('H:i')) ?></p>
   </div>
-  <a class="btn btn-contorno btn-mini" href="/visao-geral">Atualizar</a>
+  <form class="pn-filtros" method="get" action="/visao-geral">
+    <label><select name="mes" aria-label="Mês"><?php foreach ($painel['meses'] as $m): ?><option value="<?= e($m) ?>"<?= $m === $painel['mes'] ? ' selected' : '' ?>><?= e($nomeMes($m)) ?></option><?php endforeach; ?></select></label>
+    <label><select name="gestor" aria-label="Gestor"><option value="">Todos os gestores</option><?php foreach ($painel['gestores'] as $g): ?><option value="<?= (int) $g['id'] ?>"<?= (int) $g['id'] === $painel['gestor'] ? ' selected' : '' ?>><?= e($g['nome']) ?></option><?php endforeach; ?></select></label>
+    <button class="btn btn-contorno btn-mini" type="submit">Aplicar</button>
+  </form>
 </header>
+
+<?php require __DIR__ . '/_painel.php'; ?>
+
+<h2 class="pn-secao">Equipe hoje</h2>
 
 <section class="vg-resumo" aria-label="Resumo do dia">
   <div class="vg-numero">

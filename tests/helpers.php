@@ -107,3 +107,43 @@ function t_resumo(): int
 
     return $falhas === [] ? 0 : 1;
 }
+
+// Painel da Visao geral (24/12/2026): linhas gravadas direto no banco, usadas por painel_test e http_test
+/** Insere uma linha na tabela e devolve o id. */
+function pn_ins(PDO $pdo, string $tabela, array $d): int
+{
+    $pdo->prepare("INSERT INTO $tabela (" . implode(', ', array_keys($d)) . ') VALUES (' . implode(', ', array_fill(0, count($d), '?')) . ')')->execute(array_values($d));
+
+    return (int) $pdo->lastInsertId();
+}
+
+function pn_agora(): DateTimeImmutable
+{
+    return new DateTimeImmutable('2026-12-24T10:00:00-03:00');
+}
+
+function pn_pedido(PDO $pdo, string $agente, string $status, ?int $cliente, array $mais = []): int
+{
+    return pn_ins($pdo, 'pedidos', $mais + ['agente' => $agente, 'tipo' => 'criativos', 'cliente_id' => $cliente, 'prazo' => '2026-12-30', 'status' => $status,
+        'criado_em' => '2026-12-20T09:00:00-03:00', 'atualizado_em' => '2026-12-22T09:00:00-03:00']);
+}
+
+function pn_entrega(PDO $pdo, int $pedido, string $quando): void
+{
+    pn_ins($pdo, 'pedido_eventos', ['pedido_id' => $pedido, 'tipo' => 'entrega', 'criado_em' => $quando]);
+}
+
+function pn_analise(PDO $pdo, int $cliente, string $data, string $nivel): void
+{
+    pn_ins($pdo, 'analises', ['data' => $data, 'cliente_id' => $cliente, 'nivel' => $nivel, 'criado_em' => $data . 'T08:00:00-03:00']);
+}
+
+function pn_cartao(PDO $pdo, string $tipo, int $cliente, string $coluna, array $mais = []): int
+{
+    return pn_ins($pdo, 'esteira', $mais + ['tipo' => $tipo, 'cliente_id' => $cliente, 'coluna' => $coluna, 'criado_em' => '2026-12-20T09:00:00-03:00', 'atualizado_em' => '2026-12-22T09:00:00-03:00']);
+}
+
+function pn_grupo(array $p, string $id): array
+{
+    return array_column($p['grupos'], null, 'id')[$id];
+}
