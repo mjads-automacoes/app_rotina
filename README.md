@@ -14,6 +14,7 @@ Não depende do WhatsRedirect (sem código, banco, login nem domínio em comum).
 |---|---|
 | **Rotina** | Modo foco, só o dia de hoje: "Check List do Dia" à esquerda (Manhã e Tarde), cliente em foco no centro (Nota da Tarefa, Ver Informações em pop-up, Iniciar e depois Concluir), clientes do dia à direita. |
 | **Tarefas** | Painel dentro da tela Rotina (endereço `/#tarefas`). Estilo ClickUp, simples: **Lista** e **Quadro** (arrastar para a coluna e a posição desejadas, menu ⋮, ordenar por, filtro rápido e colunas recolhíveis), filtros, tarefa rápida, e gaveta com status, responsável, prioridade, prazo, cliente, etiquetas, descrição, **checklist**, **comentários** e linha do tempo de atividade. |
+| **Visão geral** | Painel da operação para gerentes e dono: clientes ativos, novos e churns, clientes em atenção, produção dos agentes, criativos por semana, social media e pendências, com filtro de mês e gestor. Embaixo, a equipe hoje. |
 | **Clientes** | Cards + ficha completa (empresa, contato, plataformas, orçamento, observações, dias/turno da rotina), notas e as tarefas do cliente. |
 | **Automações** | "Quando X, faça Y" (veja abaixo). Liga/desliga, executar agora, histórico de execuções e construtor visual. |
 | **Integrações** | Traz clientes e comentários de uma lista do ClickUp; as notas da ficha viram comentários lá. |
@@ -48,6 +49,7 @@ Com os dados de exemplo, entre com `admin` / `1` (ou `ana` / `1`). Sem eles, a t
 ```powershell
 php tests/run.php          # 88 testes: banco, login, clientes, tarefas, automações, rotina, importação, dados de exemplo e camada web
 node tests/browser_test.js # ponta a ponta no Edge (todas as telas, os 2 temas e o celular); SHOT=pasta salva prints
+node tests/visao_browser_test.js # Visão geral: gráficos, dica, filtros, 3 temas e celular
 ```
 
 ## Configuração (variáveis de ambiente)

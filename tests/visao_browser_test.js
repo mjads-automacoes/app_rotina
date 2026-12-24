@@ -91,8 +91,8 @@ echo 'ok';
 
     await entrar('chefe');
     await ir('/visao-geral');
-    assert.equal(await ev("getComputedStyle(document.querySelector('.pn-filtros button')).display"), 'none', 'com JS nao precisa do Aplicar');
-    const filtros = () => ev("[...document.querySelectorAll('.pn-filtros .selecao')].map((c) => Math.round(c.getBoundingClientRect().width)).filter((l) => l >= 120).length");
+    assert.equal(await ev("getComputedStyle(document.querySelector('.pn-filtros button[type=submit]')).display"), 'none', 'com JS nao precisa do Aplicar');
+    const filtros = () => ev("[...document.querySelectorAll('.pn-filtros .selecao button')].map((c) => Math.round(c.getBoundingClientRect().width)).filter((l) => l >= 120).length");
     assert.equal(await filtros(), 2, 'filtros de mes e gestor aparecem');
     assert.equal(await ev("document.querySelectorAll('.pn-quadro').length"), 6);
     // dica no mouse e no teclado

@@ -1,6 +1,6 @@
 # Nova Visão geral: painel da operação
 
-Pedido do dono (24/12/2026): gerentes e dono entram e veem a operação de modo geral, com gráficos: churns, clientes novos, clientes em atenção, operação dos agentes, criativos feitos, social media e pendências. **Situação: aguardando aprovação. Nada construído.**
+Pedido do dono (24/12/2026): gerentes e dono entram e veem a operação de modo geral, com gráficos: churns, clientes novos, clientes em atenção, operação dos agentes, criativos feitos, social media e pendências. **Situação: aprovado e construído em 24/12/2026.**
 
 ## Objetivo
 Responder em menos de um minuto: a carteira cresce ou encolhe, quem está em risco, os agentes estão entregando, o que está parado e com quem.
@@ -18,7 +18,7 @@ O mês vale para Clientes novos, Churns, entregas dos agentes, criativos e satis
 ## Como cada número é contado
 | Número | Regra |
 |---|---|
-| Clientes ativos | Situações que entram na rotina, menos `churn` |
+| Clientes ativos | Situações que entram na rotina, menos `churn` e menos quem está (ou voltou) no onboarding |
 | Clientes novos | Onboarding marcado como Feito no mês (`meta` `onboarding:<id>`, `feito_em`). Não usa a data de cadastro, porque importação também cadastra |
 | Churns | `metas_churn` do mês nos estados `pendente`, `comercial` e `operacao`. `cancelado` e `desfeito` não contam. "Sem motivo" = `pendente` |
 | Entraram e saíram | Os dois números acima, até 6 meses, a partir do primeiro mês com dado |

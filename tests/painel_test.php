@@ -175,3 +175,39 @@ t('grafico: colunas com uma marca por valor, zeros sem erro e texto escapado', f
     ok(str_contains(Grafico::barras([['nome' => 'X & Y', 'valor' => 0]]), 'X &amp; Y'), 'barras com zero');
     eq(2, substr_count(Grafico::faixa([['nome' => 'Vermelho', 'classe' => 'vermelho', 'valor' => 1], ['nome' => 'Verde', 'classe' => 'verde', 'valor' => 3], ['nome' => 'Amarelo', 'classe' => 'amarelo', 'valor' => 0]]), 'data-dica='));
 });
+
+t('painel: cliente que voltou para o onboarding nao conta como ativo nem em atencao', function (): void {
+    [$n, , , , $ids] = cenario_auto();
+    $n->pdo->exec("UPDATE clientes SET em_onboarding = 1, status = 'alerta' WHERE id = " . $ids['bill']);
+    eq(2, $n->painel->clientes('2026-12', null, pn_agora())['ativos']);
+    $a = $n->painel->atencao(null, pn_agora());
+    eq([0, 2], [$a['total'], array_sum($a['semaforo'])]);
+});
+
+t('painel: churn guarda o gestor da epoca e o link usa o gestor de hoje', function (): void {
+    [$n, , $ana, $beto, $ids] = cenario_auto();
+    pn_ins($n->pdo, 'metas_churn', ['cliente_id' => $ids['bill'], 'gestor_id' => $ana['id'], 'mes' => '2026-12', 'desde' => '2026-12-15', 'estado' => 'comercial']);
+    $n->pdo->exec('UPDATE clientes SET gestor_id = ' . (int) $beto['id'] . ' WHERE id = ' . $ids['bill']);
+    $c = $n->painel->movimento('2026-12', (int) $ana['id'], false)['churns'][0];
+    eq(['Ana', (int) $beto['id']], [$c['gestor'], $c['gestor_id']]);
+});
+
+t('painel: primeiro mes com dado vem da entrega, do onboarding ou da carteira', function (): void {
+    [$n, , $ana, , $ids] = cenario_auto();
+    eq(null, $n->painel->primeiroMes());
+    pn_ins($n->pdo, 'metas_carteira', ['data' => '2026-12-14', 'cliente_id' => $ids['bill'], 'gestor_id' => $ana['id']]);
+    eq('2026-12', $n->painel->primeiroMes());
+    pn_entrega($n->pdo, pn_pedido($n->pdo, 'criativos', 'concluido', $ids['bill']), '2026-11-28T10:00:00-03:00');
+    eq('2026-11', $n->painel->primeiroMes());
+    pn_ins($n->pdo, 'meta', ['chave' => 'onboarding:' . $ids['novo'], 'valor' => '{"feito_em":"2026-10-10T10:00:00-03:00"}']);
+    pn_ins($n->pdo, 'meta', ['chave' => 'onboarding:' . $ids['db'], 'valor' => '{"feito_em":"0 lixo"}']);
+    eq('2026-10', $n->painel->primeiroMes());
+});
+
+t('painel: cartao parado conta desde que entrou na etapa, nao desde a ultima mexida', function (): void {
+    [$n, , , , $ids] = cenario_auto();
+    $extra = json_encode(['linha' => [['t' => '2026-12-14T09:00:00-03:00', 'quem' => 'Ana', 'texto' => '→ Prévia'], ['t' => '2026-12-22T09:00:00-03:00', 'quem' => 'Ana', 'texto' => 'Salvou o briefing do gestor']]]);
+    pn_cartao($n->pdo, 'site', $ids['db'], 'previa', ['prazo' => '2026-12-30', 'extra' => $extra]);
+    pn_cartao($n->pdo, 'google', $ids['db'], 'proposta', ['prazo' => '2026-12-30', 'extra' => $extra]);
+    eq([10, 10], array_column(pn_grupo($n->painel->pendencias(null, pn_agora()), 'gestores')['itens'], 'dias'));
+});

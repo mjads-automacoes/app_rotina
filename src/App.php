@@ -1614,7 +1614,6 @@ final class App
         return array_values(array_filter($this->n->auth->listar(), static fn (array $x): bool => (int) $x['ativo'] === 1));
     }
 
-    /** Renderiza a view dentro do layout (com menu se houver usuario; centralizado se nao). */
     /** Visao geral: painel da operacao (24/12/2026) + equipe hoje. Mes ou gestor invalido no endereco = mes atual e todos. */
     private function visaoGeral(Request $r, array $u): Response
     {
@@ -1625,7 +1624,7 @@ final class App
         $gestor = is_string($r->query['gestor'] ?? null) ? (int) $r->query['gestor'] : 0;
         $gestor = in_array($gestor, array_map('intval', array_column($gestores, 'id')), true) ? $gestor : null;
         $mes = is_string($r->query['mes'] ?? null) ? $r->query['mes'] : '';
-        $desde = $painel->clientes($atual, null, $agora)['desde'] ?? $atual;
+        $desde = $painel->primeiroMes() ?? $atual;
         $meses = [];
         for ($m = $agora->modify('first day of this month'); count($meses) < 12 && $m->format('Y-m') >= min($desde, $atual); $m = $m->modify('-1 month')) {
             $meses[] = $m->format('Y-m');
@@ -1640,6 +1639,7 @@ final class App
         ]]);
     }
 
+    /** Renderiza a view dentro do layout (com menu se houver usuario; centralizado se nao). */
     private function tela(Request $r, ?array $u, string $view, array $vars = [], int $status = 200): Response
     {
         $flash = $r->sessao->d['flash'] ?? null;

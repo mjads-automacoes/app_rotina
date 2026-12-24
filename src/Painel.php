@@ -55,6 +55,19 @@ final class Painel
             'churns_sem_motivo' => $semMotivo[$mes] ?? 0, 'meses' => $meses, 'desde' => $desde];
     }
 
+    /** Primeiro mes que da para escolher no filtro: o da primeira foto da carteira, onboarding feito ou entrega. */
+    public function primeiroMes(): ?string
+    {
+        $dias = [(string) $this->pdo->query('SELECT MIN(data) FROM metas_carteira')->fetchColumn(),
+            self::diaSp((string) $this->pdo->query("SELECT MIN(criado_em) FROM pedido_eventos WHERE tipo = 'entrega'")->fetchColumn())];
+        foreach ($this->pdo->query("SELECT valor FROM meta WHERE chave LIKE 'onboarding:%'")->fetchAll(PDO::FETCH_COLUMN) as $v) {
+            $dias[] = self::diaSp((string) (json_decode((string) $v, true)['feito_em'] ?? ''));
+        }
+        $meses = array_map(static fn (string $d): string => substr($d, 0, 7), array_filter($dias, static fn (string $d): bool => preg_match('/^20\d\d-\d\d-\d\d/', $d) === 1));
+
+        return $meses === [] ? null : min($meses);
+    }
+
     /** Quem entrou e quem saiu no mes, com nome. A observacao do churn so vem quando pedida (tela: so administrador). */
     public function movimento(string $mes, ?int $gestorId, bool $comObservacao): array
     {
@@ -69,9 +82,9 @@ final class Painel
         }
         usort($novos, static fn (array $a, array $b): int => [$b['dia'], $a['nome']] <=> [$a['dia'], $b['nome']]);
         $motivos = ['pendente' => 'Sem motivo', 'comercial' => 'Comercial', 'operacao' => 'Operação'];
-        $churns = array_map(static fn (array $h): array => ['cliente_id' => (int) $h['cliente_id'], 'nome' => (string) $h['nome'], 'gestor_id' => $h['gestor_id'] === null ? null : (int) $h['gestor_id'],
+        $churns = array_map(static fn (array $h): array => ['cliente_id' => (int) $h['cliente_id'], 'nome' => (string) $h['nome'], 'gestor_id' => $h['gestor_atual'] === null ? null : (int) $h['gestor_atual'], // o link segue o gestor de hoje; o nome, o da epoca
             'gestor' => (string) $h['gestor'], 'dia' => (string) $h['desde'], 'motivo' => $motivos[$h['estado']], 'observacao' => $comObservacao ? (string) $h['observacao'] : ''],
-            $this->linhas("SELECT h.*, c.nome, u.nome AS gestor FROM metas_churn h JOIN clientes c ON c.id = h.cliente_id LEFT JOIN usuarios u ON u.id = h.gestor_id
+            $this->linhas("SELECT h.*, c.nome, c.gestor_id AS gestor_atual, u.nome AS gestor FROM metas_churn h JOIN clientes c ON c.id = h.cliente_id LEFT JOIN usuarios u ON u.id = h.gestor_id
                 WHERE h.estado IN ('pendente', 'comercial', 'operacao') AND h.mes = " . $this->pdo->quote($mes), 'h.gestor_id', $gestorId, 'ORDER BY h.desde DESC, c.nome'));
 
         return ['novos' => $novos, 'churns' => $churns];
@@ -197,7 +210,7 @@ final class Painel
                 if ($aba === 'sites') {
                     $comSite[$c['cliente_id']] = true;
                 }
-                $g['gestores'][] = $item($nome . ': ' . $c['etapa'], (string) $c['cliente_nome'], $c['gestor_id'], $c['gestor_nome'], $c['prazo_atual'], (string) $c['atualizado_em'], $aba, '/' . $aba);
+                $g['gestores'][] = $item($nome . ': ' . $c['etapa'], (string) $c['cliente_nome'], $c['gestor_id'], $c['gestor_nome'], $c['prazo_atual'], self::entrouNaEtapa($c), $aba, '/' . $aba);
             }
         }
 
@@ -255,13 +268,13 @@ final class Painel
         return $this->pdo->query("SELECT u.id, u.nome FROM usuarios u WHERE u.ativo = 1 AND u.papel != 'admin' AND EXISTS (SELECT 1 FROM clientes c WHERE c.gestor_id = u.id) ORDER BY u.nome COLLATE NOCASE")->fetchAll();
     }
 
-    /** Clientes em situacao que entra na rotina, menos churn. */
+    /** Clientes em situacao que entra na rotina, menos churn e quem ainda esta (ou voltou) no onboarding. */
     private function ativos(?int $gestorId): array
     {
         $sit = array_values(array_diff(Clientes::situacoesNaRotina($this->pdo), ['churn'])) ?: ['-'];
 
         return $this->linhas('SELECT c.id, c.nome, c.status, c.gestor_id, u.nome AS gestor FROM clientes c LEFT JOIN usuarios u ON u.id = c.gestor_id
-            WHERE c.status IN (' . implode(', ', array_map(fn (string $s): string => $this->pdo->quote($s), $sit)) . ')', 'c.gestor_id', $gestorId);
+            WHERE c.em_onboarding = 0 AND c.status IN (' . implode(', ', array_map(fn (string $s): string => $this->pdo->quote($s), $sit)) . ')', 'c.gestor_id', $gestorId);
     }
 
     private function pedidosAbertos(?int $gestorId): array
@@ -303,8 +316,23 @@ final class Painel
         return max(0, (int) (new DateTimeImmutable($de))->diff(new DateTimeImmutable($ate))->format('%r%a'));
     }
 
+    /** Quando o cartao entrou na etapa atual: atualizado_em muda ate quando so se salva o briefing. */
+    private static function entrouNaEtapa(array $cartao): string
+    {
+        foreach (array_reverse($cartao['extra']['linha']) as $l) {
+            if (str_starts_with((string) ($l['texto'] ?? ''), '→') && ($l['t'] ?? '') !== '') {
+                return (string) $l['t'];
+            }
+        }
+
+        return (string) $cartao['atualizado_em'];
+    }
+
     private static function diaSp(string $quando): string
     {
+        if ($quando === '') {
+            return ''; // vazio nao e hoje
+        }
         try {
             return (new DateTimeImmutable($quando))->setTimezone(new DateTimeZone('America/Sao_Paulo'))->format('Y-m-d');
         } catch (Throwable) {

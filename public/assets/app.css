@@ -2746,7 +2746,7 @@ button.onb-abrir:hover { text-decoration: underline; }
 :root[data-tema=claro] { --serie-1: #257de0; --serie-2: #f47230; }
 .pn-filtros { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .pn-filtros label { width: 200px; }
-.pn-filtros.com-js button { display: none; }
+.pn-filtros.com-js button[type=submit] { display: none; }
 .pn-numeros { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 .pn-numeros .vg-numero { color: inherit; text-decoration: none; }
 .pn-numeros .vg-numero:hover { border-color: var(--borda-forte); border-left-color: var(--tom); }
