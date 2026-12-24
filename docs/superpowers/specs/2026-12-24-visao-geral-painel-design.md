@@ -44,7 +44,7 @@ Cliente desligado não entra em nada que é "agora". O filtro de gestor usa o ge
 - **Social sai só da esteira.** Em 24/12 havia 107 pedidos de social em "Para aprovação" que em grande parte repetem posts da esteira; somados, dariam um atraso que não existe. Limpar esses pedidos é outro assunto.
 
 ## Quem vê
-Quem tem a aba Visão geral: administradores e as pessoas (ou níveis) marcadas em Equipe. Todos veem os mesmos números. O texto do motivo do churn aparece só para administrador. Os links só aparecem para quem pode abrir a aba de destino.
+Quem tem a aba Visão geral: administradores e as pessoas (ou níveis) marcadas em Equipe. Todos veem os mesmos números. O motivo do churn (a categoria Comercial ou Operação e o texto) aparece só para administrador. Os links só aparecem para quem pode abrir a aba de destino.
 
 ## Dados que faltam
 O histórico de churn e de análise começa em dezembro de 2026. O gráfico começa no primeiro mês com dado e avisa "Histórico desde dez/2026". Sem dado, o quadro diz isso; nunca mostra zero no lugar de "não sei". Churn só é registrado para cliente que estava na carteira de um gestor que participa das metas.

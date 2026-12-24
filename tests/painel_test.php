@@ -154,14 +154,15 @@ t('painel: a lista de pendencias mostra 30 e o total certo', function (): void {
     eq([35, 30], [$g['total'], count($g['itens'])]);
 });
 
-t('painel: novos e churns do mes com nome; observacao so quando pedida', function (): void {
+t('painel: novos e churns do mes com nome; motivo e observacao so quando pedidos', function (): void {
     [$n, , $ana, , $ids] = cenario_auto();
     pn_ins($n->pdo, 'meta', ['chave' => 'onboarding:' . $ids['novo'], 'valor' => '{"feito_em":"2026-12-10T10:00:00-03:00"}']);
     pn_ins($n->pdo, 'metas_churn', ['cliente_id' => $ids['bill'], 'gestor_id' => $ana['id'], 'mes' => '2026-12', 'desde' => '2026-12-15', 'estado' => 'comercial', 'observacao' => 'segredo']);
     $m = $n->painel->movimento('2026-12', null, false);
     eq([['NOVO', 'Ana', '2026-12-10']], array_map(fn ($x) => [$x['nome'], $x['gestor'], $x['dia']], $m['novos']));
-    eq([['BILL BORRACHA', 'Comercial', '']], array_map(fn ($x) => [$x['nome'], $x['motivo'], $x['observacao']], $m['churns']));
-    eq('segredo', $n->painel->movimento('2026-12', null, true)['churns'][0]['observacao']);
+    eq([['BILL BORRACHA', '', '']], array_map(fn ($x) => [$x['nome'], $x['motivo'], $x['observacao']], $m['churns']));
+    $adm = $n->painel->movimento('2026-12', null, true)['churns'][0];
+    eq(['Comercial', 'segredo'], [$adm['motivo'], $adm['observacao']]);
     eq([], $n->painel->movimento('2026-11', null, true)['churns']);
 });
 

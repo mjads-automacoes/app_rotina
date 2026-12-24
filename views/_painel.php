@@ -44,7 +44,7 @@ $mesTxt = mb_strtolower($nomeMes($painel['mes']));
     <?php if ($mov['novos'] !== [] || $mov['churns'] !== []): ?>
       <details class="pn-mais"><summary>Quem entrou e quem saiu em <?= e($mesTxt) ?></summary>
         <ul class="pn-lista">
-          <?php foreach ($mov['churns'] as $c): ?><li><span><strong><?= $cliente($c) ?></strong><small>Saiu em <?= e($dm($c['dia'])) ?> · <?= e($c['gestor'] ?: 'sem gestor') ?> · <?= e($c['motivo']) ?><?= $c['observacao'] !== '' ? ': ' . e($c['observacao']) : '' ?></small></span></li><?php endforeach; ?>
+          <?php foreach ($mov['churns'] as $c): ?><li><span><strong><?= $cliente($c) ?></strong><small>Saiu em <?= e($dm($c['dia'])) ?> · <?= e($c['gestor'] ?: 'sem gestor') ?><?= $c['motivo'] !== '' ? ' · ' . e($c['motivo']) : '' ?><?= $c['observacao'] !== '' ? ': ' . e($c['observacao']) : '' ?></small></span></li><?php endforeach; ?>
           <?php foreach ($mov['novos'] as $c): ?><li><span><strong><?= $cliente($c) ?></strong><small>Entrou em <?= e($dm($c['dia'])) ?> · <?= e($c['gestor'] ?: 'sem gestor') ?></small></span></li><?php endforeach; ?>
         </ul>
       </details>

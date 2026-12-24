@@ -829,6 +829,7 @@ t('visao geral: painel com numeros, quadros, filtros e links so do que a pessoa 
     $b = $n->clientes->criar(['id' => $idBeto, 'papel' => 'gestor', 'nome' => 'Beto'], ['nome' => 'DO BETO', 'dias' => ['segunda'], 'turno' => 'manha', 'status' => 'alerta']);
     pn_ins($pdo, 'metas_carteira', ['data' => $mes . '-01', 'cliente_id' => $c, 'gestor_id' => $idAna]);
     pn_ins($pdo, 'metas_churn', ['cliente_id' => $c, 'gestor_id' => $idAna, 'mes' => $mes, 'desde' => $mes . '-01', 'estado' => 'pendente', 'observacao' => 'segredo do dono']);
+    pn_ins($pdo, 'metas_churn', ['cliente_id' => $b, 'gestor_id' => $idBeto, 'mes' => $mes, 'desde' => $mes . '-01', 'estado' => 'operacao']);
     $ped = pn_pedido($pdo, 'criativos', 'para_aprovacao', $b);
     $h = req($app, $admin, 'GET', '/visao-geral')->body;
     foreach (['Clientes ativos', 'Clientes novos', 'Churns', 'Em atenção', 'Pendências', 'Entraram e saíram', 'Clientes em atenção', 'Operação dos agentes', 'Criativos feitos por semana', 'Social media da semana', 'Pendências, por quem resolve', 'Equipe hoje', 'Feito hoje'] as $texto) {
@@ -837,6 +838,7 @@ t('visao geral: painel com numeros, quadros, filtros e links so do que a pessoa 
     ok(str_contains($h, 'A&lt;b&gt;&amp;C') && !str_contains($h, 'A<b>'), 'nome escapado');
     ok(!preg_match('/<[^>]*\sstyle=/', $h), 'sem estilo embutido');
     ok(str_contains($h, 'segredo do dono') && str_contains($h, '/agentes/' . $ped), 'admin ve a observacao e o link');
+    ok(str_contains($h, '· Operação'), 'admin ve a categoria do churn');
     $r = req($app, $admin, 'GET', '/visao-geral', [], ['mes' => 'xx', 'gestor' => '999']);
     eq(200, $r->status);
     ok(str_contains($r->body, 'value="' . $mes . '" selected'), 'volta para o mes atual');
@@ -847,5 +849,6 @@ t('visao geral: painel com numeros, quadros, filtros e links so do que a pessoa 
     $da = req($app, $ana, 'GET', '/visao-geral')->body;
     ok(str_contains($da, 'DO BETO'), 'quem tem a aba ve a operacao toda');
     ok(!str_contains($da, 'segredo do dono'), 'sem a observacao do churn');
+    ok(!str_contains($da, '· Operação') && !str_contains($da, '· Sem motivo'), 'sem a categoria do churn');
     ok(!str_contains($da, '/agentes/' . $ped) && !str_contains($da, 'href="/metas"') && !str_contains($da, 'href="/clientes/'), 'sem link que ela nao abre');
 });

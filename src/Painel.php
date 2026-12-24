@@ -68,8 +68,8 @@ final class Painel
         return $meses === [] ? null : min($meses);
     }
 
-    /** Quem entrou e quem saiu no mes, com nome. A observacao do churn so vem quando pedida (tela: so administrador). */
-    public function movimento(string $mes, ?int $gestorId, bool $comObservacao): array
+    /** Quem entrou e quem saiu no mes, com nome. O motivo do churn (categoria e observacao) so vem quando pedido (tela: so administrador). */
+    public function movimento(string $mes, ?int $gestorId, bool $comMotivo): array
     {
         $novos = [];
         $st = $this->pdo->query("SELECT m.valor, c.id, c.nome, c.gestor_id, u.nome AS gestor FROM meta m JOIN clientes c ON c.id = CAST(substr(m.chave, 12) AS INTEGER)
@@ -83,7 +83,7 @@ final class Painel
         usort($novos, static fn (array $a, array $b): int => [$b['dia'], $a['nome']] <=> [$a['dia'], $b['nome']]);
         $motivos = ['pendente' => 'Sem motivo', 'comercial' => 'Comercial', 'operacao' => 'Operação'];
         $churns = array_map(static fn (array $h): array => ['cliente_id' => (int) $h['cliente_id'], 'nome' => (string) $h['nome'], 'gestor_id' => $h['gestor_atual'] === null ? null : (int) $h['gestor_atual'], // o link segue o gestor de hoje; o nome, o da epoca
-            'gestor' => (string) $h['gestor'], 'dia' => (string) $h['desde'], 'motivo' => $motivos[$h['estado']], 'observacao' => $comObservacao ? (string) $h['observacao'] : ''],
+            'gestor' => (string) $h['gestor'], 'dia' => (string) $h['desde'], 'motivo' => $comMotivo ? $motivos[$h['estado']] : '', 'observacao' => $comMotivo ? (string) $h['observacao'] : ''],
             $this->linhas("SELECT h.*, c.nome, c.gestor_id AS gestor_atual, u.nome AS gestor FROM metas_churn h JOIN clientes c ON c.id = h.cliente_id LEFT JOIN usuarios u ON u.id = h.gestor_id
                 WHERE h.estado IN ('pendente', 'comercial', 'operacao') AND h.mes = " . $this->pdo->quote($mes), 'h.gestor_id', $gestorId, 'ORDER BY h.desde DESC, c.nome'));
 
