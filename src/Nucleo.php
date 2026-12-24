@@ -26,6 +26,7 @@ final class Nucleo
     public Semana $semana; // Minha semana
     public Metas $metas; // Metas dos gestores
     public AgendaGoogle $agendaGoogle; // Google Agenda do videomaker
+    public Painel $painel; // Painel da operação na Visão geral
 
     private function __construct(public PDO $pdo, ?callable $transporteGoogle = null, ?array $cfgGoogle = null)
     {
@@ -49,6 +50,7 @@ final class Nucleo
         $this->pesquisas = new PesquisasSocial($pdo); // Pesquisa de satisfação do social media
         $this->semana = new Semana($pdo, $this->clientes); // Minha semana
         $this->metas = new Metas($pdo, $this->rotina, $this->clientes); // Metas dos gestores
+        $this->painel = new Painel($pdo, $this->esteira, $this->sites, $this->perfilGoogle, $this->perfilInstagram); // Visão geral
         $this->agendaGoogle = new AgendaGoogle($pdo, $this->importacao, $this->gravacoes, $cfgGoogle ?? [
             'client_id' => (string) rotina_config('google_client_id'),
             'client_secret' => (string) rotina_config('google_client_secret'),

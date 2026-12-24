@@ -25,6 +25,7 @@ require_once __DIR__ . '/PesquisasSocial.php'; // Pesquisa de satisfação do so
 require_once __DIR__ . '/Semana.php'; // Minha semana
 require_once __DIR__ . '/Metas.php'; // Metas dos gestores
 require_once __DIR__ . '/AgendaGoogle.php'; // Google Agenda do videomaker
+require_once __DIR__ . '/Painel.php'; // Painel da operação na Visão geral (24/12/2026)
 require_once __DIR__ . '/Nucleo.php';
 require_once __DIR__ . '/Demo.php';
 require_once __DIR__ . '/App.php';
