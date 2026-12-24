@@ -2210,7 +2210,9 @@ a.seg { text-decoration: none; display: inline-flex; align-items: center; }
 
 /* Quadro da Rotina (pedido do dono 02/12/2026): checklist mais largo e organizado, cartoes padronizados e compactos,
    titulos das colunas em caixa alta */
-#tarefas .quadro { grid-template-columns: 340px; grid-auto-columns: 272px; }
+#tarefas .quadro { display: flex; }
+#tarefas .coluna-quadro { flex: 0 0 272px; min-width: 0; }
+#tarefas .quadro-checklist { flex-basis: 340px; }
 #tarefas .coluna-quadro-topo { text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.8rem; }
 #tarefas .coluna-quadro-topo .contagem { margin-left: auto; padding: 1px 8px; border-radius: 999px; background: var(--panel); font-size: 0.72rem; }
 #tarefas .cq-card { display: flex; flex-direction: column; gap: 4px; height: 112px; padding: 10px 12px; margin-bottom: 8px; overflow: hidden; border-left: 3px solid var(--borda-forte); }
@@ -2711,3 +2713,29 @@ button.onb-abrir:hover { text-decoration: underline; }
 .onb-ficha-grade textarea { min-height: 0; height: 42px; resize: vertical; }
 .onb-responsavel { display: flex; align-items: center; gap: 10px; margin: 4px 0 6px; font-weight: 600; font-size: 0.9rem; }
 .onb-responsavel select { width: auto; min-width: 220px; }
+
+/* Quadro da Rotina: ordem manual, menu do cartao, filtro rapido e colunas recolhidas (24/12/2026) */
+#tarefas .cq-card { position: relative; }
+#tarefas .cq-titulo { padding-right: 18px; }
+#tarefas .cq-card.is-arrastando { opacity: 0.45; }
+.cq-marca { height: 3px; margin: -2px 0 7px; border-radius: 3px; background: var(--acento); pointer-events: none; }
+.cq-menu-btn { position: absolute; top: 4px; right: 2px; display: grid; align-content: center; justify-items: center; gap: 2px; width: 26px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.cq-menu-btn i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
+.cq-menu-btn:hover, .cq-menu-btn:focus-visible, .cq-menu-btn[aria-expanded="true"] { background: var(--borda-forte); color: var(--texto); }
+.cq-menu { position: fixed; z-index: 60; display: grid; min-width: 190px; padding: 4px; border: 1px solid var(--borda-forte); border-radius: 10px; background: var(--panel); box-shadow: var(--sombra); }
+.cq-menu button { min-height: 40px; padding: 8px 12px; border: 0; border-radius: 7px; background: transparent; color: var(--texto); font: inherit; font-size: 0.88rem; text-align: left; cursor: pointer; }
+.cq-menu button:hover, .cq-menu button:focus-visible { background: var(--panel-2); }
+.cq-divisoria { margin: 6px 4px; color: var(--muted); font-size: 0.72rem; font-weight: 800; }
+.cq-ordenar { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.82rem; white-space: nowrap; }
+.cq-ordenar .selecao { min-width: 150px; }
+.cq-rapidos { display: flex; flex-wrap: wrap; gap: 6px; }
+.cq-rapidos button { min-height: 36px; padding: 6px 12px; border: 1px solid var(--borda-forte); border-radius: 999px; background: transparent; color: var(--texto); font: inherit; font-size: 0.82rem; cursor: pointer; }
+.cq-rapidos button b { margin-left: 4px; color: var(--muted); }
+.cq-rapidos button[aria-pressed="true"] { border-color: var(--acento); background: var(--acento-fundo); }
+.cq-rapidos button[aria-pressed="true"] b { color: var(--acento-texto); }
+#tarefas .coluna-quadro[data-status] > .coluna-quadro-topo { cursor: pointer; }
+#tarefas .coluna-quadro.is-recolhida { flex-basis: 52px; min-height: 220px; padding: 12px 6px; }
+#tarefas .coluna-quadro.is-recolhida > :not(.coluna-quadro-topo) { display: none; }
+#tarefas .coluna-quadro.is-recolhida > .coluna-quadro-topo { flex-direction: column; padding: 2px 0; }
+#tarefas .coluna-quadro.is-recolhida > .coluna-quadro-topo .contagem { order: -1; margin-left: 0; }
+#tarefas .coluna-quadro.is-recolhida > .coluna-quadro-topo span:not(.contagem) { writing-mode: vertical-rl; white-space: nowrap; }

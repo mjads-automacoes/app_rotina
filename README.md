@@ -13,7 +13,7 @@ Não depende do WhatsRedirect (sem código, banco, login nem domínio em comum).
 | Tela | O que faz |
 |---|---|
 | **Rotina** | Modo foco, só o dia de hoje: "Check List do Dia" à esquerda (Manhã e Tarde), cliente em foco no centro (Nota da Tarefa, Ver Informações em pop-up, Iniciar e depois Concluir), clientes do dia à direita. |
-| **Tarefas** | Painel dentro da tela Rotina (endereço `/#tarefas`). Estilo ClickUp, simples: **Lista** e **Quadro** (arrastar e soltar), filtros, tarefa rápida, e gaveta com status, responsável, prioridade, prazo, cliente, etiquetas, descrição, **checklist**, **comentários** e linha do tempo de atividade. |
+| **Tarefas** | Painel dentro da tela Rotina (endereço `/#tarefas`). Estilo ClickUp, simples: **Lista** e **Quadro** (arrastar para a coluna e a posição desejadas, menu ⋮, ordenar por, filtro rápido e colunas recolhíveis), filtros, tarefa rápida, e gaveta com status, responsável, prioridade, prazo, cliente, etiquetas, descrição, **checklist**, **comentários** e linha do tempo de atividade. |
 | **Clientes** | Cards + ficha completa (empresa, contato, plataformas, orçamento, observações, dias/turno da rotina), notas e as tarefas do cliente. |
 | **Automações** | "Quando X, faça Y" (veja abaixo). Liga/desliga, executar agora, histórico de execuções e construtor visual. |
 | **Integrações** | Traz clientes e comentários de uma lista do ClickUp; as notas da ficha viram comentários lá. |

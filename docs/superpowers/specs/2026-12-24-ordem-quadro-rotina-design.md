@@ -31,6 +31,7 @@ A FAZER  6
 - Em "Todas as listas" a coluna junta listas pelo nome do status; a ordem vale para a coluna como ela aparece.
 - Com busca ou filtro ligado, o cartão entra ao lado do vizinho visível, sem mexer na ordem dos escondidos.
 - Nos modos Prazo, Prioridade e Cliente não há ordem manual: arrastar dentro da coluna avisa "Para arrumar a ordem, escolha Minha ordem."
+- Soltar numa coluna recolhida, ou trocar de coluna nesses três modos, não escolhe posição: o cartão entra na ordem automática da coluna nova.
 
 ## Fora desta entrega
 - Checklist do dia: continua na ordem do turno.

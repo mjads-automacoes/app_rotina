@@ -50,6 +50,14 @@
     <select id="fResponsavel" aria-label="Responsável"><option value="">Responsável</option></select>
     <select id="fPrioridade" aria-label="Prioridade"><option value="">Prioridade</option></select>
     <select id="fCliente" aria-label="Cliente"><option value="">Cliente</option></select>
+    <label class="cq-ordenar"><span>Ordenar por</span>
+      <select id="fOrdenar" aria-label="Ordenar por"><option value="minha">Minha ordem</option><option value="prazo">Prazo</option><option value="prioridade">Prioridade</option><option value="cliente">Cliente</option></select>
+    </label>
+    <div class="cq-rapidos" id="fRapido" role="group" aria-label="Filtro rápido">
+      <button type="button" data-rapido="todas" aria-pressed="true">Todas <b>0</b></button>
+      <button type="button" data-rapido="atrasadas" aria-pressed="false">Atrasadas <b>0</b></button>
+      <button type="button" data-rapido="hoje" aria-pressed="false">Hoje <b>0</b></button>
+    </div>
     <?php // "So abertas" saiu da tela (pedido do dono 02/12/2026): o quadro mostra sempre so as abertas ?>
     <label class="check" hidden><input type="checkbox" id="fAbertas" checked> Só abertas</label>
   </div>

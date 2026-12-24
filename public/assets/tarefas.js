@@ -6,9 +6,23 @@
   if (!raiz) return;
   const { el, toast, chamar, dataBR, iniciais } = window.Rotina;
   const $ = (id) => document.getElementById(id);
-  const ui = { conteudo: $("tarefasConteudo"), gaveta: $("gaveta"), fundo: $("gavetaFundo"), busca: $("fBusca"), lista: $("fLista"), resp: $("fResponsavel"), prio: $("fPrioridade"), cliente: $("fCliente"), abertas: $("fAbertas") };
+  const ui = { conteudo: $("tarefasConteudo"), gaveta: $("gaveta"), fundo: $("gavetaFundo"), busca: $("fBusca"), lista: $("fLista"), resp: $("fResponsavel"), prio: $("fPrioridade"), cliente: $("fCliente"), abertas: $("fAbertas"), ordenar: $("fOrdenar"), rapido: $("fRapido") };
   const TURNOS = { "": "Sem turno", manha: "08h · Manhã", tarde: "13h · Tarde", fechamento: "17h · Fechamento" };
-  const state = { meta: null, tarefas: [], vista: "quadro", aberta: null, arrastando: null };
+  const state = { meta: null, tarefas: [], vista: "quadro", aberta: null, arrastando: null, rapido: "todas", pref: lerPref() };
+
+  // como cada um ve o quadro (24/12/2026): ordenacao e colunas recolhidas, lembradas neste navegador
+  function lerPref() {
+    let p = null;
+    try { p = JSON.parse(localStorage.getItem("rotina.quadro")); } catch (e) { /* bloqueado ou estragado: padrao */ }
+    p = p && typeof p === "object" ? p : {};
+    return { ordenar: ["minha", "prazo", "prioridade", "cliente"].includes(p.ordenar) ? p.ordenar : "minha", recolhidas: Array.isArray(p.recolhidas) ? p.recolhidas : [] };
+  }
+  function salvarPref(muda) {
+    Object.assign(state.pref, muda);
+    try { localStorage.setItem("rotina.quadro", JSON.stringify(state.pref)); } catch (e) { /* sem espaco: vale so agora */ }
+  }
+  const minhaOrdem = () => state.pref.ordenar === "minha";
+  const chaveColuna = (nome) => (nome || "").toLocaleLowerCase("pt-BR");
 
   const listaPor = (id) => state.meta.listas.find((l) => l.id === id);
   const hoje = () => state.meta.hoje;
@@ -49,13 +63,17 @@
     if (ui.prio.value) f.prioridade = ui.prio.value;
     if (ui.cliente.value) f.cliente_id = ui.cliente.value;
     if (ui.abertas.checked) f.abertas = "1";
+    f.ordem = "quadro"; // a Lista, que segue por prazo, reordena na tela
     return f;
   }
 
   async function recarregar() {
+    const vez = (state.vez = (state.vez || 0) + 1); // resposta atrasada de um pedido anterior nao passa por cima da nova
     try {
       const q = new URLSearchParams(filtros()).toString();
-      state.tarefas = (await chamar("GET", "/api/tarefas" + (q ? "?" + q : ""))).tarefas;
+      const { tarefas } = await chamar("GET", "/api/tarefas" + (q ? "?" + q : ""));
+      if (vez !== state.vez) return;
+      state.tarefas = tarefas;
       // checklist do dia do gestor do filtro (coluna fixa a esquerda do Quadro, pedido do dono 02/12/2026)
       try {
         const g = ui.resp.value ? "&gestor=" + encodeURIComponent(ui.resp.value) : "";
@@ -63,7 +81,7 @@
         const d = r.semana[hoje()];
         state.check = d ? ["manha", "tarde", "fechamento"].map((t) => [t, (d.turnos[t] || { checklist: [] }).checklist]) : [];
       } catch (e) { state.check = null; }
-      desenhar();
+      if (vez === state.vez) desenhar();
     } catch (e) { toast(e.message, true); }
   }
 
@@ -78,6 +96,14 @@
     const lista = listaPor(t.lista_id);
     const alvo = t.status_tipo === "fechado" ? lista.status.find((s) => s.tipo === "aberto") : lista.status.find((s) => s.tipo === "fechado");
     await mudarStatus(t.id, alvo.id);
+  }
+
+  // poe a tarefa ao lado do cartao vizinho (e em outra coluna, com statusId); em erro, a tela volta ao que esta salvo
+  async function posicionar(id, { antesDe, depoisDe, statusId }) {
+    try { await chamar("POST", "/api/tarefas/ordem", { tarefa_id: id, antes_de: antesDe || 0, depois_de: depoisDe || 0, status_id: statusId || 0 }); }
+    catch (e) { toast(e.message, true); }
+    await recarregar();
+    if (state.aberta === id) abrir(id);
   }
 
   async function mudarStatus(id, statusId) {
@@ -110,11 +136,27 @@
     const rl = rapido.querySelector("#rapidoLista");
     rl.value = String(l ? l.id : (state.meta.listas.find((x) => x.id !== 1) || state.meta.listas[0]).id);
     const partes = [rapido];
+    const todas = ordenadas(state.tarefas, "prazo");
 
-    if (l) l.status.forEach((s) => partes.push(...grupo(s.nome, s.cor, state.tarefas.filter((t) => t.status_id === s.id))));
-    else state.meta.listas.forEach((x) => { const ts = state.tarefas.filter((t) => t.lista_id === x.id); if (ts.length) partes.push(...grupo(x.nome, x.cor, ts)); });
+    if (l) l.status.forEach((s) => partes.push(...grupo(s.nome, s.cor, todas.filter((t) => t.status_id === s.id))));
+    else state.meta.listas.forEach((x) => { const ts = todas.filter((t) => t.lista_id === x.id); if (ts.length) partes.push(...grupo(x.nome, x.cor, ts)); });
     if (!state.tarefas.length) partes.push(el("p", { class: "muted", text: "Nenhuma tarefa com esses filtros." }));
     ui.conteudo.replaceChildren(el("div", { class: "lista-tarefas" }, partes));
+  }
+
+  // "Minha ordem" ja vem pronta do servidor; as outras sao so desta tela
+  function ordenadas(ts, modo = state.pref.ordenar) {
+    const porPrazo = (a, b) => (a.prazo ? 0 : 1) - (b.prazo ? 0 : 1) || (a.prazo || "").localeCompare(b.prazo || "") || a.prioridade - b.prioridade || a.id - b.id;
+    const modos = {
+      prazo: porPrazo,
+      prioridade: (a, b) => a.prioridade - b.prioridade || porPrazo(a, b),
+      cliente: (a, b) => (a.cliente_nome ? 0 : 1) - (b.cliente_nome ? 0 : 1) || (a.cliente_nome || "").localeCompare(b.cliente_nome || "", "pt-BR") || porPrazo(a, b),
+    };
+    return modos[modo] ? [...ts].sort(modos[modo]) : ts;
+  }
+  function comDivisorias(ts) {
+    const grupo = (t) => (!t.prazo ? "Sem prazo" : t.prazo < hoje() ? "Atrasadas" : t.prazo === hoje() ? "Hoje" : "Próximos dias");
+    return ts.flatMap((t, i) => (i && grupo(ts[i - 1]) === grupo(t) ? [cartaoQuadro(t)] : [el("div", { class: "cq-divisoria", text: grupo(t) }), cartaoQuadro(t)]));
   }
 
   function vistaQuadro() {
@@ -129,14 +171,21 @@
         return [...vistos.values()].map((s) => ({ s, nome: s.nome, casa: (t) => (t.status_nome || "").toLocaleLowerCase("pt-BR") === s.nome.toLocaleLowerCase("pt-BR") }));
       })();
     // itens de checklist (sem cliente, com turno) ficam so no Checklist do dia, fora das colunas
-    const doQuadro = state.tarefas.filter((t) => !(t.cliente_id == null && t.turno));
+    const semChecklist = state.tarefas.filter((t) => !(t.cliente_id == null && t.turno));
+    const rapidos = { todas: () => true, atrasadas: atrasada, hoje: (t) => t.prazo === hoje() };
+    ui.rapido.querySelectorAll("[data-rapido]").forEach((b) => {
+      b.setAttribute("aria-pressed", b.dataset.rapido === state.rapido ? "true" : "false");
+      b.querySelector("b").textContent = String(semChecklist.filter(rapidos[b.dataset.rapido]).length);
+    });
+    const doQuadro = ordenadas(semChecklist.filter(rapidos[state.rapido]));
     // coluna marcada "so aparece com tarefas" some quando esta vazia (pedido do dono 02/12/2026)
     const visiveis = colunas.filter(({ s, casa }) => !s.so_com_tarefas || doQuadro.some(casa));
     ui.conteudo.replaceChildren(el("div", { class: "quadro" }, [checklistDoDia(), ...visiveis.map(({ s, casa }) => {
       const ts = doQuadro.filter(casa);
-      return el("div", { class: "coluna-quadro", "data-status": s.id, "data-status-nome": s.nome, "data-status-tipo": s.tipo }, [
-        el("div", { class: "coluna-quadro-topo" }, [el("i", { class: "ponto", cor: s.cor }), el("span", { text: s.nome }), el("span", { class: "contagem", text: String(ts.length) })]),
-        ...ts.map(cartaoQuadro),
+      const recolhida = state.pref.recolhidas.includes(chaveColuna(s.nome));
+      return el("div", { class: "coluna-quadro" + (recolhida ? " is-recolhida" : ""), "data-status": s.id, "data-status-nome": s.nome, "data-status-tipo": s.tipo }, [
+        el("div", { class: "coluna-quadro-topo", role: "button", tabindex: "0", "aria-expanded": recolhida ? "false" : "true", title: "Clique para recolher ou abrir a coluna" }, [el("i", { class: "ponto", cor: s.cor }), el("span", { text: s.nome }), el("span", { class: "contagem", text: String(ts.length) })]),
+        ...(state.pref.ordenar === "prazo" ? comDivisorias(ts) : ts.map(cartaoQuadro)),
         adicionarNaColuna(s),
       ]);
     })]));
@@ -187,10 +236,13 @@
     const feita = t.status_tipo === "fechado";
     const certo = el("button", { type: "button", class: "qc-certo cq-certo" + (feita ? " is-feito" : ""), "data-concluir": t.id, "aria-label": feita ? "Reabrir tarefa" : "Concluir tarefa", title: feita ? "Reabrir" : "Concluir" });
     certo.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+    const opcoes = el("button", { type: "button", class: "cq-menu-btn", "aria-label": "Opções da tarefa", "aria-haspopup": "menu", "aria-expanded": "false" }, [el("i"), el("i"), el("i")]);
+    opcoes.addEventListener("click", (ev) => { ev.stopPropagation(); abrirMenu(t, opcoes); });
     return el("div", { class: "card-tarefa cq-card" + (atrasada(t) ? " is-atrasada" : ""), draggable: "true", "data-id": t.id, role: "button", tabindex: "0", title: titulo }, [
       el("div", { class: "tarefa-titulo cq-titulo", text: titulo }),
       cli || tags.length ? el("div", { class: "cq-info" }, [cli ? el("span", { class: "cq-cliente", text: cli }) : null, ...tags]) : null,
       el("div", { class: "cq-rodape" }, [responsavel(t), prioridade(t), prazo(t), t.itens_total ? el("span", { class: "cq-itens", text: "☑ " + t.itens_feitos + "/" + t.itens_total }) : null, el("span", { class: "cq-espaco" }), certo]),
+      opcoes,
     ]);
   }
 
@@ -279,6 +331,7 @@
   }, { passive: false });
 
   function desenhar() {
+    fecharMenu();
     // no Quadro, adicionar fica no rodape de cada coluna; o botao do topo so aparece na Lista
     const nova = $("tarefaNova");
     if (nova) nova.hidden = state.vista === "quadro";
@@ -420,18 +473,129 @@
   });
 
   // arrastar e soltar no quadro
-  ui.conteudo.addEventListener("dragstart", (ev) => { const c = ev.target.closest(".card-tarefa"); if (c) { state.arrastando = parseInt(c.dataset.id, 10); c.classList.add("is-arrastando"); ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", c.dataset.id); } });
-  ui.conteudo.addEventListener("dragend", () => { state.arrastando = null; ui.conteudo.querySelectorAll(".is-arrastando, .is-alvo").forEach((n) => n.classList.remove("is-arrastando", "is-alvo")); });
-  ui.conteudo.addEventListener("dragover", (ev) => { const col = ev.target.closest(".coluna-quadro[data-status]"); if (col && state.arrastando) { ev.preventDefault(); ui.conteudo.querySelectorAll(".is-alvo").forEach((n) => n.classList.remove("is-alvo")); col.classList.add("is-alvo"); } });
-  ui.conteudo.addEventListener("drop", (ev) => {
-    const col = ev.target.closest(".coluna-quadro");
-    if (!col || !state.arrastando) return;
+  // a posicao vale (24/12/2026): uma linha mostra onde o cartao vai cair
+  const marca = el("div", { class: "cq-marca", "aria-hidden": "true" });
+  const cartaoArrastado = () => ui.conteudo.querySelector('.card-tarefa[data-id="' + state.arrastando + '"]'); // pelo id: a tela pode ter sido redesenhada no meio
+  const outrosCartoes = (col) => [...col.querySelectorAll(".card-tarefa")].filter((c) => c !== cartaoArrastado());
+  const vizinhoEm = (col, y) => outrosCartoes(col).find((c) => { const r = c.getBoundingClientRect(); return y < r.top + r.height / 2; }) || null;
+  const idDe = (c) => (c ? parseInt(c.dataset.id, 10) : null);
+  ui.conteudo.addEventListener("dragstart", (ev) => { const c = ev.target.closest(".card-tarefa"); if (c) { fecharMenu(); state.arrastando = parseInt(c.dataset.id, 10); c.classList.add("is-arrastando"); ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", c.dataset.id); } });
+  ui.conteudo.addEventListener("dragend", () => { state.arrastando = null; marca.remove(); ui.conteudo.querySelectorAll(".is-arrastando, .is-alvo").forEach((n) => n.classList.remove("is-arrastando", "is-alvo")); });
+  ui.conteudo.addEventListener("dragover", (ev) => {
+    const col = ev.target.closest(".coluna-quadro[data-status]");
+    if (!col || !state.arrastando) { marca.remove(); return; }
     ev.preventDefault();
+    ui.conteudo.querySelectorAll(".is-alvo").forEach((n) => n.classList.remove("is-alvo"));
+    col.classList.add("is-alvo");
+    if (minhaOrdem() && !col.classList.contains("is-recolhida")) col.insertBefore(marca, vizinhoEm(col, ev.clientY) || col.querySelector(".coluna-quadro-rodape"));
+    else marca.remove();
+  });
+  ui.conteudo.addEventListener("drop", (ev) => {
+    const col = ev.target.closest(".coluna-quadro[data-status]");
     const t = state.tarefas.find((x) => x.id === state.arrastando);
+    marca.remove();
+    if (!col || !t) return;
+    ev.preventDefault();
+    const cartao = cartaoArrastado();
+    const mesmaColuna = chaveColuna(t.status_nome) === chaveColuna(col.dataset.statusNome);
+    if (mesmaColuna && !minhaOrdem()) { toast("Para arrumar a ordem, escolha Minha ordem."); return; }
     // o status da propria lista da tarefa com o mesmo nome (ou, se nao tiver, o primeiro do mesmo tipo)
     const daLista = listaPor(t.lista_id).status;
     const alvo = daLista.find((x) => x.id === parseInt(col.dataset.status, 10)) || daLista.find((x) => x.nome.toLocaleLowerCase("pt-BR") === (col.dataset.statusNome || "").toLocaleLowerCase("pt-BR")) || daLista.find((x) => x.tipo === col.dataset.statusTipo);
-    if (t && alvo && t.status_id !== alvo.id) { t.status_id = alvo.id; t.status_tipo = alvo.tipo; t.status_nome = alvo.nome; desenhar(); mudarStatus(t.id, alvo.id); }
+    if (!mesmaColuna && (!alvo || alvo.id === t.status_id)) return;
+    if (mesmaColuna && col.classList.contains("is-recolhida")) return;
+    if (!mesmaColuna) { t.status_id = alvo.id; t.status_tipo = alvo.tipo; t.status_nome = alvo.nome; }
+    if (!minhaOrdem() || col.classList.contains("is-recolhida")) { // sem posicao na tela: entra na ordem automatica
+      desenhar();
+      mudarStatus(t.id, alvo.id);
+      return;
+    }
+    const outros = outrosCartoes(col);
+    const abaixo = vizinhoEm(col, ev.clientY);
+    const acima = abaixo ? outros[outros.indexOf(abaixo) - 1] : outros[outros.length - 1];
+    if (mesmaColuna) {
+      const todos = [...col.querySelectorAll(".card-tarefa")];
+      if ((todos[todos.indexOf(cartao) + 1] || null) === abaixo) return; // soltou no mesmo lugar
+    }
+    if (cartao) col.insertBefore(cartao, abaixo || col.querySelector(".coluna-quadro-rodape"));
+    posicionar(t.id, { antesDe: idDe(abaixo), depoisDe: idDe(acima), statusId: mesmaColuna ? null : alvo.id });
+  });
+
+  // ---- menu do cartao: a ordem sem arrastar (celular e teclado)
+  let menuAberto = null;
+  function fecharMenu(devolverFoco) {
+    if (!menuAberto) return;
+    const { menu, botao } = menuAberto;
+    menuAberto = null;
+    menu.remove();
+    botao.setAttribute("aria-expanded", "false");
+    if (devolverFoco) botao.focus();
+  }
+  function amanha() {
+    const [a, m, d] = hoje().split("-").map(Number);
+    return new Date(Date.UTC(a, m - 1, d + 1)).toISOString().slice(0, 10);
+  }
+  function abrirMenu(t, botao) {
+    const jaAberto = menuAberto && menuAberto.botao === botao;
+    fecharMenu();
+    if (jaAberto) return;
+    const cartao = botao.closest(".card-tarefa");
+    const cartoes = [...cartao.closest(".coluna-quadro").querySelectorAll(".card-tarefa")];
+    const i = cartoes.indexOf(cartao);
+    const itens = [];
+    if (minhaOrdem() && t.status_tipo !== "fechado") {
+      if (i > 0) itens.push(["Mover para o topo", () => posicionar(t.id, { antesDe: idDe(cartoes[0]) })], ["Subir", () => posicionar(t.id, { antesDe: idDe(cartoes[i - 1]) })]);
+      if (i < cartoes.length - 1) itens.push(["Descer", () => posicionar(t.id, { depoisDe: idDe(cartoes[i + 1]) })], ["Mover para o fim", () => posicionar(t.id, { depoisDe: idDe(cartoes[cartoes.length - 1]) })]);
+    }
+    // so tarefa criada a mao: adiar uma automatica mexeria nos clientes do dia
+    if (t.origem === "manual" && t.status_tipo !== "fechado") itens.push(["Adiar para amanhã", async () => {
+      try { await chamar("POST", "/api/tarefas/" + t.id, { prazo: amanha() }); toast("Adiada para amanhã."); } catch (e) { toast(e.message, true); }
+      await recarregar();
+    }]);
+    if (!itens.length) { toast("Para arrumar a ordem, escolha Minha ordem."); return; }
+    const menu = el("div", { class: "cq-menu", role: "menu", "aria-label": "Opções da tarefa" }, itens.map(([texto, acao]) => {
+      const b = el("button", { type: "button", role: "menuitem", text: texto });
+      b.addEventListener("click", () => { fecharMenu(); acao(); });
+      return b;
+    }));
+    menu.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" || ev.key === "Tab") { ev.stopPropagation(); fecharMenu(true); return; }
+      if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+      ev.preventDefault();
+      const bs = [...menu.children];
+      bs[(bs.indexOf(document.activeElement) + (ev.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length].focus();
+    });
+    document.body.append(menu); // no body: o cartao corta o que passa dele
+    const r = botao.getBoundingClientRect();
+    const cabeEmbaixo = r.bottom + 4 + menu.offsetHeight <= window.innerHeight - 8;
+    menu.style.setProperty("left", Math.max(8, Math.min(r.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8)) + "px");
+    menu.style.setProperty("top", Math.max(8, cabeEmbaixo ? r.bottom + 4 : r.top - 4 - menu.offsetHeight) + "px");
+    botao.setAttribute("aria-expanded", "true");
+    menuAberto = { menu, botao };
+    menu.firstChild.focus({ preventScroll: true });
+  }
+  document.addEventListener("pointerdown", (ev) => { if (menuAberto && !menuAberto.menu.contains(ev.target) && !menuAberto.botao.contains(ev.target)) fecharMenu(); });
+  window.addEventListener("scroll", () => fecharMenu(), true);
+  window.addEventListener("resize", () => fecharMenu());
+
+  // ---- ordenar por, filtro rapido e colunas recolhidas
+  ui.ordenar.value = state.pref.ordenar;
+  ui.ordenar.addEventListener("change", () => { salvarPref({ ordenar: ui.ordenar.value }); desenhar(); });
+  ui.rapido.addEventListener("click", (ev) => { const b = ev.target.closest("[data-rapido]"); if (b) { state.rapido = b.dataset.rapido; desenhar(); } });
+  const recolher = (topo) => {
+    const nome = chaveColuna(topo.closest(".coluna-quadro").dataset.statusNome);
+    const r = state.pref.recolhidas;
+    salvarPref({ recolhidas: r.includes(nome) ? r.filter((x) => x !== nome) : [...r, nome] });
+    desenhar();
+  };
+  ui.conteudo.addEventListener("click", (ev) => { const topo = ev.target.closest(".coluna-quadro[data-status] > .coluna-quadro-topo"); if (topo) recolher(topo); });
+  ui.conteudo.addEventListener("keydown", (ev) => {
+    if ((ev.key !== "Enter" && ev.key !== " ") || !ev.target.matches(".coluna-quadro[data-status] > .coluna-quadro-topo")) return;
+    ev.preventDefault();
+    const nome = ev.target.closest(".coluna-quadro").dataset.statusNome;
+    recolher(ev.target);
+    const c = [...ui.conteudo.querySelectorAll(".coluna-quadro[data-status]")].find((x) => x.dataset.statusNome === nome);
+    if (c) c.querySelector(".coluna-quadro-topo").focus();
   });
 
   raiz.querySelectorAll("[data-vista]").forEach((b) => b.addEventListener("click", () => {
