@@ -2,6 +2,35 @@
 
 declare(strict_types=1);
 
+/**
+ * Consulta que fecha a leitura assim que devolve a linha (28/12/2026). fetch() e fetchColumn() são sempre usados aqui
+ * para pegar UMA linha; com a leitura aberta, o SQLite não espera o busy_timeout na gravação seguinte e responde
+ * "database is locked" na hora se outro processo estiver gravando (era o erro 500 do /mcp e das telas).
+ * Para percorrer várias linhas use fetchAll() ou foreach.
+ */
+final class Consulta extends PDOStatement
+{
+    protected function __construct()
+    {
+    }
+
+    public function fetch(int $mode = PDO::FETCH_DEFAULT, int $cursorOrientation = PDO::FETCH_ORI_NEXT, int $cursorOffset = 0): mixed
+    {
+        $linha = parent::fetch($mode, $cursorOrientation, $cursorOffset);
+        $this->closeCursor();
+
+        return $linha;
+    }
+
+    public function fetchColumn(int $column = 0): mixed
+    {
+        $valor = parent::fetchColumn($column);
+        $this->closeCursor();
+
+        return $valor;
+    }
+}
+
 final class Db
 {
     public const VERSAO = 49; // Ordem manual das tarefas no Quadro da Rotina: v49; Perfil Instagram (aba Instagram): v48; Onboarding com as informações do cliente: v47; Perfil Google (aba Google): v46; Análise do dia para todos os gestores: v45; Metas dos gestores: v44; Minha semana: registro de eventos da carteira (cliente_eventos): v43; Piloto da Análise do dia com a Victória: v42; Esteira social por semana + artes: v41; Pesquisa de satisfação do social: v40; Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
@@ -12,6 +41,7 @@ final class Db
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
+            PDO::ATTR_STATEMENT_CLASS => [Consulta::class], // fecha a leitura: ver Consulta
         ]);
         $pdo->exec('PRAGMA foreign_keys = ON');
         $pdo->exec('PRAGMA busy_timeout = 5000');
