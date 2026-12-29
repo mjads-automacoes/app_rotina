@@ -143,7 +143,7 @@ final class Pedidos
         }
 
         $st = $this->pdo->prepare('SELECT p.*, u.nome AS solicitante_nome, c.gestor_id AS cliente_gestor_id FROM pedidos p LEFT JOIN clientes c ON c.id = p.cliente_id LEFT JOIN usuarios u ON u.id = p.solicitante_id
-            WHERE ' . implode(' AND ', $onde) . " ORDER BY CASE p.status WHEN 'falta_informacao' THEN 0 WHEN 'para_aprovacao' THEN 1 WHEN 'ajuste' THEN 2 WHEN 'fazendo' THEN 3 WHEN 'a_fazer' THEN 4 ELSE 5 END, p.prazo, p.id DESC LIMIT 500");
+            WHERE ' . implode(' AND ', $onde) . " ORDER BY CASE p.status WHEN 'falta_informacao' THEN 0 WHEN 'para_aprovacao' THEN 1 WHEN 'ajuste' THEN 2 WHEN 'fazendo' THEN 3 WHEN 'a_fazer' THEN 4 ELSE 5 END, CASE p.prioridade WHEN 'urgente' THEN 0 WHEN 'alta' THEN 1 WHEN 'baixa' THEN 3 ELSE 2 END, p.prazo, p.id DESC LIMIT 500");
         $st->execute($args);
 
         return array_map([$this, 'formatar'], $st->fetchAll());
@@ -511,9 +511,10 @@ final class Pedidos
      * resposta: só em "falta informação" e volta para a fila (a_fazer, a rodada pega logo).
      * ajuste: depois da entrega (para aprovação ou concluído) e vai para "Ajuste".
      * complemento: informação a mais num pedido aberto; em "falta informação" também destrava.
+     * prioridade: muda a prioridade de um pedido ainda não entregue (sobe ou desce na fila; 29/12/2026).
      * Devolve o tipo de evento gravado.
      */
-    public function retornoWhatsapp(int $id, string $acao, string $texto, string $quem, ?int $usuarioId = null): string
+    public function retornoWhatsapp(int $id, string $acao, string $texto, string $quem, ?int $usuarioId = null, string $prioridade = ''): string
     {
         $p = $this->buscar($id);
         $this->exigirTexto($texto, 'Escreva o que a pessoa mandou no WhatsApp.');
@@ -562,7 +563,22 @@ final class Pedidos
             return 'comentario';
         }
 
-        throw new InvalidArgumentException('Ação inválida: use resposta, ajuste ou complemento.');
+        if ($acao === 'prioridade') {
+            if (!isset(self::PRIORIDADES[$prioridade])) {
+                throw new InvalidArgumentException('Prioridade inválida: use urgente, alta, normal ou baixa.');
+            }
+            if ($st === 'para_aprovacao' || $st === 'concluido') {
+                throw new InvalidArgumentException('O pedido já foi entregue (situação: ' . self::STATUS[$st] . '): não há o que priorizar.');
+            }
+
+            $this->pdo->prepare('UPDATE pedidos SET prioridade = ?, atualizado_em = ? WHERE id = ?')->execute([$prioridade, date(DATE_ATOM), $id]);
+            $antes = self::PRIORIDADES[$p['prioridade']] ?? $p['prioridade'];
+            $this->evento($id, $autor, 'comentario', 'Prioridade: ' . $antes . ' → ' . self::PRIORIDADES[$prioridade] . '. ' . trim($texto));
+
+            return 'prioridade';
+        }
+
+        throw new InvalidArgumentException('Ação inválida: use resposta, ajuste, complemento ou prioridade.');
     }
 
     /** Falta informacao: a pergunta aparece no pedido para o solicitante responder. */

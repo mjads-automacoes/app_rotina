@@ -73,3 +73,21 @@ t('retorno whatsapp: recusas claras (resposta sem pergunta, ajuste antes da entr
     ok(str_contains($erro(['pedido' => 'PED-999999', 'acao' => 'resposta', 'texto' => 'x']), 'não encontrado'));
     ok(retorno_mcp($n, 'criativos', 'atualizar_pedido_whatsapp', ['pedido' => $aFazer, 'acao' => 'resposta', 'texto' => 'x', 'quem' => 'Ana'])['isError'] ?? false, 'só a chave geral');
 });
+
+t('retorno whatsapp: prioridade muda no pedido, sobe na fila e fica na linha do tempo (29/12/2026)', function (): void {
+    [$n, $admin] = nucleo_teste();
+    $a = retorno_pedido($n, 'a_fazer');
+    $b = retorno_pedido($n, 'a_fazer');
+    $muda = fn (string $cod, array $x = []): array => retorno_mcp($n, Mcp::ESCRITORIO, 'atualizar_pedido_whatsapp', $x + ['pedido' => $cod, 'acao' => 'prioridade', 'prioridade' => 'urgente', 'texto' => 'Prioridade máxima', 'quem' => 'Ana']);
+    $r = $muda($a);
+    ok(empty($r['isError']), json_encode($r));
+    eq(['a_fazer', 'prioridade'], [$r['structuredContent']['status'], $r['structuredContent']['registrado']]);
+    [, $ev] = retorno_ultimo_evento($n, $admin, $a);
+    ok(str_contains($ev['texto'], 'Normal') && str_contains($ev['texto'], 'Urgente') && str_contains($ev['autor'], 'Ana'), $ev['texto']);
+    $lista = $n->pedidos->listar($admin, ['abertos' => 1]);
+    eq([(int) substr($a, 4), 'urgente'], [(int) $lista[0]['id'], $lista[0]['prioridade']], 'o urgente vem antes do ' . $b);
+
+    ok(!empty($muda($b, ['prioridade' => 'máxima'])['isError']), 'prioridade fora da lista é recusada');
+    $entregue = retorno_pedido($n, 'para_aprovacao');
+    ok(str_contains((string) $muda($entregue)['content'][0]['text'], 'já foi entregue'));
+});

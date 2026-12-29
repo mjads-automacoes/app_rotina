@@ -617,3 +617,7 @@ O dono mandou a identidade (calendário com ✓ e arco, nome "Rotina ADS", "Gest
 - **Sintoma:** em janelas de até uns 30 s, cerca de 1 em cada 3 chamadas do `/mcp` devolvia a página "Algo deu errado" (o Diretor não conseguiu registrar um pedido do WhatsApp).
 - **Causa:** `fetch()`/`fetchColumn()` deixavam a leitura aberta; gravar em seguida, com outro processo gravando, dá "database is locked" na hora, sem esperar o `busy_timeout`.
 - **Correção:** classe `Consulta` em `src/Db.php` (todas as consultas do PDO) fecha a leitura depois de cada `fetch()`/`fetchColumn()`. Para várias linhas use `fetchAll()` ou `foreach`, nunca `while (fetch())`. Teste: `tests/banco_ocupado_test.php`.
+
+## Prioridade pelo WhatsApp · 29/12/2026
+- `atualizar_pedido_whatsapp` (MCP, chave geral) ganhou a ação `prioridade` (campo `prioridade`: urgente, alta, normal, baixa). Vale só para pedido ainda não entregue; grava na linha do tempo "Prioridade: X → Y" com o nome de quem pediu.
+- `Pedidos::listar` ordena por prioridade antes do prazo, dentro da mesma situação.
