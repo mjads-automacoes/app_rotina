@@ -116,6 +116,24 @@ t('mcp: pedido do WhatsApp entra na aba Agentes e conta na fila, aprovacao e ent
     eq(['fila' => 1, 'fazendo' => 0, 'aprovar' => 1, 'concluidos' => 1], $n->pedidos->resumoAgentes($admin)['criativos'], 'numeros do cartao contam o WhatsApp');
 });
 
+t('mcp: pedido do WhatsApp aceita o texto em "texto" ou "descricao" e o erro diz o campo que faltou', function (): void {
+    [$n, $admin] = nucleo_teste();
+    $base = ['agente' => 'criativos', 'solicitante' => 'Ana'];
+    $descricao = function (array $extra) use ($n, $admin, $base): string {
+        $r = mcp_chamar($n, Mcp::ESCRITORIO, 'registrar_pedido_whatsapp', $base + $extra);
+        ok(!($r['isError'] ?? false), 'registra com ' . implode(', ', array_keys($extra)));
+
+        return (string) $n->pedidos->obter($admin, (int) substr($r['structuredContent']['pedido'], 4))['campos']['descricao'];
+    };
+    eq('3 artes de obra', $descricao(['texto' => '3 artes de obra']));
+    eq('Briefing completo', $descricao(['descricao' => ' Briefing completo ']));
+    eq('Vale este', $descricao(['pedido' => 'Vale este', 'texto' => 'Outro']), 'o campo certo tem preferencia');
+    eq('Reserva', $descricao(['pedido' => '  ', 'texto' => 'Reserva']), 'campo certo em branco usa a reserva');
+    $r = mcp_chamar($n, Mcp::ESCRITORIO, 'registrar_pedido_whatsapp', $base + ['mensagem' => 'x']);
+    ok($r['isError'] ?? false, 'sem texto continua recusado');
+    ok(str_contains($r['content'][0]['text'], 'campo "pedido"'), 'o erro diz o nome do campo');
+});
+
 t('historico: filtra por situacao (fila, aprovacao, entregues) e por origem (Rotina ou WhatsApp)', function (): void {
     [$n, $admin, $ana] = nucleo_teste();
     $cli = $n->clientes->criar($ana, ['nome' => 'OFICINA']);

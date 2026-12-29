@@ -621,3 +621,6 @@ O dono mandou a identidade (calendário com ✓ e arco, nome "Rotina ADS", "Gest
 ## Prioridade pelo WhatsApp · 29/12/2026
 - `atualizar_pedido_whatsapp` (MCP, chave geral) ganhou a ação `prioridade` (campo `prioridade`: urgente, alta, normal, baixa). Vale só para pedido ainda não entregue; grava na linha do tempo "Prioridade: X → Y" com o nome de quem pediu.
 - `Pedidos::listar` ordena por prioridade antes do prazo, dentro da mesma situação.
+
+## Registro do WhatsApp aceita o texto em outro campo · 29/12/2026
+- `registrar_pedido_whatsapp`: o campo certo é `pedido`; se vier vazio, usa `texto` ou `descricao`. Sem nenhum, o erro diz o nome do campo. Motivo: um pedido urgente da Salgueiro não entrou porque o Diretor usou outro nome.

@@ -453,8 +453,12 @@ final class Pedidos
             throw new InvalidArgumentException('Tipo inválido para este agente. Use: ' . implode(', ', array_keys($esq['agents'][$agente]['forms'])) . '.');
         }
 
-        $descricao = trim((string) ($d['pedido'] ?? ''));
-        $this->exigirTexto($descricao, 'Escreva o que foi pedido no WhatsApp.');
+        // O campo certo e "pedido"; "texto" e "descricao" valem como reserva (29/12/2026: o Diretor errou o nome e o pedido nao entrou)
+        $descricao = '';
+        foreach (['pedido', 'texto', 'descricao'] as $campo) {
+            $descricao = $descricao !== '' ? $descricao : (is_string($d[$campo] ?? null) ? trim($d[$campo]) : '');
+        }
+        $this->exigirTexto($descricao, 'Escreva o que foi pedido no WhatsApp: mande o texto completo no campo "pedido".');
         $status = (string) ($d['status'] ?? 'a_fazer');
 
         if (!in_array($status, ['a_fazer', 'fazendo', 'para_aprovacao', 'concluido'], true)) {
