@@ -2831,3 +2831,6 @@ input:user-invalid, textarea:user-invalid, select:user-invalid { border-color: v
 textarea[data-obs-texto] { min-height: 96px; }
 textarea[data-obs-texto].is-recolhido { height: 260px; overflow-y: auto; resize: none; }
 .grade-form > .btn-expandir { grid-column: 1 / -1; justify-self: center; margin-top: -4px; }
+/* ficha: lista de tarefas do cliente rola por dentro, com a barra escondida (31/12/2026) */
+.ficha-grade [data-ao-vivo="tarefas"] .lista-simples { overflow-y: auto; scrollbar-width: none; }
+.ficha-grade [data-ao-vivo="tarefas"] .lista-simples::-webkit-scrollbar { display: none; }

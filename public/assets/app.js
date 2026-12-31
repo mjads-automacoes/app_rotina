@@ -144,8 +144,11 @@
   // e "Expandir" mostra tudo, crescendo junto enquanto a pessoa escreve
   document.querySelectorAll("[data-obs-texto]").forEach((t) => {
     const ALTURA = 260;
-    const crescer = () => { if (!t.classList.contains("is-recolhido")) { t.style.height = "auto"; t.style.height = Math.max(t.scrollHeight + 2, 96) + "px"; } };
-    if (t.scrollHeight <= ALTURA) { crescer(); t.addEventListener("input", crescer); return; }
+    // mede com altura zero (com "auto" o textarea fica do tamanho das linhas do rows e nunca encolhe)
+    const medir = () => { const y = window.scrollY; t.style.height = "0px"; const h = t.scrollHeight; window.scrollTo(0, y); return h; };
+    const crescer = () => { if (!t.classList.contains("is-recolhido")) { t.style.height = Math.max(medir() + 2, 96) + "px"; } };
+    if (medir() <= ALTURA) { crescer(); t.addEventListener("input", crescer); return; }
+    t.style.height = "";
     t.classList.add("is-recolhido");
     const botao = el("button", { class: "btn-expandir", type: "button", text: "Expandir" });
     botao.addEventListener("click", () => {
@@ -159,21 +162,25 @@
   });
 
   // ---- ficha: a coluna da direita nao passa do fim de "Dados do cliente"; o que sobra rola por dentro (barra escondida).
-  // Pedido do dono, 24/11/2026 (notas); 31/12/2026: "Dados do ClickUp" encolhe primeiro, depois as notas.
+  // Pedido do dono, 24/11/2026 (notas); 31/12/2026: tambem "Dados do ClickUp" e a lista de tarefas, encolhendo cada uma
+  // na proporcao do tamanho (nenhuma fica menor que MINIMO).
   (function () {
     const esquerda = document.querySelector(".ficha-grade > .cartao");
     const direita = document.querySelector(".ficha-grade > .coluna");
     if (!esquerda || !direita) return;
+    const MINIMO = 140;
     const ajustar = () => {
-      // o bloco de notas e trocado ao vivo: busca de novo
-      const caixas = [document.querySelector(".ficha-grade .clickup-dados"), document.querySelector("[data-notas-lista]")].filter(Boolean);
+      // tarefas e notas sao trocadas ao vivo: busca de novo a cada vez
+      const caixas = [document.querySelector('.ficha-grade [data-ao-vivo="tarefas"] .lista-simples'), document.querySelector(".ficha-grade .clickup-dados"), document.querySelector("[data-notas-lista]")].filter(Boolean);
       caixas.forEach((c) => { c.style.maxHeight = ""; });
       if (getComputedStyle(esquerda.parentElement).gridTemplateColumns.split(" ").length < 2) return; // celular: uma coluna so
-      for (const c of caixas) {
+      for (let volta = 0; volta < 3; volta++) {
         const sobra = direita.getBoundingClientRect().bottom - esquerda.getBoundingClientRect().bottom;
         if (sobra <= 1) break;
-        const altura = c.getBoundingClientRect().height;
-        c.style.maxHeight = Math.max(160, altura - sobra) + "px";
+        const alturas = caixas.map((c) => c.getBoundingClientRect().height);
+        const folga = alturas.reduce((t, h) => t + Math.max(0, h - MINIMO), 0);
+        if (folga <= 0) break;
+        caixas.forEach((c, i) => { c.style.maxHeight = Math.max(MINIMO, Math.floor(alturas[i] - sobra * Math.max(0, alturas[i] - MINIMO) / folga)) + "px"; });
       }
     };
     ajustar();
