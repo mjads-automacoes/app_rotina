@@ -505,7 +505,7 @@ body.embutido .form-lixeira { display: none; }
 .salvo-status { font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
 .salvo-status.is-salvo { color: var(--verde); }
 .salvo-status.is-salvando { color: var(--muted); }
-.salvo-status.is-erro { color: var(--vermelho); }
+.salvo-status.is-erro { color: var(--vermelho);  white-space: normal; }
 
 /* Rotina no formato novo (17/11/2026): foco em cima na largura toda; checklist e clientes lado a lado embaixo */
 .rotina-grade { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
@@ -2813,3 +2813,5 @@ button.onb-abrir:hover { text-decoration: underline; }
   .pn-filtros { flex-wrap: nowrap; }
 }
 .onb-salvo { margin: 4px 0 0; font-size: 0.85em; }
+/* validação na hora (31/12/2026): campo em formato errado fica vermelho depois que a pessoa mexe nele */
+input:user-invalid, textarea:user-invalid, select:user-invalid { border-color: var(--vermelho); box-shadow: 0 0 0 2px rgba(240, 84, 90, 0.18); }

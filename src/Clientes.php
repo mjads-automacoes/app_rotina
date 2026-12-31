@@ -817,6 +817,16 @@ final class Clientes
             $r[$campo] = $valor;
         }
 
+        // aceita o jeito que a pessoa escrever e guarda no formato certo (Lei de Postel, 31/12/2026)
+        $r['meta_conta_id'] = (string) preg_replace(['/\s+/', '/^act_/i'], ['', 'act_'], $r['meta_conta_id']);
+        $gads = (string) preg_replace('/\D/', '', $r['google_ads_id']);
+        if (strlen($gads) === 10) {
+            $r['google_ads_id'] = substr($gads, 0, 3) . '-' . substr($gads, 3, 3) . '-' . substr($gads, 6);
+        }
+        if ($r['logo'] !== '' && !preg_match('#^https?://#i', $r['logo']) && preg_match('#^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(/|$)#i', $r['logo'])) {
+            $r['logo'] = 'https://' . $r['logo'];
+        }
+
         if ($r['meta_conta_id'] !== '' && !preg_match('/^(act_)?\d{5,20}$/', $r['meta_conta_id'])) {
             throw new InvalidArgumentException('O ID da conta Meta tem só números (pode começar com act_).');
         }

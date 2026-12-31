@@ -68,18 +68,21 @@ $clickup = $c['clickup_dados'] ? (json_decode((string) $c['clickup_dados'], true
       <?php // dados que os formularios da aba Agentes ja trazem preenchidos, com o selo "da ficha" (27/11/2026) ?>
       <?php
       // contas puxadas das integracoes Meta e Google Ads (pedido do dono 30/11/2026): menu com pesquisa; sem integracao, campo de texto
-      $busca = static function (string $nome, string $rotulo, array $lista, string $valor, string $placeholder, int $max): string {
+      // pattern: o navegador marca o campo errado na hora, antes de salvar (validação na hora, 31/12/2026); o servidor confere de novo
+      $busca = static function (string $nome, string $rotulo, array $lista, string $valor, string $placeholder, int $max, string $padrao = '', string $dica = ''): string {
           if ($lista === []) {
-              return '<label>' . e($rotulo) . ' <input type="text" name="' . e($nome) . '" data-sem-emoji value="' . e($valor) . '" maxlength="' . $max . '" placeholder="' . e($placeholder) . '"></label>';
+              $extra = $padrao !== '' ? ' pattern="' . e($padrao) . '" title="' . e($dica) . '"' : '';
+
+              return '<label>' . e($rotulo) . ' <input type="text" name="' . e($nome) . '" data-sem-emoji value="' . e($valor) . '" maxlength="' . $max . '" placeholder="' . e($placeholder) . '"' . $extra . '></label>';
           }
 
           return '<div class="campo-rotulo">' . e($rotulo) . '<div class="busca" data-busca data-opcoes="' . e((string) json_encode($lista, JSON_UNESCAPED_UNICODE)) . '">'
               . '<input type="hidden" name="' . e($nome) . '" value="' . e($valor) . '"></div></div>';
       };
       ?>
-      <?= $busca('meta_conta_id', 'Conta de anúncio Meta', array_map(static fn (array $a): array => ['valor' => $a['id'], 'nome' => $a['nome'], 'extra' => $a['id']], $contasPlataformas['meta_contas']), (string) $c['meta_conta_id'], 'act_123456789', 40) ?>
-      <?= $busca('google_ads_id', 'Conta do Google Ads', array_map(static fn (array $a): array => ['valor' => $a['id'], 'nome' => $a['nome'], 'extra' => $a['id']], $contasPlataformas['google_contas']), (string) $c['google_ads_id'], '123-456-7890', 20) ?>
-      <label>WhatsApp comercial <input type="text" name="whatsapp_comercial" data-sem-emoji value="<?= e((string) $c['whatsapp_comercial']) ?>" maxlength="30" placeholder="(18) 99999-0000"></label>
+      <?= $busca('meta_conta_id', 'Conta de anúncio Meta', array_map(static fn (array $a): array => ['valor' => $a['id'], 'nome' => $a['nome'], 'extra' => $a['id']], $contasPlataformas['meta_contas']), (string) $c['meta_conta_id'], 'act_123456789', 40, '\s*(?:[aA][cC][tT]_)?[0-9]{5,20}\s*', 'Só números (pode começar com act_).') ?>
+      <?= $busca('google_ads_id', 'Conta do Google Ads', array_map(static fn (array $a): array => ['valor' => $a['id'], 'nome' => $a['nome'], 'extra' => $a['id']], $contasPlataformas['google_contas']), (string) $c['google_ads_id'], '123-456-7890', 20, '[^0-9]*(?:[0-9][^0-9]*){10}', 'O ID do Google Ads tem 10 números (ex.: 123-456-7890).') ?>
+      <label>WhatsApp comercial <input type="text" name="whatsapp_comercial" data-sem-emoji value="<?= e((string) $c['whatsapp_comercial']) ?>" maxlength="30" placeholder="(18) 99999-0000" pattern="[^0-9]*(?:[0-9][^0-9]*){10,13}" title="Com DDD e número."></label>
       <?php if ($contasPlataformas['meta_paginas'] === []): ?>
         <label class="largo">Páginas do Facebook e Instagram <input type="text" name="meta_paginas" data-sem-emoji value="<?= e((string) $c['meta_paginas']) ?>" maxlength="1000" placeholder="facebook.com/… · @instagram"></label>
       <?php else: ?>
@@ -89,7 +92,7 @@ $clickup = $c['clickup_dados'] ? (json_decode((string) $c['clickup_dados'], true
           </div>
         </div>
       <?php endif; ?>
-      <label>Domínio do site <input type="text" name="dominio" data-sem-emoji value="<?= e((string) $c['dominio']) ?>" maxlength="120" placeholder="site.com.br"></label>
+      <label>Domínio do site <input type="text" name="dominio" data-sem-emoji value="<?= e((string) $c['dominio']) ?>" maxlength="120" placeholder="site.com.br" pattern="(?:[hH][tT][tT][pP][sS]?://)?(?:[a-zA-Z0-9\-]+\.)+[a-zA-Z]{2,}(?:/.*)?" title="Um domínio, ex.: site.com.br."></label>
       <?php // cores clicaveis (pedido do dono 30/11/2026): guardadas como "#rrggbb, #rrggbb" ?>
       <div class="campo-rotulo">Cores da marca
         <div class="cores-marca" data-cores-marca><input type="hidden" name="cores" value="<?= e((string) $c['cores']) ?>"></div>

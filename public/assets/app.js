@@ -61,6 +61,7 @@
     let salvando = false;
     let deNovo = false;
     let sujo = false;
+    let ultimoAviso = "";
 
     // campos do formulario -> objeto (dias[] e plataformas[] viram listas)
     const dados = () => {
@@ -76,6 +77,17 @@
     const salvar = async () => {
       clearTimeout(espera);
       if (!sujo) return;
+      // campo em formato errado: avisa na hora qual é, sem mandar ao servidor (que recusaria tudo junto)
+      const errado = Array.from(form.elements).find((x) => x.willValidate && !x.checkValidity());
+      if (errado) {
+        const rotulo = ((errado.closest("label") || {}).firstChild || {}).textContent || "";
+        const aviso = "Não salvo: " + (rotulo.trim() ? rotulo.trim() + " — " : "") + (errado.title || errado.validationMessage);
+        mostrar(aviso, "is-erro");
+        if (!status && aviso !== ultimoAviso) toast(aviso, true); // tela sem o "✓ Salvo": avisa uma vez por erro
+        ultimoAviso = aviso;
+        return;
+      }
+      ultimoAviso = "";
       if (salvando) { deNovo = true; return; }
       salvando = true;
       sujo = false;

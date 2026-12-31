@@ -129,7 +129,7 @@
     state.versao++;
     state.pendentes++;
     try {
-      await chamar("POST", "/api/rotina/" + rota, Object.assign({ tarefa_id: tarefa.id }, extra || {}));
+      await chamar("POST", "/api/rotina/" + rota, Object.assign({ tarefa_id: tarefa.id }, extra || {}), { silencioso: true }); // a tela já mudou: sem engrenagem por cima
     } catch (e) {
       tarefa.status_tipo = anterior;
       tarefa.status_nome = STATUS[anterior];
@@ -473,8 +473,8 @@
     state.versao++;
     state.pendentes++;
     try {
-      await chamar("POST", "/api/rotina/concluir", { tarefa_id: id });
-      if (proxima && proxima.status_tipo === "andamento" && proxima.id !== c.id) await chamar("POST", "/api/rotina/iniciar", { tarefa_id: proxima.id });
+      await chamar("POST", "/api/rotina/concluir", { tarefa_id: id }, { silencioso: true });
+      if (proxima && proxima.status_tipo === "andamento" && proxima.id !== c.id) await chamar("POST", "/api/rotina/iniciar", { tarefa_id: proxima.id }, { silencioso: true });
       toast(proxima ? "Tarefa concluída. Próxima: " + proxima.titulo : "Cliente concluído.");
     } catch (e) { toast(e.message, true); }
     finally {
@@ -827,7 +827,7 @@
     state.pendentes++;
     renderizar();
     try {
-      for (const t of new Set([de, para])) await chamar("POST", "/api/rotina/ordem", { turno: t, ids: ordem[t] });
+      for (const t of new Set([de, para])) await chamar("POST", "/api/rotina/ordem", { turno: t, ids: ordem[t] }, { silencioso: true });
     } catch (e) {
       toast(e.message, true);
     } finally {

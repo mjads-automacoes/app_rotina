@@ -187,3 +187,11 @@ t('clientes sem dia vao para os dias mais vazios do gestor deles; sem responsave
     eq([], $c->buscar($admin, $sem)['dias']);
     eq(0, $c->previaDiasQueFaltam()['total']);
 });
+
+t('ficha aceita o jeito que a pessoa escreve (31/12/2026): ACT_ e espaços na conta Meta, Google Ads sem traço, logo sem https', function (): void {
+    [$n, , $ana] = nucleo_teste();
+    $id = $n->clientes->criar($ana, ['nome' => 'Postel', 'meta_conta_id' => ' ACT_123 456 789 ', 'google_ads_id' => '123 456 7890', 'logo' => 'drive.google.com/pasta/x']);
+    $c = $n->clientes->buscar($ana, $id);
+    eq(['act_123456789', '123-456-7890', 'https://drive.google.com/pasta/x'], [$c['meta_conta_id'], $c['google_ads_id'], $c['logo']]);
+    lanca(fn () => $n->clientes->atualizar($ana, $id, ['nome' => 'Postel', 'logo' => 'javascript:alert(1)']), 'logo');
+});

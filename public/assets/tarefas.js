@@ -102,14 +102,14 @@
   // poe a tarefa ao lado do cartao vizinho (e em outra coluna, com statusId); em erro, a tela volta ao que esta salvo
   // (desfazer: o cartao volta para a coluna de antes mesmo se a rede tiver caido de vez)
   async function posicionar(id, { antesDe, depoisDe, statusId }, desfazer) {
-    try { await chamar("POST", "/api/tarefas/ordem", { tarefa_id: id, antes_de: antesDe || 0, depois_de: depoisDe || 0, status_id: statusId || 0 }); }
+    try { await chamar("POST", "/api/tarefas/ordem", { tarefa_id: id, antes_de: antesDe || 0, depois_de: depoisDe || 0, status_id: statusId || 0 }, { silencioso: true }); }
     catch (e) { toast(e.message, true); if (desfazer) desfazer(); desenhar(); }
     await recarregar();
     if (state.aberta === id) abrir(id);
   }
 
   async function mudarStatus(id, statusId, desfazer) {
-    try { await chamar("POST", "/api/tarefas/" + id + "/status", { status_id: statusId }); await recarregar(); if (state.aberta === id) abrir(id); }
+    try { await chamar("POST", "/api/tarefas/" + id + "/status", { status_id: statusId }, desfazer ? { silencioso: true } : undefined); await recarregar(); if (state.aberta === id) abrir(id); }
     catch (e) { toast(e.message, true); if (desfazer) desfazer(); desenhar(); await recarregar(); }
   }
 
@@ -386,10 +386,18 @@
     const itens = el("div", {}, t.itens.map((i) => {
       const cb = el("input", { type: "checkbox", "aria-label": i.texto });
       cb.checked = i.feito;
-      cb.addEventListener("change", async () => { try { await chamar("POST", "/api/itens/" + i.id, { feito: cb.checked }); await recarregar(); abrir(t.id); } catch (e) { toast(e.message, true); } });
+      const linha = el("div", { class: "item-check" + (i.feito ? " is-feito" : "") });
+      // marca na hora (interface otimista, 31/12/2026); se o servidor recusar, desfaz e avisa
+      cb.addEventListener("change", async () => {
+        const feito = cb.checked;
+        linha.classList.toggle("is-feito", feito);
+        try { await chamar("POST", "/api/itens/" + i.id, { feito }, { silencioso: true }); await recarregar(); abrir(t.id); }
+        catch (e) { cb.checked = !feito; linha.classList.toggle("is-feito", !feito); toast(e.message, true); }
+      });
       const x = el("button", { class: "btn btn-icone btn-pequeno", type: "button", "aria-label": "Remover item", text: "✕" });
       x.addEventListener("click", async () => { try { await chamar("POST", "/api/itens/" + i.id + "/excluir", {}); await recarregar(); abrir(t.id); } catch (e) { toast(e.message, true); } });
-      return el("div", { class: "item-check" + (i.feito ? " is-feito" : "") }, [cb, el("span", { class: "grow", text: i.texto }), x]);
+      linha.append(cb, el("span", { class: "grow", text: i.texto }), x);
+      return linha;
     }));
     const novoItem = el("form", { class: "linha-add" }, [el("input", { type: "text", placeholder: "Novo item do checklist", maxlength: "200" }), el("button", { class: "btn btn-contorno", type: "submit", text: "Add +" })]);
     novoItem.addEventListener("submit", async (ev) => {
