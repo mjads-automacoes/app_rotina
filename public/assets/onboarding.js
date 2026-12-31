@@ -7,6 +7,19 @@
   const { el, toast, chamar, confirmar } = window.Rotina;
   raiz.querySelectorAll("[data-col-cor]").forEach((c) => c.style.setProperty("--col", c.dataset.colCor));
 
+  // busca (31/12/2026): esconde os cartões que não batem com o nome (sem acento, maiúscula ou minúscula) e atualiza as contagens
+  const busca = document.getElementById("onbBusca");
+  const semAcento = (t) => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  if (busca) busca.addEventListener("input", () => {
+    const q = semAcento(busca.value);
+    raiz.querySelectorAll(".kanban-coluna").forEach((col) => {
+      let n = 0;
+      col.querySelectorAll(".onb-card").forEach((card) => { const ok = !q || semAcento(card.dataset.nome + " " + card.textContent).includes(q); card.hidden = !ok; if (ok) n++; });
+      const qtd = col.querySelector(".kanban-qtd");
+      if (qtd) qtd.textContent = n;
+    });
+  });
+
   // sem orçamento de anúncios (31/12/2026): em vez de só dar erro, pergunta o valor ali mesmo
   function pedirOrcamento(nome) {
     return new Promise((resolver) => {

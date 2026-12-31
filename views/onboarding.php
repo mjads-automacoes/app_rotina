@@ -14,11 +14,12 @@ $quando = static fn (?string $d): string => $d === null ? '' : date(strlen($d) >
   <header class="pagina-topo">
     <div>
       <h1>Onboarding</h1>
-      <p class="muted">Cliente novo entra aqui. Clique no cartão para colar as anotações da reunião: o escritório lê, mostra o que entendeu e o que falta. <strong>Feito</strong> cria as tarefas do início, coloca o cliente nas esteiras e ele aparece em Clientes.</p>
+      <p class="muted">Cliente novo entra aqui. Clique no cartão para colar as anotações da reunião: no <strong>Feito</strong>, elas preenchem a ficha do cliente. O Feito também cria as tarefas do início, coloca o cliente nas esteiras e ele aparece em Clientes.</p>
     </div>
     <div class="onb-topo-acoes">
       <button type="button" class="btn btn-primario" data-onb="novo">+ Cliente novo</button>
       <?php if ($usuario['papel'] === 'admin'): ?><button type="button" class="btn btn-contorno" data-onb="webhook" title="Link para o ClickUp mandar clientes novos direto para cá">🔗 Webhook do ClickUp</button><?php endif; ?>
+      <label class="busca onb-busca"><?= icone('busca') ?><input type="search" id="onbBusca" placeholder="Buscar cliente" aria-label="Buscar cliente no Onboarding" autocomplete="off"></label>
     </div>
   </header>
 
