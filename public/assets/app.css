@@ -2827,3 +2827,7 @@ input:user-invalid, textarea:user-invalid, select:user-invalid { border-color: v
 .rep-aviso { color: var(--amarelo); }
 @media (max-width: 560px) { .rep-quando { grid-template-columns: minmax(0, 1fr); } }
 .confirmar-caixa > input { width: 100%; margin: 0 0 14px; }
+/* observacoes editaveis direto (31/12/2026): recolhidas na altura do resumo, "Expandir" mostra tudo */
+textarea[data-obs-texto] { min-height: 96px; }
+textarea[data-obs-texto].is-recolhido { height: 260px; overflow-y: auto; resize: none; }
+.grade-form > .btn-expandir { grid-column: 1 / -1; justify-self: center; margin-top: -4px; }

@@ -140,32 +140,41 @@
     bloco.after(botao);
   });
 
-  // ---- observacoes: mostra o texto formatado; "Editar" troca pelo campo de texto
-  document.addEventListener("click", (event) => {
-    const editar = event.target.closest("[data-obs-editar]");
-    if (!editar) return;
-    const form = editar.closest("form");
-    form.querySelector("[data-obs-ver]").hidden = true;
-    const campo = form.querySelector("[data-obs-campo]");
-    campo.hidden = false;
-    const barra = form.querySelector("[data-obs-barra]");
-    if (barra) barra.hidden = false;
-    campo.querySelector("textarea").focus();
+  // ---- observacoes (31/12/2026): o campo ja e editavel (salva sozinho com o resto da ficha); texto longo fica recolhido
+  // e "Expandir" mostra tudo, crescendo junto enquanto a pessoa escreve
+  document.querySelectorAll("[data-obs-texto]").forEach((t) => {
+    const ALTURA = 260;
+    const crescer = () => { if (!t.classList.contains("is-recolhido")) { t.style.height = "auto"; t.style.height = Math.max(t.scrollHeight + 2, 96) + "px"; } };
+    if (t.scrollHeight <= ALTURA) { crescer(); t.addEventListener("input", crescer); return; }
+    t.classList.add("is-recolhido");
+    const botao = el("button", { class: "btn-expandir", type: "button", text: "Expandir" });
+    botao.addEventListener("click", () => {
+      const recolher = !t.classList.contains("is-recolhido");
+      t.classList.toggle("is-recolhido", recolher);
+      botao.textContent = recolher ? "Expandir" : "Recolher";
+      if (recolher) t.style.height = ""; else crescer();
+    });
+    t.addEventListener("input", crescer);
+    t.closest("label").after(botao);
   });
 
-  // ---- notas da ficha: a coluna da direita nao passa do fim de "Dados do cliente"; o resto das notas rola por dentro
-  // (barra de rolagem escondida). Pedido do dono, 24/11/2026.
+  // ---- ficha: a coluna da direita nao passa do fim de "Dados do cliente"; o que sobra rola por dentro (barra escondida).
+  // Pedido do dono, 24/11/2026 (notas); 31/12/2026: "Dados do ClickUp" encolhe primeiro, depois as notas.
   (function () {
     const esquerda = document.querySelector(".ficha-grade > .cartao");
-    if (!esquerda || !document.querySelector("[data-notas-lista]")) return;
+    const direita = document.querySelector(".ficha-grade > .coluna");
+    if (!esquerda || !direita) return;
     const ajustar = () => {
-      const lista = document.querySelector("[data-notas-lista]"); // o bloco de notas e trocado ao vivo: busca de novo
-      const direita = lista && lista.closest(".coluna");
-      if (!lista || !direita) return;
-      lista.style.maxHeight = "";
+      // o bloco de notas e trocado ao vivo: busca de novo
+      const caixas = [document.querySelector(".ficha-grade .clickup-dados"), document.querySelector("[data-notas-lista]")].filter(Boolean);
+      caixas.forEach((c) => { c.style.maxHeight = ""; });
       if (getComputedStyle(esquerda.parentElement).gridTemplateColumns.split(" ").length < 2) return; // celular: uma coluna so
-      const sobra = direita.getBoundingClientRect().bottom - esquerda.getBoundingClientRect().bottom;
-      if (sobra > 0) lista.style.maxHeight = Math.max(160, lista.scrollHeight - sobra) + "px";
+      for (const c of caixas) {
+        const sobra = direita.getBoundingClientRect().bottom - esquerda.getBoundingClientRect().bottom;
+        if (sobra <= 1) break;
+        const altura = c.getBoundingClientRect().height;
+        c.style.maxHeight = Math.max(160, altura - sobra) + "px";
+      }
     };
     ajustar();
     window.addEventListener("resize", ajustar);

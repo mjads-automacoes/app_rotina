@@ -138,20 +138,15 @@ $clickup = $c['clickup_dados'] ? (json_decode((string) $c['clickup_dados'], true
       <?php $temObs = trim((string) $c['observacoes']) !== ''; ?>
       <div class="form-secao largo obs-topo">
         <h3>Observações</h3>
-        <div class="obs-barra" role="toolbar" aria-label="Formatar observações" data-obs-barra <?= $temObs ? 'hidden' : '' ?>>
+        <div class="obs-barra" role="toolbar" aria-label="Formatar observações" data-obs-barra>
           <button type="button" class="obs-fmt" data-formato="titulo" title="Título" aria-label="Título">#</button>
           <button type="button" class="obs-fmt obs-fmt-b" data-formato="negrito" title="Negrito" aria-label="Negrito">B</button>
           <button type="button" class="obs-fmt obs-fmt-i" data-formato="italico" title="Itálico" aria-label="Itálico">I</button>
           <button type="button" class="obs-fmt obs-fmt-u" data-formato="sublinhado" title="Sublinhado" aria-label="Sublinhado">U</button>
         </div>
       </div>
-      <?php if ($temObs): ?>
-        <div class="largo obs-ver" data-obs-ver>
-          <div class="texto-rico recolhivel" data-recolher><?= texto_rico((string) $c['observacoes']) ?></div>
-          <button class="btn btn-contorno btn-obs-editar" type="button" data-obs-editar>Editar observações</button>
-        </div>
-      <?php endif; ?>
-      <label class="largo" data-obs-campo <?= $temObs ? 'hidden' : '' ?>><span class="sr-only">Observações</span><textarea name="observacoes" rows="<?= $temObs ? 14 : 4 ?>" maxlength="<?= Clientes::OBSERVACOES_MAX ?>"><?= e((string) $c['observacoes']) ?></textarea></label>
+      <?php // sem o botão "Editar observações" (31/12/2026): o campo já é editável e salva sozinho; texto longo fica recolhido, com Expandir ?>
+      <label class="largo obs-campo" data-obs-campo><span class="sr-only">Observações</span><textarea name="observacoes" rows="<?= $temObs ? 10 : 4 ?>" maxlength="<?= Clientes::OBSERVACOES_MAX ?>" placeholder="Observações do cliente" data-obs-texto><?= e((string) $c['observacoes']) ?></textarea></label>
     </form>
   </section>
 
