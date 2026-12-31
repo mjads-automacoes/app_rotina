@@ -32,7 +32,10 @@
   const opcoes = JSON.parse((document.getElementById("onbOpcoes") || {}).textContent || "{}");
   const ui = { gaveta: document.getElementById("gaveta"), fundo: document.getElementById("gavetaFundo") };
 
-  function fechar() { ui.gaveta.hidden = true; ui.fundo.hidden = true; ui.gaveta.replaceChildren(); history.replaceState(null, "", "/onboarding"); }
+  // anotações salvas sozinhas (31/12/2026): enquanto digita, ao sair do campo e ao fechar o cartão
+  let pendente = null;
+  async function gravarPendente() { const f = pendente; pendente = null; if (f) await f(); }
+  function fechar() { gravarPendente(); ui.gaveta.hidden = true; ui.fundo.hidden = true; ui.gaveta.replaceChildren(); history.replaceState(null, "", "/onboarding"); }
   ui.fundo.addEventListener("click", fechar);
   document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !ui.gaveta.hidden) fechar(); });
   function mostrar(filhos) { ui.gaveta.replaceChildren(...filhos.filter(Boolean)); ui.gaveta.hidden = false; ui.fundo.hidden = false; }
@@ -156,19 +159,29 @@
     let c;
     try { c = (await chamar("GET", "/api/onboarding/" + id)).cartao; } catch (e) { toast(e.message, true); return; }
     history.replaceState(null, "", "/onboarding?cartao=" + id);
-    const salvar = async (dados, aviso) => {
-      try { await chamar("POST", "/api/onboarding/" + id + "/salvar", dados); toast(aviso); abrir(id); } catch (e) { toast(e.message, true); }
-    };
 
     // só as anotações da reunião (30/12/2026): no "Feito" o sistema lê tudo e preenche a ficha do cliente
     const notas = el("textarea", { rows: "16", placeholder: "Cole aqui as anotações da reunião, os dados do formulário ou a transcrição (Meet). No \u201cOnboarding feito\u201d, tudo vira a ficha do cliente.", value: c.notas });
-    const b1 = bloco("Anotações da reunião", [notas,
-      el("div", { class: "onb-acoes" }, [botao("Salvar anotações", "btn-primario", () => salvar({ notas: notas.value }, "Anotações salvas."))])]);
+    const situacao = el("p", { class: "muted onb-salvo", "aria-live": "polite", text: c.notas ? "Salvo automaticamente." : "Salva sozinho enquanto você escreve." });
+    let salvo = c.notas || "";
+    let espera = 0;
+    const gravar = async () => {
+      clearTimeout(espera);
+      const texto = notas.value;
+      if (texto === salvo) return;
+      situacao.textContent = "Salvando…";
+      try { await chamar("POST", "/api/onboarding/" + id + "/salvar", { notas: texto }); salvo = texto; situacao.textContent = notas.value === texto ? "Salvo automaticamente." : "Salvando…"; }
+      catch (e) { situacao.textContent = "Não salvou: " + e.message; toast("As anotações não foram salvas: " + e.message, true); }
+    };
+    notas.addEventListener("input", () => { situacao.textContent = "Salvando…"; pendente = gravar; clearTimeout(espera); espera = setTimeout(() => gravarPendente(), 1000); });
+    notas.addEventListener("blur", () => gravarPendente());
+    const b1 = bloco("Anotações da reunião", [notas, situacao]);
 
     const acoes = c.feito ? el("p", { class: "muted", text: "Onboarding feito: o cliente já está em Clientes." }) : el("div", { class: "onb-acoes" }, [botao("✓ Onboarding feito", "btn-primario", async () => {
       if (!(await confirmar("Marcar o onboarding de " + c.nome + " como feito? A ficha do cliente é preenchida com as anotações, são criadas as tarefas do início, o cliente entra nas esteiras e aparece em Clientes.", "Feito"))) return;
       try {
-        if (notas.value !== (c.notas || "")) await chamar("POST", "/api/onboarding/" + id + "/salvar", { notas: notas.value });
+        pendente = null; await gravar();
+        if (notas.value !== salvo) return;
         const r = await chamar("POST", "/api/onboarding/" + id + "/feito", {});
         toast("Onboarding feito: " + r.criadas.length + " tarefa(s) criada(s)" + (r.ficha ? " e " + r.ficha + " campo(s) da ficha preenchido(s)." : "."));
         location.href = "/onboarding";

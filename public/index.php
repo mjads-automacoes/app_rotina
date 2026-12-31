@@ -5,6 +5,12 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/src/bootstrap.php';
 
 session_name('rotina_sid');
+// sessões no volume de dados (31/12/2026): antes ficavam no /tmp do container e toda atualização do app derrubava todo mundo
+$dirSessoes = rtrim((string) rotina_config('data_dir'), '/') . '/sessoes';
+if ((is_dir($dirSessoes) || @mkdir($dirSessoes, 0700, true)) && is_writable($dirSessoes)) {
+    session_save_path($dirSessoes);
+}
+ini_set('session.gc_maxlifetime', '43200'); // 12 h parado antes de pedir o login de novo (o padrão do PHP era 24 min)
 session_set_cookie_params([
     'lifetime' => 0,
     'path' => '/',

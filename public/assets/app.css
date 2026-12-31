@@ -2812,3 +2812,4 @@ button.onb-abrir:hover { text-decoration: underline; }
   .pn-filtros label { flex: 1; min-width: 0; width: auto; }
   .pn-filtros { flex-wrap: nowrap; }
 }
+.onb-salvo { margin: 4px 0 0; font-size: 0.85em; }
