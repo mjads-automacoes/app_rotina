@@ -28,17 +28,9 @@
     campo.focus();
   }
 
-  // ---- cartão de onboarding (16/12/2026): anotações da reunião, o que o escritório entendeu, o que falta e a boas-vindas
+  // ---- cartão de onboarding: só as anotações da reunião (30/12/2026)
   const opcoes = JSON.parse((document.getElementById("onbOpcoes") || {}).textContent || "{}");
   const ui = { gaveta: document.getElementById("gaveta"), fundo: document.getElementById("gavetaFundo") };
-  // dados da ficha que o escritório tira das anotações (22/12/2026): vão para a ficha do cliente no "Feito"
-  const CAMPOS_FICHA = [["empresa", "Nome da empresa"], ["contato_nome", "Nome do contato"], ["contato_telefone", "Telefone"], ["contato_email", "E-mail"], ["cnpj", "CNPJ / CPF"],
-    ["cidade", "Cidade"], ["estado", "Estado (sigla)"], ["endereco", "Endereço"], ["site", "Site"], ["dominio", "Domínio"], ["whatsapp_comercial", "WhatsApp comercial"],
-    ["meta_conta_id", "Conta de anúncios Meta (ID)"], ["google_ads_id", "Conta Google Ads (ID)"], ["cores", "Cores da marca"], ["logo", "Logo (link)"], ["plataformas", "Plataformas"]];
-  const CAMPOS = [["oferta", "Oferta e preço"], ["servicos", "Serviços"], ["publico", "Público"], ["diferenciais", "Diferenciais"], ["regiao", "Região atendida"],
-    ["horario", "Horário de atendimento"], ["tom", "Tom de voz"], ["concorrentes", "Concorrentes"], ["objetivo", "Objetivo das campanhas"]];
-  const CURTOS = [["drive", "Pasta no Drive (link)"], ["instagram", "Instagram"], ["whatsapp_comercial", "WhatsApp comercial"], ["dominio", "Site (domínio)"],
-    ["meta_conta_id", "Conta de anúncios Meta (ID)"], ["google_ads_id", "Conta Google Ads (ID)"]];
 
   function fechar() { ui.gaveta.hidden = true; ui.fundo.hidden = true; ui.gaveta.replaceChildren(); history.replaceState(null, "", "/onboarding"); }
   ui.fundo.addEventListener("click", fechar);
@@ -168,63 +160,26 @@
       try { await chamar("POST", "/api/onboarding/" + id + "/salvar", dados); toast(aviso); abrir(id); } catch (e) { toast(e.message, true); }
     };
 
-    // bloco 1: anotações e campos curtos
-    const notas = el("textarea", { rows: "12", placeholder: "Cole aqui as anotações ou a transcrição da reunião (Meet). O escritório lê e devolve o que entendeu.", value: c.notas });
-    const curtos = CURTOS.map(([k, rot]) => [k, el("input", { type: "text", maxlength: "300", value: c[k] || "", "aria-label": rot }), rot]);
-    const b1 = bloco("1. Anotações da reunião", [notas, el("div", { class: "grade-props" }, curtos.map(([, inp, rot]) => el("label", {}, [el("span", { text: rot }), inp]))),
-      el("div", { class: "onb-acoes" }, [botao("Salvar anotações", "btn-primario", () => {
-        const d = { notas: notas.value };
-        curtos.forEach(([k, inp]) => { d[k] = inp.value; });
-        salvar(d, "Salvo. O escritório lê em até ~10 minutos.");
-      })])]);
-
-    // bloco 2: o que o escritório entendeu
-    const leitura = c.leitura;
-    const aviso = !c.notas ? el("p", { class: "muted", text: "Cole as anotações da reunião e salve: o escritório lê em até ~10 minutos." })
-      : c.lendo ? el("p", { class: "onb-lendo", text: "⏳ O escritório está lendo as anotações (até ~10 min)." }) : null;
-    const editaveis = leitura ? [...CAMPOS, ...CAMPOS_FICHA].map(([k, rot]) => [k, el("textarea", { rows: CAMPOS_FICHA.some(([f]) => f === k) ? "1" : "2", value: (leitura.campos || {})[k] || "", "aria-label": rot }), rot]) : [];
-    const rotulo = ([k, inp, rot]) => el("label", {}, [el("span", {}, [rot, (c.corrigidos || []).includes(k) ? el("span", { class: "esteira-selo is-link", text: " corrigido" }) : null]), inp]);
-    const b2 = bloco("2. O que o escritório entendeu", [aviso,
-      ...editaveis.slice(0, CAMPOS.length).map(rotulo),
-      leitura ? el("h4", { class: "onb-subtitulo", text: "Para a ficha do cliente (preenche no \u201cFeito\u201d, só o que estiver vazio)" }) : null,
-      leitura ? el("div", { class: "onb-ficha-grade" }, editaveis.slice(CAMPOS.length).map(rotulo)) : null,
-      leitura ? el("div", { class: "onb-acoes" }, [botao("Salvar correções", "btn-contorno", () => {
-        const campos = {};
-        editaveis.forEach(([k, inp]) => { if (inp.value !== ((leitura.campos || {})[k] || "")) campos[k] = inp.value; });
-        if (!Object.keys(campos).length) { toast("Nada mudou."); return; }
-        salvar({ campos }, "Correções salvas.");
-      })]) : null]);
-
-    // bloco 3: o que falta e a boas-vindas
-    const faltas = leitura ? (leitura.falta || []).map((f) => {
-      const marca = el("input", { type: "checkbox" }); marca.checked = !!f.resolvido; marca.disabled = !!f.resolvido;
-      const resp = el("input", { type: "text", maxlength: "1000", value: f.resposta || "", placeholder: "Resposta", disabled: !!f.resolvido });
-      return { f, marca, resp, linha: el("div", { class: "onb-falta" + (f.resolvido ? " is-feito" : "") }, [el("label", { class: "check" }, [marca, el("span", { text: f.texto + (f.quem ? " · " + f.quem : "") })]), resp]) };
-    }) : [];
-    const copiar = botao("Copiar", "btn-contorno btn-mini", async () => {
-      try { await navigator.clipboard.writeText(leitura.boas_vindas); toast("Boas-vindas copiada."); } catch (e) { toast("Não deu para copiar: selecione o texto.", true); }
-    });
-    const b3 = leitura ? bloco("3. O que falta", [
-      faltas.length ? el("div", { class: "onb-faltas" }, faltas.map((x) => x.linha)) : el("p", { class: "muted", text: "Nada falta." }),
-      faltas.some((x) => !x.f.resolvido) ? el("div", { class: "onb-acoes" }, [botao("Salvar respostas", "btn-contorno", () => {
-        const lista = faltas.filter((x) => !x.f.resolvido && (x.marca.checked || x.resp.value.trim())).map((x) => ({ texto: x.f.texto, resposta: x.resp.value }));
-        if (!lista.length) { toast("Marque ou responda um item.", true); return; }
-        salvar({ falta_resolver: lista }, "Respostas salvas.");
-      })]) : null,
-      leitura.boas_vindas ? el("div", { class: "onb-boas" }, [el("div", { class: "gaveta-topo" }, [el("strong", { text: "Boas-vindas (a equipe manda no grupo do cliente)" }), copiar]), el("pre", { class: "onb-texto", text: leitura.boas_vindas })]) : null,
-    ]) : null;
+    // só as anotações da reunião (30/12/2026): no "Feito" o sistema lê tudo e preenche a ficha do cliente
+    const notas = el("textarea", { rows: "16", placeholder: "Cole aqui as anotações da reunião, os dados do formulário ou a transcrição (Meet). No \u201cOnboarding feito\u201d, tudo vira a ficha do cliente.", value: c.notas });
+    const b1 = bloco("Anotações da reunião", [notas,
+      el("div", { class: "onb-acoes" }, [botao("Salvar anotações", "btn-primario", () => salvar({ notas: notas.value }, "Anotações salvas."))])]);
 
     const acoes = c.feito ? el("p", { class: "muted", text: "Onboarding feito: o cliente já está em Clientes." }) : el("div", { class: "onb-acoes" }, [botao("✓ Onboarding feito", "btn-primario", async () => {
-      const msg = !c.leitura && c.notas ? "O escritório ainda não leu as anotações. Marcar assim mesmo?" : "Marcar o onboarding de " + c.nome + " como feito? Serão criadas as tarefas do início, a ficha do cliente é preenchida com as anotações, o cliente entra nas esteiras e aparece em Clientes.";
-      if (!(await confirmar(msg, "Feito"))) return;
-      try { const r = await chamar("POST", "/api/onboarding/" + id + "/feito", {}); toast("Onboarding feito: " + r.criadas.length + " tarefa(s) criada(s)."); location.href = "/onboarding"; } catch (e) { toast(e.message, true); }
+      if (!(await confirmar("Marcar o onboarding de " + c.nome + " como feito? A ficha do cliente é preenchida com as anotações, são criadas as tarefas do início, o cliente entra nas esteiras e aparece em Clientes.", "Feito"))) return;
+      try {
+        if (notas.value !== (c.notas || "")) await chamar("POST", "/api/onboarding/" + id + "/salvar", { notas: notas.value });
+        const r = await chamar("POST", "/api/onboarding/" + id + "/feito", {});
+        toast("Onboarding feito: " + r.criadas.length + " tarefa(s) criada(s)" + (r.ficha ? " e " + r.ficha + " campo(s) da ficha preenchido(s)." : "."));
+        location.href = "/onboarding";
+      } catch (e) { toast(e.message, true); }
     })]);
 
     mostrar([
       el("div", { class: "gaveta-topo" }, [el("h2", { text: c.nome }), botao("Fechar", "btn-contorno btn-mini", fechar)]),
       responsavel(c),
       el("p", { class: "muted", text: [(opcoes.gestores || []).length ? "" : c.gestor, c.entregavel, c.orcamento ? "Orçamento: " + c.orcamento : ""].filter(Boolean).join(" · ") }),
-      b1, b2, b3, acoes,
+      b1, acoes,
     ]);
   }
 

@@ -462,3 +462,28 @@ t('responsável no cartão (22/12/2026): só admin troca; com o feito, as tarefa
     eq(0, (int) $n->pdo->query("SELECT COUNT(*) FROM tarefas WHERE cliente_id = $id AND ordem_quadro IS NOT NULL")->fetchColumn(), 'sem a posicao do quadro antigo');
     lanca(fn () => $n->onboarding->trocarResponsavel($admin, $id, 0), 'responsável');
 });
+
+t('só anotações (30/12/2026): no Feito, os dados do formulário colados nas anotações preenchem a ficha inteira, sem leitura do escritório', function (): void {
+    [$n, $admin, $ana] = nucleo_teste();
+    $notas = "DADOS: DADOS DO FORMULÁRIO (vendedor)\nValor do projeto: R$ 1.500,00\nNome da empresa: Oficina Exemplo\nSeu nome completo: Maria Teste\nCNPJ: 11.222.333/0001-81\n"
+        . "Seu WhatsApp: (68) 99999-0000\nTel/Cel da empresa: (68) 3322-1100\nEndereço da empresa: Estrada Exemplo, 100, Centro - Cruzeiro do Sul/Ac - 69980-000\n"
+        . "E-mail da empresa: contato@oficinaexemplo.com.br\nInstagram: @oficina.exemplo\nSite: www.oficinaexemplo.com.br\nCores: azul e laranja\n"
+        . "Horário de funcionamento: seg a sex 8h às 18h\nSegmento: mecânica automotiva\nVamos rodar Google Ads e Meta Ads. Conta google 123-456-7890, act_1234567890";
+    $id = $n->onboarding->novoCartao($ana, ['nome' => 'Oficina Exemplo', 'entregaveis' => ocart_plano($n), 'orcamento' => '900', 'notas' => $notas])['id'];
+    $n->onboarding->concluir($ana, $id, new DateTimeImmutable('2026-12-30 11:00'));
+    ok($n->onboarding->fichaPreenchida >= 15, 'campos preenchidos: ' . $n->onboarding->fichaPreenchida);
+    $c = $n->clientes->buscar($ana, $id);
+    eq(['Oficina Exemplo', 'Maria Teste', '11.222.333/0001-81', 'contato@oficinaexemplo.com.br', 'Cruzeiro do Sul', 'AC', '@oficina.exemplo', 'oficinaexemplo.com.br',
+        'https://www.oficinaexemplo.com.br', 'act_1234567890', '123-456-7890', 'azul e laranja', 'seg a sex 8h às 18h', 'mecânica automotiva', ['google', 'meta']],
+        [$c['empresa'], $c['contato_nome'], $c['cnpj'], $c['contato_email'], $c['cidade'], $c['estado'], $c['meta_paginas'], $c['dominio'], $c['link'], $c['meta_conta_id'],
+            $c['google_ads_id'], $c['cores'], $c['horario'], $c['descricao'], $c['plataformas']]);
+    ok(str_contains($c['contato_telefone'], '99999') && str_contains($c['whatsapp_comercial'], '3322'), 'telefones: ' . $c['contato_telefone'] . ' / ' . $c['whatsapp_comercial']);
+    ok(str_contains($c['endereco'], 'Estrada Exemplo'), 'endereço: ' . $c['endereco']);
+    eq('900', $c['orcamento'], '"Valor do projeto" não vira orçamento');
+    ok(str_contains($c['observacoes'], 'Valor do projeto'), 'observações = anotações');
+});
+
+t('lerNotas não confunde e-mail com Instagram nem rede social com site', function (): void {
+    $r = Onboarding::lerNotas("E-mail: joao@empresa.com.br\nhttps://instagram.com/perfil_teste\nhttps://drive.google.com/x");
+    eq(['@perfil_teste', null], [$r['meta_paginas'] ?? null, $r['dominio'] ?? null]);
+});

@@ -24,6 +24,9 @@ final class Onboarding
         'empresa', 'contato_nome', 'contato_telefone', 'contato_email', 'cnpj', 'cidade', 'estado', 'endereco', 'site', 'dominio',
         'whatsapp_comercial', 'meta_conta_id', 'google_ads_id', 'cores', 'logo', 'plataformas'];
 
+    /** Quantos campos da ficha o ultimo "Onboarding feito" preencheu (mostrado no aviso da tela). */
+    public int $fichaPreenchida = 0;
+
     private const EXTRAS_CARTAO = ['whatsapp_comercial', 'dominio', 'meta_conta_id', 'google_ads_id'];
 
     public function __construct(private PDO $pdo, private Tarefas $tarefas, private Clientes $clientes, private ?Esteira $esteira = null, private ?Sites $sites = null, private ?PerfilGoogle $perfilGoogle = null, private ?PerfilInstagram $perfilInstagram = null)
@@ -739,6 +742,15 @@ final class Onboarding
             foreach ((new Importacao($this->pdo, $this->clientes))->extrairFicha([['nome' => 'dados', 'valor' => $notas]]) as $k => $v) {
                 $cand[$k][] = (string) $v; // segunda opcao: vale se a da leitura for recusada
             }
+
+            // o que o leitor do formulario nao pega: Instagram, site, contas de anuncio, cores, horario, "Cidade/Ac" (30/12/2026)
+            foreach (self::lerNotas($notas) as $k => $v) {
+                $cand[$k][] = $v;
+            }
+        }
+
+        if (trim((string) ($ob['instagram'] ?? '')) !== '') {
+            $cand['meta_paginas'][] = trim((string) $ob['instagram']); // campo antigo do cartao
         }
 
         $partes = [];
@@ -763,6 +775,16 @@ final class Onboarding
 
         if ($plats !== []) {
             $cand['plataformas'] = [$plats];
+        }
+
+        // plataformas citadas nas anotacoes ("Google Ads", "Meta Ads", "TikTok Ads"...)
+        $tn = mb_strtolower($notas);
+        $platsNotas = array_keys(array_filter(['google' => (bool) preg_match('/google\s*ads|campanhas? (?:no|de) google/u', $tn),
+            'meta' => (bool) preg_match('/meta\s*ads|facebook\s*ads|instagram\s*ads|tr[aá]fego (?:no |na )?(?:meta|facebook|instagram)|campanhas? (?:no|na|de) (?:meta|facebook|instagram)/u', $tn),
+            'tiktok' => (bool) preg_match('/tik\s?tok\s*ads|campanhas? (?:no|de) tik\s?tok/u', $tn), 'linkedin' => (bool) preg_match('/linkedin\s*ads/u', $tn)]));
+
+        if ($platsNotas !== []) {
+            $cand['plataformas'][] = $platsNotas;
         }
 
         $total = 0;
@@ -791,6 +813,101 @@ final class Onboarding
         }
 
         return $total;
+    }
+
+    /**
+     * Le das anotacoes (texto livre ou "Rotulo: valor" do formulario) os campos da ficha que o leitor do formulario
+     * (Importacao::extrairFicha) nao cobre. So devolve o que reconhecer com seguranca; a ficha valida cada um.
+     */
+    public static function lerNotas(string $notas): array
+    {
+        $linhas = array_values(array_filter(array_map('trim', preg_split('/\r?\n/', $notas) ?: []), 'strlen'));
+        // valor do primeiro rotulo "Xxx: valor" cujo nome (sem acento) contem uma das chaves
+        $rotulo = static function (array $chaves) use ($linhas): string {
+            foreach ($linhas as $linha) {
+                if (!preg_match('/^[-*•\s]*([^:]{2,60}):\s*(.+)$/u', $linha, $m)) {
+                    continue;
+                }
+
+                $nome = self::chaveNome($m[1]);
+
+                foreach ($chaves as $k) {
+                    if (str_contains($nome, $k)) {
+                        return trim($m[2]);
+                    }
+                }
+            }
+
+            return '';
+        };
+        $r = [];
+
+        // Instagram: @perfil ou instagram.com/perfil (nao confunde com e-mail)
+        $ig = $rotulo(['instagram', 'insta']);
+        foreach ([$ig, $notas] as $fonte) {
+            if (preg_match('#instagram\.com/([A-Za-z0-9_.]{2,30})#i', $fonte, $m) || preg_match('/(?<![\w.@])@([A-Za-z0-9_.]{2,30})(?![\w@]*\.[a-z]{2,}\b)/', $fonte, $m)) {
+                $r['meta_paginas'] = '@' . rtrim($m[1], '.');
+                break;
+            }
+        }
+
+        // site: rotulo "Site"/"Dominio" ou o primeiro endereco que nao e de rede social, Drive ou WhatsApp
+        $outros = '#(instagram|facebook|fb\.com|wa\.me|whatsapp|google\.com|goo\.gl|youtube|youtu\.be|tiktok|linkedin|canva|clickup|meet\.|zoom\.)#i';
+        foreach ([$rotulo(['site', 'dominio', 'pagina na internet']), $notas] as $fonte) {
+            if (preg_match_all('#\b((?:https?://)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|adv|med|eng|arq|app|site|online|store|shop|tech|io)(?:\.br)?|(?:https?://)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.br)(/[^\s,;)]*)?#i', $fonte, $mm, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+                foreach ($mm as $m) {
+                    // parte de e-mail (algo@site.com.br) ou rede social/Drive/WhatsApp: nao e o site
+                    if (($m[0][1] > 0 && $fonte[$m[0][1] - 1] === '@') || preg_match($outros, $m[0][0])) {
+                        continue;
+                    }
+
+                    $r['dominio'] = strtolower((string) preg_replace('#^(https?://)?(www\.)?#i', '', $m[1][0]));
+                    $r['link'] = preg_match('#^https?://#i', $m[0][0]) ? $m[0][0] : 'https://' . $m[0][0];
+                    break 2;
+                }
+            }
+        }
+
+        // conta de anuncios Meta: act_123... ou o rotulo da conta com o numero
+        if (preg_match('/\bact_(\d{5,20})\b/', $notas, $m)) {
+            $r['meta_conta_id'] = 'act_' . $m[1];
+        } elseif (preg_match('/\b(\d{8,20})\b/', $rotulo(['conta de anuncio', 'conta meta', 'conta do meta', 'conta do facebook', 'business manager', 'id da conta meta', 'meta ads']), $m)) {
+            $r['meta_conta_id'] = $m[1];
+        }
+
+        // Google Ads: 123-456-7890 (perto de "google") ou o rotulo da conta
+        if (preg_match('/\b(\d{3}-\d{3}-\d{4})\b/', $rotulo(['google ads', 'conta google', 'conta do google', 'id google']), $m)
+            || preg_match('/google[^\n]{0,40}?\b(\d{3}-\d{3}-\d{4})\b/iu', $notas, $m)) {
+            $r['google_ads_id'] = $m[1];
+        }
+
+        $cores = $rotulo(['cores', 'cor da marca', 'paleta']);
+        if ($cores !== '' && mb_strlen($cores) <= 200) {
+            $r['cores'] = $cores;
+        }
+
+        $horario = $rotulo(['horario', 'funcionamento', 'atendimento']);
+        if ($horario !== '' && mb_strlen($horario) <= 200 && preg_match('/\d|seg|ter|qua|qui|sex|sab|dom|24/iu', $horario)) {
+            $r['horario'] = $horario;
+        }
+
+        $desc = $rotulo(['segmento', 'ramo', 'nicho', 'area de atuacao', 'o que a empresa faz', 'servicos', 'produtos', 'o que vende']);
+        if ($desc !== '') {
+            $r['descricao'] = mb_substr($desc, 0, 500);
+        }
+
+        // "Cidade/Ac" (UF com so a primeira maiuscula, como vem do formulario)
+        if (preg_match('/\b([A-ZÀ-Ú][a-zà-ú]+(?:\s(?:d[aeo]s?|[A-ZÀ-Ú][a-zà-ú]+))*)\s*\/\s*([A-Z][a-zA-Z])\b/u', $notas, $m) && in_array(strtoupper($m[2]), Clientes::UFS, true)) {
+            $r['cidade'] = $m[1];
+            $r['estado'] = strtoupper($m[2]);
+        } elseif (preg_match('/^(?:[-*•\s]*)cidade\s*:\s*([^\/\n,-]{2,60})(?:\s*[\/-]\s*([A-Za-z]{2}))?\s*$/imu', $notas, $m)) {
+            $r['cidade'] = trim($m[1]);
+            if (isset($m[2]) && in_array(strtoupper($m[2]), Clientes::UFS, true)) {
+                $r['estado'] = strtoupper($m[2]);
+            }
+        }
+
+        return $r;
     }
 
     /** Botao "Onboarding feito": cria as tarefas (uma vez so). Devolve os titulos criados. */
@@ -845,7 +962,7 @@ final class Onboarding
         // sai da aba Onboarding e aparece em Clientes (continua "Novo" ate as tarefas do inicio terminarem)
         $this->pdo->prepare('UPDATE clientes SET em_onboarding = 0 WHERE id = ?')->execute([$clienteId]);
         // ficha do cliente preenchida com tudo o que veio do cartao (22/12/2026)
-        $this->preencherFicha($clienteId);
+        $this->fichaPreenchida = $this->preencherFicha($clienteId);
 
         // "Completo" ou com "Social Media": entra na Esteira de Social Media, em Re-Branding (cliente novo)
         if ($cam['social'] && $this->esteira !== null) {

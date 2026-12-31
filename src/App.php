@@ -1423,7 +1423,9 @@ final class App
                 return $ok();
             }
 
-            return $ok(['criadas' => $n->onboarding->concluir($u, (int) $m[1], $this->agora())]);
+            $criadas = $n->onboarding->concluir($u, (int) $m[1], $this->agora());
+
+            return $ok(['criadas' => $criadas, 'ficha' => $n->onboarding->fichaPreenchida]);
         }
 
         // ---- esteiras (Designer / Video Maker), 02/12/2026
