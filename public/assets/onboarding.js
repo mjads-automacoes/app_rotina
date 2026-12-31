@@ -7,9 +7,44 @@
   const { el, toast, chamar, confirmar } = window.Rotina;
   raiz.querySelectorAll("[data-col-cor]").forEach((c) => c.style.setProperty("--col", c.dataset.colCor));
 
+  // sem orçamento de anúncios (31/12/2026): em vez de só dar erro, pergunta o valor ali mesmo
+  function pedirOrcamento(nome) {
+    return new Promise((resolver) => {
+      const campo = el("input", { type: "text", maxlength: "60", placeholder: "Ex.: R$ 1.500/mês", "aria-label": "Orçamento de anúncios" });
+      const ok = el("button", { class: "btn btn-primario", type: "submit", text: "Salvar e concluir" });
+      const nao = el("button", { class: "btn btn-contorno", type: "button", text: "Cancelar" });
+      const caixa = el("form", { class: "confirmar-caixa", role: "dialog", "aria-modal": "true", "aria-label": "Orçamento de anúncios" }, [
+        el("p", { class: "confirmar-texto", text: "Qual o orçamento de anúncios de " + nome + "? Ele não está no cartão nem nas anotações." }),
+        campo, el("div", { class: "confirmar-botoes" }, [nao, ok]),
+      ]);
+      const fundo = el("div", { class: "confirmar-fundo" }, [caixa]);
+      const fim = (v) => { fundo.remove(); resolver(v); };
+      caixa.addEventListener("submit", (ev) => { ev.preventDefault(); if (!/[1-9]/.test(campo.value)) { toast("Informe o valor (ex.: R$ 1.500/mês).", true); campo.focus(); return; } fim(campo.value.trim()); });
+      caixa.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { ev.preventDefault(); fim(null); } });
+      nao.addEventListener("click", () => fim(null));
+      fundo.addEventListener("click", (ev) => { if (ev.target === fundo) fim(null); });
+      document.body.append(fundo);
+      campo.focus();
+    });
+  }
+
+  // "Feito": se faltar só o orçamento, pergunta e tenta de novo
+  async function concluirFeito(id, nome) {
+    let corpo = {};
+    for (;;) {
+      try { return await chamar("POST", "/api/onboarding/" + id + "/feito", corpo); }
+      catch (e) {
+        if (!/orçamento/i.test(e.message) || corpo.orcamento) throw e;
+        const valor = await pedirOrcamento(nome);
+        if (!valor) return null;
+        corpo = { orcamento: valor };
+      }
+    }
+  }
+
   async function feito(card) {
     if (!(await confirmar("Marcar o onboarding de " + card.dataset.nome + " como feito? Serão criadas as tarefas do início para o gestor e o cliente entra nas esteiras do entregável.", "Feito"))) return;
-    try { const r = await chamar("POST", "/api/onboarding/" + card.dataset.id + "/feito", {}); toast("Onboarding feito: " + r.criadas.length + " tarefa(s) criada(s)."); location.reload(); }
+    try { const r = await concluirFeito(card.dataset.id, card.dataset.nome); if (!r) return; toast("Onboarding feito: " + r.criadas.length + " tarefa(s) criada(s)."); location.reload(); }
     catch (e) { toast(e.message, true); }
   }
 
@@ -182,7 +217,8 @@
       try {
         pendente = null; await gravar();
         if (notas.value !== salvo) return;
-        const r = await chamar("POST", "/api/onboarding/" + id + "/feito", {});
+        const r = await concluirFeito(id, c.nome);
+        if (!r) return;
         toast("Onboarding feito: " + r.criadas.length + " tarefa(s) criada(s)" + (r.ficha ? " e " + r.ficha + " campo(s) da ficha preenchido(s)." : "."));
         location.href = "/onboarding";
       } catch (e) { toast(e.message, true); }

@@ -881,6 +881,23 @@ final class Onboarding
             $r['google_ads_id'] = $m[1];
         }
 
+        // orcamento de anuncios ("Investimento: R$ 1.500/mes"); "Valor do projeto" e o contrato, nao entra
+        $orc = $rotulo(['orcamento', 'investimento em anuncio', 'investimento em trafego', 'investimento mensal', 'investimento', 'verba']);
+        // ou a resposta da pergunta numerada do roteiro ("7 - QUANTO PRETENDE INVESTIR EM ANUNCIOS?")
+        foreach ($orc === '' ? $linhas : [] as $i => $linha) {
+            if (preg_match('/^\d{1,2}\s*[-–.)]/u', $linha) && preg_match('/invest|orcamento|verba/', self::chaveNome($linha))) {
+                for ($j = $i + 1; isset($linhas[$j]) && !preg_match('/^\d{1,2}\s*[-–.)]/u', $linhas[$j]); $j++) {
+                    if (preg_match('/R\$\s?\d/u', $linhas[$j])) {
+                        $orc = $linhas[$j];
+                        break 2;
+                    }
+                }
+            }
+        }
+        if (preg_match('/(?:R\$\s?)?\d[\d.]*(?:,\d{2})?(?:\s*(?:mil|k))?(?:\s*(?:por|\/|ao|a)\s*(?:semana|m[eê]s|dia))?/iu', $orc, $m) && preg_match('/[1-9]/', $m[0])) {
+            $r['orcamento'] = mb_substr(trim($m[0]), 0, 60);
+        }
+
         $cores = $rotulo(['cores', 'cor da marca', 'paleta']);
         if ($cores !== '' && mb_strlen($cores) <= 200) {
             $r['cores'] = $cores;
@@ -911,9 +928,19 @@ final class Onboarding
     }
 
     /** Botao "Onboarding feito": cria as tarefas (uma vez so). Devolve os titulos criados. */
-    public function concluir(array $actor, int $clienteId, DateTimeImmutable $agora): array
+    public function concluir(array $actor, int $clienteId, DateTimeImmutable $agora, string $orcamento = ''): array
     {
         $c = $this->clientes->buscar($actor, $clienteId);
+
+        // sem orcamento (31/12/2026): o que veio no clique do Feito ou o que estiver nas anotacoes da reuniao
+        if (!preg_match('/[1-9]/', (string) $c['orcamento']) && (int) $c['em_onboarding'] === 1) {
+            $orcamento = $orcamento !== '' ? $orcamento : (self::lerNotas((string) ($c['onboarding']['notas'] ?? ''))['orcamento'] ?? '');
+
+            if (preg_match('/[1-9]/', $orcamento)) {
+                $this->clientes->atualizar($actor, $clienteId, ['orcamento' => mb_substr($orcamento, 0, 60)]);
+                $c = $this->clientes->buscar($actor, $clienteId);
+            }
+        }
 
         if ((int) ($c['gestor_id'] ?? 0) <= 0) {
             throw new InvalidArgumentException('Escolha o responsável do cliente antes de marcar o onboarding como feito.');

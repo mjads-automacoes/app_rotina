@@ -1442,7 +1442,7 @@ final class App
                 return $ok();
             }
 
-            $criadas = $n->onboarding->concluir($u, (int) $m[1], $this->agora());
+            $criadas = $n->onboarding->concluir($u, (int) $m[1], $this->agora(), trim((string) ($p['orcamento'] ?? '')));
 
             return $ok(['criadas' => $criadas, 'ficha' => $n->onboarding->fichaPreenchida]);
         }

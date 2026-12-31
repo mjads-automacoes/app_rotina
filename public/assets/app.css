@@ -2826,3 +2826,4 @@ input:user-invalid, textarea:user-invalid, select:user-invalid { border-color: v
 .rep-item .rep-acoes { margin-top: 4px; }
 .rep-aviso { color: var(--amarelo); }
 @media (max-width: 560px) { .rep-quando { grid-template-columns: minmax(0, 1fr); } }
+.confirmar-caixa > input { width: 100%; margin: 0 0 14px; }

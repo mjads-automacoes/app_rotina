@@ -487,3 +487,20 @@ t('lerNotas não confunde e-mail com Instagram nem rede social com site', functi
     $r = Onboarding::lerNotas("E-mail: joao@empresa.com.br\nhttps://instagram.com/perfil_teste\nhttps://drive.google.com/x");
     eq(['@perfil_teste', null], [$r['meta_paginas'] ?? null, $r['dominio'] ?? null]);
 });
+
+t('Feito sem orçamento (31/12/2026): usa o das anotações, ou o valor informado no clique; sem nenhum, continua pedindo', function (): void {
+    [$n, , $ana] = nucleo_teste();
+    $sem = function (string $nome, string $notas) use ($n, $ana): int {
+        $id = $n->onboarding->novoCartao($ana, ['nome' => $nome, 'entregaveis' => ocart_plano($n), 'orcamento' => '900', 'notas' => $notas])['id'];
+        $n->pdo->prepare("UPDATE clientes SET orcamento = '' WHERE id = ?")->execute([$id]);
+
+        return $id;
+    };
+    $a = $sem('Orc Notas', "Valor do projeto: R$ 2.000,00\n7 - QUANTO PRETENDE INVESTIR EM ANÚNCIOS?\nVai investir R$ 50 por dia.");
+    $n->onboarding->concluir($ana, $a, new DateTimeImmutable('2026-12-31 10:00'));
+    eq('R$ 50 por dia', $n->clientes->buscar($ana, $a)['orcamento']);
+    $b = $sem('Orc Clique', 'Nada de valor aqui.');
+    lanca(fn () => $n->onboarding->concluir($ana, $b, new DateTimeImmutable('2026-12-31 10:00')), 'orçamento');
+    $n->onboarding->concluir($ana, $b, new DateTimeImmutable('2026-12-31 10:00'), 'R$ 1.500/mês');
+    eq('R$ 1.500/mês', $n->clientes->buscar($ana, $b)['orcamento']);
+});
