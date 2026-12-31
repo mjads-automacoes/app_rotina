@@ -2815,3 +2815,14 @@ button.onb-abrir:hover { text-decoration: underline; }
 .onb-salvo { margin: 4px 0 0; font-size: 0.85em; }
 /* validação na hora (31/12/2026): campo em formato errado fica vermelho depois que a pessoa mexe nele */
 input:user-invalid, textarea:user-invalid, select:user-invalid { border-color: var(--vermelho); box-shadow: 0 0 0 2px rgba(240, 84, 90, 0.18); }
+
+/* tarefas que se repetem no Quadro (31/12/2026) */
+.cq-repete { font-size: 0.78rem; line-height: 1; }
+.rep-linha, .rep-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rep-quando { display: grid; grid-template-columns: minmax(0, 1fr) 130px; gap: 12px; align-items: end; }
+.rep-lista { display: grid; gap: 10px; }
+.rep-item { display: grid; gap: 5px; padding: 12px 14px; border: 1px solid var(--borda); border-radius: 12px; background: var(--panel-2); overflow-wrap: anywhere; }
+.rep-item.is-pausada > strong { opacity: 0.6; }
+.rep-item .rep-acoes { margin-top: 4px; }
+.rep-aviso { color: var(--amarelo); }
+@media (max-width: 560px) { .rep-quando { grid-template-columns: minmax(0, 1fr); } }

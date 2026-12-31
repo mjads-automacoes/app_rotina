@@ -10,6 +10,7 @@ final class Nucleo
     public Listas $listas;
     public Tarefas $tarefas;
     public Automacoes $automacoes;
+    public Repeticoes $repeticoes; // Tarefas que se repetem no Quadro (31/12/2026)
     public Rotina $rotina;
     public Importacao $importacao;
     public Pedidos $pedidos;
@@ -36,6 +37,8 @@ final class Nucleo
         $this->tarefas = new Tarefas($pdo);
         $this->automacoes = new Automacoes($pdo, $this->tarefas, $this->clientes, $this->auth);
         $this->tarefas->definirAutomacoes($this->automacoes);
+        $this->repeticoes = new Repeticoes($pdo, $this->tarefas, $this->auth);
+        $this->automacoes->definirRepeticoes($this->repeticoes);
         $this->rotina = new Rotina($pdo, $this->tarefas, $this->automacoes);
         $this->importacao = new Importacao($pdo, $this->clientes);
         $this->pedidos = new Pedidos($pdo, $this->clientes);

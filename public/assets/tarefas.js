@@ -245,7 +245,7 @@
     return el("div", { class: "card-tarefa cq-card" + (atrasada(t) ? " is-atrasada" : ""), draggable: "true", "data-id": t.id, role: "button", tabindex: "0", title: titulo }, [
       el("div", { class: "tarefa-titulo cq-titulo", text: titulo }),
       cli || tags.length ? el("div", { class: "cq-info" }, [cli ? el("span", { class: "cq-cliente", text: cli }) : null, ...tags]) : null,
-      el("div", { class: "cq-rodape" }, [responsavel(t), prioridade(t), prazo(t), t.itens_total ? el("span", { class: "cq-itens", text: "☑ " + t.itens_feitos + "/" + t.itens_total }) : null, el("span", { class: "cq-espaco" }), certo]),
+      el("div", { class: "cq-rodape" }, [responsavel(t), prioridade(t), prazo(t), t.repeticao_id ? el("span", { class: "cq-repete", title: "Esta tarefa se repete", "aria-label": "Esta tarefa se repete", role: "img", text: "🔁" }) : null, t.itens_total ? el("span", { class: "cq-itens", text: "☑ " + t.itens_feitos + "/" + t.itens_total }) : null, el("span", { class: "cq-espaco" }), certo]),
       opcoes,
     ]);
   }
@@ -427,6 +427,7 @@
       el("div", { class: "gaveta-topo" }, [el("span", { class: "selo", text: lista.nome }), el("div", { class: "topo-acoes" }, [excluir, fecharBtn])]),
       titulo,
       el("div", { class: "grade-props" }, [campo("Status", status), campo("Responsável", resp), campo("Prioridade", prio), campo("Prazo", data), campo("Cliente", cliente), campo("Turno da rotina", turno)]),
+      blocoRepetir(t),
       campo("Etiquetas", etiqueta),
       campo("Descrição", descricao),
       el("div", {}, [el("h2", { text: "Checklist" }), itens, novoItem]),
@@ -442,6 +443,110 @@
     const rotulos = { criada: "criou a tarefa", status: "mudou o status:", prioridade: "mudou a prioridade:", prazo: "mudou o prazo:", responsavel: "mudou o responsável:", titulo: "renomeou:", descricao: "editou a descrição", cliente: "mudou o cliente:", turno: "mudou o turno:", etiquetas: "definiu as etiquetas:" };
     return (rotulos[a.tipo] || a.tipo) + (a.texto ? " " + a.texto : "");
   }
+
+  // ---------- tarefas que se repetem (31/12/2026) ----------
+  const DIAS_REP = [["segunda", "Seg"], ["terca", "Ter"], ["quarta", "Qua"], ["quinta", "Qui"], ["sexta", "Sex"]];
+  const quandoRepete = (r) => DIAS_REP.filter(([d]) => r.dias.includes(d)).map(([, n]) => n).join(", ") + " às " + r.hora;
+  // de quem sao: o gestor so ve as dele; o admin, as da pessoa escolhida no filtro do Quadro
+  const donoRep = () => (state.meta.usuario.papel === "admin" && ui.resp.value ? ui.resp.value : String(state.meta.usuario.id));
+  const carregarReps = async (dono) => (await chamar("GET", "/api/repeticoes?dono=" + encodeURIComponent(dono))).repeticoes;
+
+  function diasEHora(r) {
+    const caixas = DIAS_REP.map(([d, nome]) => { const cb = el("input", { type: "checkbox", value: d }); cb.checked = r.dias.includes(d); return el("label", { class: "check" }, [cb, nome]); });
+    const hora = el("input", { type: "time", value: r.hora, required: "", "aria-label": "Hora" });
+    return { no: el("div", { class: "rep-quando" }, [el("fieldset", { class: "dias" }, [el("legend", { text: "Repetir toda" }), ...caixas]), campo("Hora", hora)]),
+      ler: () => ({ dias: caixas.map((c) => c.firstChild).filter((c) => c.checked).map((c) => c.value), hora: hora.value }) };
+  }
+
+  // dentro da tarefa: liga a repeticao ou mostra quando ela repete
+  function blocoRepetir(t) {
+    const caixa = el("div", { class: "rep-bloco" });
+    if (t.cliente_id == null && t.turno) return caixa; // item do Checklist do dia: quem repete e a automacao
+    if (t.repeticao_id) {
+      const texto = el("span", { class: "grow", text: "🔁 Esta tarefa se repete" });
+      const ver = el("button", { type: "button", class: "btn btn-contorno btn-pequeno", text: "Mudar" });
+      const minha = state.meta.usuario.papel === "admin" || t.responsavel_id === state.meta.usuario.id;
+      const dono = String(t.responsavel_id || state.meta.usuario.id);
+      ver.addEventListener("click", () => abrirRepeticoes(dono, t.repeticao_id));
+      caixa.append(el("div", { class: "rep-linha" }, [texto, minha ? ver : null]));
+      if (minha) carregarReps(dono).then((rs) => { const r = rs.find((x) => x.id === t.repeticao_id); if (r) texto.textContent = "🔁 " + quandoRepete(r) + (r.ativa ? "" : " (pausada)"); else ver.remove(); }).catch(() => {});
+      return caixa;
+    }
+    const abrirForm = el("button", { type: "button", class: "btn btn-contorno btn-pequeno", text: "🔁 Repetir" });
+    abrirForm.addEventListener("click", () => {
+      const q = diasEHora({ dias: [], hora: "08:00" });
+      const form = el("form", { class: "form-pilha" }, [q.no, el("button", { type: "submit", class: "btn btn-primario btn-pequeno", text: "Salvar repetição" })]);
+      form.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        try { await chamar("POST", "/api/repeticoes", { tarefa_id: t.id, ...q.ler() }); toast("Pronto: a tarefa vai se repetir."); await recarregar(); await abrir(t.id); }
+        catch (e) { toast(e.message, true); }
+      });
+      caixa.replaceChildren(form);
+      form.querySelector("input").focus();
+    });
+    caixa.append(abrirForm);
+    return caixa;
+  }
+
+  function painelRep(titulo, conteudo) {
+    const x = el("button", { class: "btn btn-icone", type: "button", "aria-label": "Fechar", text: "✕" });
+    x.addEventListener("click", fechar);
+    ui.gaveta.replaceChildren(el("div", { class: "gaveta-topo" }, [el("h2", { text: titulo }), x]), ...conteudo);
+    ui.gaveta.hidden = false; ui.fundo.hidden = false; state.aberta = null;
+  }
+
+  async function abrirRepeticoes(dono, editar) {
+    let rs;
+    try { rs = await carregarReps(dono); } catch (e) { toast(e.message, true); return; }
+    const alvo = editar && rs.find((r) => r.id === editar);
+    if (alvo) { formRepeticao(dono, alvo); return; }
+    const eu = String(dono) === String(state.meta.usuario.id);
+    const pessoa = state.meta.usuarios.find((u) => String(u.id) === String(dono));
+    const agir = async (caminho, dados, aviso) => { try { await chamar("POST", "/api/repeticoes/" + caminho, dados); toast(aviso); await recarregar(); await abrirRepeticoes(dono); } catch (e) { toast(e.message, true); } };
+    const nova = el("button", { type: "button", class: "btn btn-primario", text: "+ Nova repetição" });
+    nova.addEventListener("click", () => formRepeticao(dono, null));
+    painelRep(eu || !pessoa ? "Minhas repetições" : "Repetições de " + pessoa.nome, [
+      el("p", { class: "muted", text: "A tarefa entra sozinha em A fazer no dia e na hora marcados. Se a anterior ainda estiver aberta, não cria outra igual." }), nova,
+      el("div", { class: "rep-lista" }, rs.length ? rs.map((r) => {
+        const muda = el("button", { type: "button", class: "btn btn-contorno btn-pequeno", text: "Editar" });
+        muda.addEventListener("click", () => formRepeticao(dono, r));
+        const pausa = el("button", { type: "button", class: "btn btn-contorno btn-pequeno", text: r.ativa ? "Pausar" : "Ligar" });
+        pausa.addEventListener("click", () => agir(r.id + "/alternar", { ativa: !r.ativa }, r.ativa ? "Repetição pausada." : "Repetição ligada."));
+        const tira = el("button", { type: "button", class: "btn btn-perigo btn-pequeno", text: "Excluir" });
+        tira.addEventListener("click", async () => { if (await window.Rotina.confirmar("Excluir esta repetição? As tarefas já criadas ficam.")) agir(r.id + "/excluir", {}, "Repetição excluída."); });
+        return el("div", { class: "rep-item" + (r.ativa ? "" : " is-pausada"), "data-rep": r.id }, [el("strong", { text: r.titulo }),
+          el("small", { class: "muted", text: "🔁 " + quandoRepete(r) + (r.cliente_nome ? " · " + r.cliente_nome : "") }),
+          el("small", { class: r.aviso ? "rep-aviso" : "muted", text: r.aviso || (r.ativa ? "Próxima: " + dataBR(r.proxima) : "Pausada") }),
+          el("div", { class: "rep-acoes" }, [muda, pausa, tira])]);
+      }) : [el("p", { class: "muted", text: "Nenhuma repetição ainda." })]),
+    ]);
+  }
+
+  function formRepeticao(dono, r) {
+    const base = r || { titulo: "", cliente_id: "", prioridade: 3, dias: [], hora: "08:00" };
+    const titulo = el("input", { type: "text", maxlength: "200", value: base.titulo, placeholder: "Ex.: Pontos de contato" });
+    const cliente = el("select"); selecionar(cliente, state.meta.clientes.map((c) => [c.id, c.nome]), "", "Sem cliente");
+    if (base.cliente_id && ![...cliente.options].some((o) => o.value === String(base.cliente_id))) cliente.append(el("option", { value: String(base.cliente_id), text: base.cliente_nome || "Cliente" }));
+    cliente.value = String(base.cliente_id || "");
+    const prio = el("select"); selecionar(prio, state.meta.prioridades.map((p) => [p.id, p.nome]), base.prioridade);
+    const q = diasEHora(base);
+    const volta = el("button", { type: "button", class: "btn btn-contorno", text: "Voltar" });
+    volta.addEventListener("click", () => abrirRepeticoes(dono));
+    const form = el("form", { class: "form-pilha", id: "formRepeticao" }, [campo("Tarefa", titulo), q.no, el("div", { class: "grade-props" }, [campo("Cliente (opcional)", cliente), campo("Prioridade", prio)]),
+      r ? el("p", { class: "muted", text: "A mudança vale para as próximas tarefas." }) : null, el("div", { class: "rep-acoes" }, [el("button", { type: "submit", class: "btn btn-primario", text: "Salvar" }), volta])]);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const dados = { titulo: titulo.value, cliente_id: cliente.value, prioridade: prio.value, ...q.ler() };
+      try {
+        await chamar("POST", "/api/repeticoes" + (r ? "/" + r.id : ""), r ? dados : { ...dados, dono_id: dono, lista_id: state.meta.listas[0].id });
+        toast("Repetição salva.");
+        await abrirRepeticoes(dono);
+      } catch (e) { toast(e.message, true); }
+    });
+    painelRep(r ? "Editar repetição" : "Nova repetição", [form]);
+    titulo.focus();
+  }
+  $("abrirRepeticoes").addEventListener("click", () => { if (state.meta) abrirRepeticoes(donoRep()); });
 
   // ---------- nova tarefa ----------
   function novaTarefa() {
@@ -563,7 +668,7 @@
       if (i < cartoes.length - 1) itens.push(["Descer", () => posicionar(t.id, { depoisDe: idDe(cartoes[i + 1]) })], ["Mover para o fim", () => posicionar(t.id, { depoisDe: idDe(cartoes[cartoes.length - 1]) })]);
     }
     // so tarefa criada a mao: adiar uma automatica mexeria nos clientes do dia
-    if (t.origem === "manual" && t.status_tipo !== "fechado" && (!t.prazo || t.prazo < amanha())) itens.push(["Adiar para amanhã", async () => {
+    if (["manual", "repeticao"].includes(t.origem) && t.status_tipo !== "fechado" && (!t.prazo || t.prazo < amanha())) itens.push(["Adiar para amanhã", async () => {
       try { await chamar("POST", "/api/tarefas/" + t.id, { prazo: amanha() }); toast("Adiada para amanhã."); } catch (e) { toast(e.message, true); }
       await recarregar();
     }]);

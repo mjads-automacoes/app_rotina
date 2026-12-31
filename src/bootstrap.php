@@ -9,6 +9,7 @@ require_once __DIR__ . '/Listas.php';
 require_once __DIR__ . '/Tarefas.php';
 require_once __DIR__ . '/Automacoes.php';
 require_once __DIR__ . '/Rotina.php';
+require_once __DIR__ . '/Repeticoes.php'; // Tarefas que se repetem no Quadro (31/12/2026)
 require_once __DIR__ . '/Importacao.php';
 require_once __DIR__ . '/Pedidos.php';
 require_once __DIR__ . '/Esteira.php';

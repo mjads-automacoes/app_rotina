@@ -852,3 +852,21 @@ t('visao geral: painel com numeros, quadros, filtros e links so do que a pessoa 
     ok(!str_contains($da, '· Operação') && !str_contains($da, '· Sem motivo'), 'sem a categoria do churn');
     ok(!str_contains($da, '/agentes/' . $ped) && !str_contains($da, 'href="/metas"') && !str_contains($da, 'href="/clientes/'), 'sem link que ela nao abre');
 });
+
+t('API das repeticoes: gestor cria e ve so as dele; sem CSRF 403; de outro gestor nao muda; admin escolhe a pessoa', function (): void {
+    [$app, $pdo, $admin, $ana] = cenario_http();
+    $nova = ['titulo' => 'Pontos de contato', 'dias' => ['segunda', 'sexta'], 'hora' => '08:00', 'lista_id' => 2];
+    eq(403, req($app, $ana, 'POST', '/api/repeticoes', $nova)->status, 'sem CSRF');
+    eq(422, api($app, $ana, '/api/repeticoes', ['dias' => []] + $nova)['status']);
+    $id = api($app, $ana, '/api/repeticoes', $nova + ['dono_id' => 3])['id'];
+    eq([$id, 2, '2026-11-09'], array_values(array_intersect_key(apiget($app, $ana, '/api/repeticoes', ['dono' => '3'])['repeticoes'][0], ['id' => 1, 'dono_id' => 1, 'proxima' => 1])));
+    $doBeto = api($app, $admin, '/api/repeticoes', $nova + ['dono_id' => 3])['id'];
+    foreach (['', '/alternar', '/excluir'] as $rota) {
+        ok(api($app, $ana, '/api/repeticoes/' . $doBeto . $rota, $nova)['status'] >= 400, 'outro gestor' . $rota);
+    }
+    eq([$doBeto], array_column(apiget($app, $admin, '/api/repeticoes', ['dono' => '3'])['repeticoes'], 'id'));
+    eq(200, api($app, $ana, '/api/repeticoes/' . $id . '/alternar', ['ativa' => false])['status']);
+    eq(0, (int) $pdo->query("SELECT ativa FROM repeticoes WHERE id = $id")->fetchColumn());
+    eq(200, api($app, $ana, '/api/repeticoes/' . $id . '/excluir')['status']);
+    eq(1, (int) $pdo->query('SELECT COUNT(*) FROM repeticoes')->fetchColumn());
+});

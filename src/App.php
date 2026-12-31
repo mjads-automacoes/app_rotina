@@ -652,7 +652,7 @@ final class App
         return match (true) {
             $c === '/' || $c === '/tarefas' || str_starts_with($c, '/api/rotina') => 'rotina',
             $c === '/semana' || $c === '/api/semana' || str_starts_with($c, '/api/semana/') => 'rotina', // Minha semana
-            str_starts_with($c, '/api/tarefas') || str_starts_with($c, '/api/itens') => 'tarefas',
+            str_starts_with($c, '/api/tarefas') || str_starts_with($c, '/api/itens') || str_starts_with($c, '/api/repeticoes') => 'tarefas',
             str_starts_with($c, '/clientes') || str_starts_with($c, '/api/clientes') || str_starts_with($c, '/api/situacoes') || str_starts_with($c, '/api/entregaveis') || str_starts_with($c, '/api/plataformas') => 'clientes',
             str_starts_with($c, '/agentes') || str_starts_with($c, '/api/pedidos') || str_starts_with($c, '/api/agentes') => 'agentes',
             str_starts_with($c, '/automacoes') || str_starts_with($c, '/api/automacoes') => 'automacoes',
@@ -1337,6 +1337,25 @@ final class App
 
         if ($caminho === '/api/tarefas' && $post) {
             return $ok(['id' => $n->tarefas->criar($u, $this->camposTarefa($p))]);
+        }
+
+        // tarefas que se repetem (31/12/2026): cada gestor as proprias; admin escolhe a pessoa (?dono=)
+        if ($caminho === '/api/repeticoes' && $get) {
+            return $ok(['repeticoes' => $n->repeticoes->listar($u, isset($r->query['dono']) ? (int) $r->query['dono'] : null, $this->agora())]);
+        }
+
+        if ($caminho === '/api/repeticoes' && $post) {
+            return $ok(['id' => $n->repeticoes->criar($u, $p, $this->agora())]);
+        }
+
+        if ($post && preg_match('#^/api/repeticoes/(\d+)(?:/(alternar|excluir))?$#', $caminho, $m)) {
+            match ($m[2] ?? '') {
+                'alternar' => $n->repeticoes->alternar($u, (int) $m[1], ($p['ativa'] ?? '') === '1' || ($p['ativa'] ?? false) === true, $this->agora()),
+                'excluir' => $n->repeticoes->excluir($u, (int) $m[1]),
+                default => $n->repeticoes->atualizar($u, (int) $m[1], $p, $this->agora()),
+            };
+
+            return $ok();
         }
 
         // posicao na coluna do Quadro (24/12/2026): os vizinhos sao os cartoes que estao na tela

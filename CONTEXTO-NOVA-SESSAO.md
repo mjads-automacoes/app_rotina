@@ -628,3 +628,9 @@ O dono mandou a identidade (calendário com ✓ e arco, nome "Rotina ADS", "Gest
 
 ## Registro do WhatsApp aceita o texto em outro campo · 29/12/2026
 - `registrar_pedido_whatsapp`: o campo certo é `pedido`; se vier vazio, usa `texto` ou `descricao`. Sem nenhum, o erro diz o nome do campo. Motivo: um pedido urgente da Salgueiro não entrou porque o Diretor usou outro nome.
+
+## Tarefas que se repetem no Quadro · 31/12/2026
+- Pedido do Luiz ("Pontos de contato" toda segunda e sexta). Cada gestor programa as próprias tarefas por dia da semana (segunda a sexta) e hora: "🔁 Repetir" dentro da tarefa ou botão "Minhas repetições" no topo da Rotina. O admin vê e muda as da pessoa escolhida no filtro.
+- `src/Repeticoes.php`, tabela `repeticoes` e `tarefas.repeticao_id` (v50), `/api/repeticoes[/{id}[/alternar|/excluir]]`. Roda dentro de `Automacoes::tick`. Tarefa criada: `origem = 'repeticao'`, sem `origem_chave` (a Semana apaga as abertas que têm).
+- Se a anterior (ou outra aberta igual) ainda está aberta, não cria; criar, editar ou religar depois da hora começa na próxima data. Feriado não é pulado, igual às automações.
+- Testes: `tests/repeticoes_test.php` e `tests/repeticoes_browser_test.js`. Desenho: `docs/superpowers/specs/2026-12-31-repetir-tarefas-design.md`.

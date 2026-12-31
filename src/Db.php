@@ -33,7 +33,7 @@ final class Consulta extends PDOStatement
 
 final class Db
 {
-    public const VERSAO = 49; // Ordem manual das tarefas no Quadro da Rotina: v49; Perfil Instagram (aba Instagram): v48; Onboarding com as informações do cliente: v47; Perfil Google (aba Google): v46; Análise do dia para todos os gestores: v45; Metas dos gestores: v44; Minha semana: registro de eventos da carteira (cliente_eventos): v43; Piloto da Análise do dia com a Victória: v42; Esteira social por semana + artes: v41; Pesquisa de satisfação do social: v40; Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
+    public const VERSAO = 50; // Repetir tarefas no Quadro (repeticoes): v50; Ordem manual das tarefas no Quadro da Rotina: v49; Perfil Instagram (aba Instagram): v48; Onboarding com as informações do cliente: v47; Perfil Google (aba Google): v46; Análise do dia para todos os gestores: v45; Metas dos gestores: v44; Minha semana: registro de eventos da carteira (cliente_eventos): v43; Piloto da Análise do dia com a Victória: v42; Esteira social por semana + artes: v41; Pesquisa de satisfação do social: v40; Esteira de Sites: v39; Análise do dia: v34; acesso total do Guilherme: v35; do Brender: v36; piloto da Gabrielly: v37; Gravações: v38
 
     public static function open(string $caminho): PDO
     {
@@ -290,6 +290,11 @@ final class Db
                 self::v49($pdo);
             }
 
+            // Tarefas que se repetem no Quadro da Rotina (31/12/2026)
+            if ($atual < 50) {
+                self::v50($pdo);
+            }
+
             $pdo->exec('PRAGMA user_version = ' . self::VERSAO);
             $pdo->commit();
         } catch (Throwable $e) {
@@ -375,6 +380,30 @@ final class Db
             if (in_array('rotina', $abas, true) && !in_array('google', $abas, true)) {
                 $st->execute([implode(',', [...$abas, 'google']), $u['id']]);
             }
+        }
+    }
+
+    /** v50 (31/12/2026, pedido do dono): cada gestor programa tarefas por dia da semana e hora; a tarefa criada guarda de qual repeticao veio. */
+    private static function v50(PDO $pdo): void
+    {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS repeticoes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            dono_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+            titulo TEXT NOT NULL,
+            cliente_id INTEGER REFERENCES clientes(id) ON DELETE CASCADE,
+            lista_id INTEGER NOT NULL REFERENCES listas(id) ON DELETE CASCADE,
+            prioridade INTEGER NOT NULL DEFAULT 3,
+            dias TEXT NOT NULL,
+            hora TEXT NOT NULL,
+            ativa INTEGER NOT NULL DEFAULT 1,
+            ultima_data TEXT,
+            criado_por INTEGER,
+            criado_em TEXT NOT NULL
+        )");
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_repeticoes_dono ON repeticoes(dono_id)');
+
+        if (!in_array('repeticao_id', array_column($pdo->query('PRAGMA table_info(tarefas)')->fetchAll(), 'name'), true)) {
+            $pdo->exec('ALTER TABLE tarefas ADD COLUMN repeticao_id INTEGER REFERENCES repeticoes(id) ON DELETE SET NULL');
         }
     }
 

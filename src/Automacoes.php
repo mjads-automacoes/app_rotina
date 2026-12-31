@@ -19,6 +19,13 @@ final class Automacoes
     {
     }
 
+    private ?Repeticoes $repeticoes = null;
+
+    public function definirRepeticoes(Repeticoes $r): void
+    {
+        $this->repeticoes = $r;
+    }
+
     // ---------- cadastro ----------
 
     /**
@@ -149,6 +156,8 @@ final class Automacoes
                 $resumo['tarefas_criadas'] += $r['tarefas_criadas'];
             }
         }
+
+        $resumo['tarefas_criadas'] += $this->repeticoes?->tick($agora) ?? 0;
 
         return $resumo;
     }

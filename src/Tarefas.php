@@ -46,7 +46,7 @@ final class Tarefas
             $t[$k] = (int) $t[$k];
         }
 
-        foreach (['cliente_id', 'responsavel_id', 'criado_por', 'ordem_quadro'] as $k) {
+        foreach (['cliente_id', 'responsavel_id', 'criado_por', 'ordem_quadro', 'repeticao_id'] as $k) {
             $t[$k] = $t[$k] === null ? null : (int) $t[$k];
         }
 
@@ -175,10 +175,10 @@ final class Tarefas
         $this->pdo->beginTransaction();
 
         try {
-            $this->pdo->prepare('INSERT INTO tarefas (lista_id, cliente_id, status_id, titulo, descricao, prioridade, responsavel_id, prazo, turno, origem, origem_chave, criado_por, criado_em, atualizado_em)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            $this->pdo->prepare('INSERT INTO tarefas (lista_id, cliente_id, status_id, titulo, descricao, prioridade, responsavel_id, prazo, turno, origem, origem_chave, criado_por, criado_em, atualizado_em, repeticao_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
                 ->execute([$v['lista_id'], $v['cliente_id'], $status, $v['titulo'], $v['descricao'], $v['prioridade'], $responsavel, $v['prazo'], $v['turno'],
-                    $sistema ? (string) ($d['origem'] ?? 'automacao') : 'manual', $sistema ? ($d['origem_chave'] ?? null) : null, $actor['id'] ?? null, $agora, $agora]);
+                    $sistema ? (string) ($d['origem'] ?? 'automacao') : 'manual', $sistema ? ($d['origem_chave'] ?? null) : null, $actor['id'] ?? null, $agora, $agora, $sistema ? ($d['repeticao_id'] ?? null) : null]);
             $id = (int) $this->pdo->lastInsertId();
             $this->log($id, $actor, 'criada', '');
 
